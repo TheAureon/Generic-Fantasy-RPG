@@ -730,12 +730,12 @@ export class Game implements Notifier {
       this.updateWorld(dt, this.camera.position);
     } else if (this.ui.mode === 'create' && this.preview) {
       const p = this.preview.root.position;
-      this.preview.root.rotation.y = this.previewYaw + Math.PI * 0.85;
+      this.preview.root.rotation.y = this.previewYaw - 0.55;
       const anim = this.player.anim;
       anim.speed = 0;
       this.preview.update(anim, dt);
-      this.camera.position.set(p.x - 1.6, p.y + 1.4, p.z + 2.6);
-      this.camera.lookAt(p.x - 0.4, p.y + 1.05, p.z);
+      this.camera.position.set(p.x - 2.3, p.y + 1.35, p.z + 3.7);
+      this.camera.lookAt(p.x - 1.15, p.y + 0.95, p.z + 0.4);
       this.camera.fov = 45;
       this.camera.updateProjectionMatrix();
       this.updateWorld(dt, p);

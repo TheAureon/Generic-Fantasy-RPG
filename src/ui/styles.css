@@ -147,7 +147,7 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; letter-spacing: 0.0
 .irow { display: flex; justify-content: space-between; padding: 4px 8px; cursor: pointer; font-size: 17px; border: 1px solid transparent; }
 .irow:hover { background: rgba(216,184,96,0.1); border-color: rgba(216,184,96,0.25); }
 .irow.eq { color: var(--gold); }
-.irow.eq::before { content: '◆ '; font-size: 12px; }
+.irow.eq > span:first-child::before { content: '◆ '; font-size: 12px; }
 .irow .q { color: var(--ink-dim); font-size: 14px; }
 .irow .price { color: #e8d080; font-size: 15px; }
 .irow.cant { opacity: 0.45; }
