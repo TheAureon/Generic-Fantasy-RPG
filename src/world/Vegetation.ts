@@ -117,11 +117,14 @@ function grassGeo(): THREE.BufferGeometry {
   return g;
 }
 
+/** Side of one vegetation patch in metres (small ground decorations use double). */
+const PATCH = 240;
+
 interface Placement { x: number; y: number; z: number; s: number; r: number; c: THREE.Color }
 
 export class Vegetation {
   group = new THREE.Group();
-  grass!: THREE.InstancedMesh;
+  private patches: THREE.InstancedMesh[] = [];
 
   constructor(private terrain: Terrain, private col: Collision) {}
 
@@ -195,7 +198,7 @@ export class Vegetation {
     const split = <T,>(list: T[], n: number) => { const out: T[][] = Array.from({ length: n }, () => []); list.forEach((p, i) => out[Math.floor(hash01(i * 7.13) * n)].push(p)); return out; };
     const tree = (name: ModelName, h: number, list: Placement[], fallback: () => THREE.BufferGeometry, wind: number, radius: number) => {
       const geo = staticGeometry(name, h) ?? fallback();
-      addWind(this.instanced(geo, list, true, radius).material as THREE.Material, wind, 2);
+      addWind(this.instanced(geo, list, true, radius), wind, 2);
     };
     const [pA, pB] = split(pines, 2);
     tree('tree_pine', 8, pA, () => pineGeo(false), 0.016, 0.45);
@@ -205,19 +208,19 @@ export class Vegetation {
     tree('tree_fat', 6.5, oB, oakGeo, 0.022, 0.55);
     tree('tree_dark', 8, oC, oakGeo, 0.02, 0.5);
     tree('tree_autumn', 7, birches, birchGeo, 0.03, 0.35);
-    addWind(this.instanced(pineGeo(true), snowPines, true, 0.45).material as THREE.Material, 0.015, 2);
+    addWind(this.instanced(pineGeo(true), snowPines, true, 0.45), 0.015, 2);
     this.instanced(deadTreeGeo(), dead, true, 0.3);
     const [rA, rB, rC] = split(rocks, 3);
     this.instanced(staticGeometry('rock_large', 1.1) ?? rockGeo(), rA, true, 0.9, true);
     this.instanced(staticGeometry('rock_small', 1.0) ?? rockGeo(), rB, true, 0.9, true);
     this.instanced(staticGeometry('rock_tall', 1.6) ?? rockGeo(), rC, true, 0.7, true);
     const [bA, bB] = split(bushes, 2);
-    addWind(this.instanced(staticGeometry('bush', 1.1) ?? bushGeo(), bA, false, 0).material as THREE.Material, 0.05, 0.2);
-    addWind(this.instanced(staticGeometry('bush_large', 1.6) ?? bushGeo(), bB, false, 0).material as THREE.Material, 0.04, 0.2);
+    addWind(this.instanced(staticGeometry('bush', 1.1) ?? bushGeo(), bA, false, 0), 0.05, 0.2);
+    addWind(this.instanced(staticGeometry('bush_large', 1.6) ?? bushGeo(), bB, false, 0), 0.04, 0.2);
     this.decor(rng, extraBlocked);
-    this.grass = this.instanced(grassGeo(), grass, false, 0, false, false);
-    addWind(this.grass.material as THREE.Material, 0.35, 0);
-    (this.grass.material as THREE.Material).side = THREE.DoubleSide;
+    const grassMat = this.instanced(grassGeo(), grass, false, 0, false, false);
+    addWind(grassMat, 0.35, 0);
+    grassMat.side = THREE.DoubleSide;
   }
 
   /** Small ground decorations: flowers, mushrooms, stumps, logs, crystals, pumpkins. */
@@ -241,9 +244,9 @@ export class Vegetation {
       const geo = staticGeometry(name as ModelName, sizes[name]);
       if (!geo || !list.length) continue;
       const collide = name === 'stump' || name === 'log' || name === 'crystal_rock';
-      const m = this.instanced(geo, list, collide, name === 'log' ? 0.6 : 0.45, false, name !== 'flower_red');
-      if (name === 'crystal_rock') { (m.material as THREE.MeshLambertMaterial).emissive = new THREE.Color(0x203048); }
-      if (name === 'flower_red') addWind(m.material as THREE.Material, 0.25, 0);
+      const m = this.instanced(geo, list, collide, name === 'log' ? 0.6 : 0.45, false, name !== 'flower_red', PATCH * 2);
+      if (name === 'crystal_rock') { (m as THREE.MeshLambertMaterial).emissive = new THREE.Color(0x203048); }
+      if (name === 'flower_red') addWind(m, 0.25, 0);
     }
   }
 
@@ -252,29 +255,63 @@ export class Vegetation {
     return { x, y, z, s: rng.range(s0, s1), r: rng.range(0, 6.28), c: new THREE.Color(v, v, v) };
   }
 
-  private instanced(geo: THREE.BufferGeometry, list: Placement[], collide: boolean, radius: number, rock = false, shadow = true): THREE.InstancedMesh {
-    const m = new THREE.InstancedMesh(geo, vcMat(), Math.max(1, list.length));
-    m.count = list.length;
+  /**
+   * One species is split into square patches of the map, each its own InstancedMesh
+   * sharing one geometry and material. A single mesh spanning the whole 1.6 km map
+   * can never be skipped, so every tree was drawn every frame (and again into the
+   * shadow map) even when it was behind the camera. Per-patch meshes let the
+   * renderer skip patches outside the view and outside the sun's shadow box, and
+   * `update()` hides patches that lie wholly inside the fog where nothing shows.
+   */
+  private instanced(geo: THREE.BufferGeometry, list: Placement[], collide: boolean, radius: number, rock = false, shadow = true, cell = PATCH): THREE.Material {
+    const material = vcMat();
     const mat4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
-    list.forEach((p, i) => {
-      q.setFromAxisAngle(up, p.r);
-      const sc = rock ? new THREE.Vector3(p.s * 1.2, p.s, p.s) : new THREE.Vector3(p.s, p.s, p.s);
-      mat4.compose(new THREE.Vector3(p.x, p.y, p.z), q, sc);
-      m.setMatrixAt(i, mat4);
-      m.setColorAt(i, p.c);
+    const cells = new Map<number, Placement[]>();
+    const per = Math.ceil((WORLD_HALF * 2) / cell);
+    for (const p of list) {
+      const ci = Math.min(per - 1, Math.max(0, Math.floor((p.x + WORLD_HALF) / cell)));
+      const cj = Math.min(per - 1, Math.max(0, Math.floor((p.z + WORLD_HALF) / cell)));
+      const k = cj * per + ci;
+      let c = cells.get(k);
+      if (!c) cells.set(k, (c = []));
+      c.push(p);
       if (collide) {
         const r = rock ? p.s * 1.05 : radius * p.s;
         this.col.addCircle(p.x, p.z, r, p.y - 2, p.y + (rock ? p.s * 0.8 : 8 * p.s));
       }
-    });
-    m.instanceMatrix.needsUpdate = true;
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    m.castShadow = shadow;
-    m.receiveShadow = true;
-    m.computeBoundingSphere();
-    this.group.add(m);
-    return m;
+    }
+    if (!list.length) cells.set(0, []);
+    for (const items of cells.values()) {
+      const m = new THREE.InstancedMesh(geo, material, Math.max(1, items.length));
+      m.count = items.length;
+      items.forEach((p, i) => {
+        q.setFromAxisAngle(up, p.r);
+        const sc = rock ? new THREE.Vector3(p.s * 1.2, p.s, p.s) : new THREE.Vector3(p.s, p.s, p.s);
+        mat4.compose(new THREE.Vector3(p.x, p.y, p.z), q, sc);
+        m.setMatrixAt(i, mat4);
+        m.setColorAt(i, p.c);
+      });
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.castShadow = shadow;
+      m.receiveShadow = true;
+      m.matrixAutoUpdate = false;
+      m.computeBoundingSphere();
+      // wind sways tops by up to ~0.3 m: pad the bounds so swaying edges are never clipped
+      if (m.boundingSphere) m.boundingSphere.radius += 1;
+      this.group.add(m);
+      if (m.boundingSphere) this.patches.push(m);
+    }
+    return material;
+  }
+
+  /** Hide patches that sit entirely beyond the fog's far edge, where they render as pure fog colour. */
+  update(camera: THREE.Vector3, fogFar: number) {
+    for (const m of this.patches) {
+      const b = m.boundingSphere!;
+      m.visible = b.center.distanceTo(camera) - b.radius < fogFar;
+    }
   }
 }
