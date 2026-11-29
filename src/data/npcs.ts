@@ -32,6 +32,8 @@ export interface NPCDef {
   dialogue?: DTree;
   barks: string[];
   guard?: boolean;
+  /** model rig from data/rigs.ts */
+  rig?: string;
 }
 
 const bye: DOption = { text: 'Farewell.', end: true };
@@ -39,7 +41,7 @@ const trade = (id: string, label = 'Let me see your wares.'): DOption => ({ text
 
 export const NPCS: NPCDef[] = [
   {
-    id: 'maren', name: 'Maren', title: 'Village Elder', spot: 'maren', wander: 3,
+    id: 'maren', rig: 'elder', name: 'Maren', title: 'Village Elder', spot: 'maren', wander: 3,
     look: { skin: 0xe8c0a0, hair: 0xd8d8d8, hairStyle: 2, cloth: 0x2a4a8a, pants: 0x2a3a5a, beard: false },
     barks: ['The stones remember what men forget.', 'Walk in the light, child.', 'Oakvale has stood for three hundred winters.'],
     dialogue: {
@@ -91,7 +93,7 @@ export const NPCS: NPCDef[] = [
     },
   },
   {
-    id: 'rolf', name: 'Rolf', title: 'Innkeeper', spot: 'rolf', wander: 2,
+    id: 'rolf', rig: 'townsman', name: 'Rolf', title: 'Innkeeper', spot: 'rolf', wander: 2,
     look: { skin: 0xe0ac80, hair: 0x8a5a2a, hairStyle: 0, beard: true, cloth: 0x8a6a4a, pants: 0x4a3a2a, width: 1.15 },
     merchant: { stock: [{ id: 'bread', qty: 8 }, { id: 'cheese', qty: 6 }, { id: 'apple', qty: 10 }, { id: 'venison', qty: 4 }, { id: 'honey_cake', qty: 4 }, { id: 'mead', qty: 8 }], gold: 300, buys: ['food'] },
     barks: ['Fresh mead, finest in the valley!', 'Need a bed? Ten gold a night.', 'Mind the mud on your boots.'],
@@ -122,7 +124,7 @@ export const NPCS: NPCDef[] = [
     },
   },
   {
-    id: 'greta', name: 'Greta', title: 'Blacksmith', spot: 'greta', wander: 2.5,
+    id: 'greta', rig: 'townswoman', name: 'Greta', title: 'Blacksmith', spot: 'greta', wander: 2.5,
     look: { skin: 0xd8a080, hair: 0xa03a1a, hairStyle: 3, beard: false, cloth: 0x5a3a2a, pants: 0x3a2a1a, width: 1.1 },
     weapon: 'iron_warhammer',
     merchant: {
@@ -153,7 +155,7 @@ export const NPCS: NPCDef[] = [
     },
   },
   {
-    id: 'ilsa', name: 'Ilsa', title: 'Alchemist', spot: 'ilsa', wander: 2,
+    id: 'ilsa', rig: 'townswoman', name: 'Ilsa', title: 'Alchemist', spot: 'ilsa', wander: 2,
     look: { skin: 0xf5e0c8, hair: 0xe0d0a0, hairStyle: 2, beard: false, cloth: 0x3a6a4a, pants: 0x2a3a2a, ears: true, scale: 1.03, width: 0.9 },
     merchant: {
       stock: [
@@ -194,7 +196,7 @@ export const NPCS: NPCDef[] = [
     },
   },
   {
-    id: 'holt', name: 'Holt', title: 'Guard Captain', spot: 'holt', wander: 3, guard: true,
+    id: 'holt', rig: 'guard', name: 'Holt', title: 'Guard Captain', spot: 'holt', wander: 3, guard: true,
     look: { skin: 0xc68858, hair: 0x2a1a10, hairStyle: 1, beard: true, cloth: 0x2a4a8a, pants: 0x3a3a3a, width: 1.08 },
     weapon: 'steel_sword', shield: 'steel_shield', helmet: 'steel_helmet', body: 'steel_armor',
     barks: ['Stay out of trouble.', 'The western road isn\'t safe. Bandits.', 'Report anything strange to me.'],
@@ -222,7 +224,7 @@ export const NPCS: NPCDef[] = [
     },
   },
   {
-    id: 'tilda', name: 'Tilda', title: 'Farmer', spot: 'tilda', wander: 4,
+    id: 'tilda', rig: 'townswoman', name: 'Tilda', title: 'Farmer', spot: 'tilda', wander: 4,
     look: { skin: 0xf1c9a5, hair: 0xd0b060, hairStyle: 3, beard: false, cloth: 0x8a7a3a, pants: 0x5a4a2a },
     barks: ['The harvest won\'t bring itself in.', 'Those wolves took three sheep last week!', 'Fresh apples, if you need some.'],
     dialogue: {
@@ -245,7 +247,7 @@ export const NPCS: NPCDef[] = [
     },
   },
   {
-    id: 'bram', name: 'Bram', title: 'Hunter', spot: 'bram', wander: 4,
+    id: 'bram', rig: 'townsman', name: 'Bram', title: 'Hunter', spot: 'bram', wander: 4,
     look: { skin: 0xc68858, hair: 0x5a3a20, hairStyle: 2, beard: true, cloth: 0x4a5a2a, pants: 0x4a3a2a },
     weapon: 'long_bow',
     merchant: { stock: [{ id: 'iron_arrow', qty: 40 }, { id: 'hunting_bow', qty: 1 }, { id: 'venison', qty: 5 }, { id: 'leather_armor', qty: 1 }, { id: 'leather_hood', qty: 1 }], gold: 300, buys: ['misc', 'food', 'ammo'] },
@@ -276,7 +278,7 @@ export const NPCS: NPCDef[] = [
     },
   },
   {
-    id: 'odo', name: 'Odo', title: 'Trader', spot: 'merchant', wander: 1.5,
+    id: 'odo', rig: 'townsman', name: 'Odo', title: 'Trader', spot: 'merchant', wander: 1.5,
     look: { skin: 0x8d5a34, hair: 0x1a1a1a, hairStyle: 1, beard: true, cloth: 0x7a2a5a, pants: 0x3a2a3a },
     merchant: {
       stock: [{ id: 'apple', qty: 8 }, { id: 'cheese', qty: 4 }, { id: 'potion_health_minor', qty: 4 }, { id: 'potion_stamina', qty: 2 },
@@ -294,7 +296,7 @@ export const NPCS: NPCDef[] = [
   },
   // ---- guards & villagers
   ...[0, 1, 2, 3, 4].map((i): NPCDef => ({
-    id: `guard${i}`, name: 'Oakvale Guard', spot: `guard${i}`, wander: 1.5, guard: true,
+    id: `guard${i}`, name: 'Oakvale Guard', rig: 'guard', spot: `guard${i}`, wander: 1.5, guard: true,
     look: { skin: [0xe0ac80, 0xc68858, 0xf1c9a5, 0x8d5a34, 0xd8a080][i], hair: 0x3a2a1a, hairStyle: 1, beard: i % 2 === 0, cloth: 0x2a4a8a, pants: 0x3a3a3a },
     weapon: i % 2 ? 'iron_axe' : 'iron_sword', shield: 'steel_shield', helmet: 'iron_helmet', body: 'iron_armor',
     barks: ['Keep your weapons sheathed in town.', 'Quiet night. Too quiet.', 'Watch yourself on the roads.', 'Heard the dead walk near Hollowpeak.', 'Move along, citizen.'],
@@ -305,11 +307,11 @@ export const NPCS: NPCDef[] = [
     ['tobin', 'Tobin', 0x3a5a7a, 0xc68858, 0x5a3a20, 4, false],
     ['hilde', 'Hilde', 0x6a4a7a, 0xffdcc0, 0xd8d8d8, 3, false],
   ] as [string, string, number, number, number, number, boolean][]).map(([id, name, cloth, skin, hair, hs, beard]): NPCDef => ({
-    id, name, spot: 'villageCenter', wander: 45, look: { cloth, skin, hair, hairStyle: hs, beard, pants: 0x4a3a2a },
+    id, name, spot: 'villageCenter', wander: 45, rig: ['townsman', 'townswoman', 'villager', 'townswoman'][['edwin', 'mira', 'tobin', 'hilde'].indexOf(id)], look: { cloth, skin, hair, hairStyle: hs, beard, pants: 0x4a3a2a },
     barks: ['Lovely weather, isn\'t it?', 'Have you tried Rolf\'s mead?', 'My cousin swears she saw a ghost by the lake.', 'Greta made my father\'s plough. Still works!', 'Mind the guards, they\'re touchy lately.'],
   })),
   {
-    id: 'jory', name: 'Jory', title: 'Farmhand', spot: 'jory', wander: 8,
+    id: 'jory', rig: 'villager', name: 'Jory', title: 'Farmhand', spot: 'jory', wander: 8,
     look: { skin: 0xe0ac80, hair: 0xd0b060, hairStyle: 1, beard: false, cloth: 0x7a6a4a, pants: 0x4a3a2a, scale: 0.95 },
     barks: ['I-I\'m not scared of wolves. Not really.', 'Tilda works us hard.', 'The windmill squeaks at night.'],
   },

@@ -1,0 +1,38 @@
+import type { RigSpec } from '../render/Assets';
+
+/** Humanoid rig shared by the Quaternius "adventurer" family. */
+const HERO = {
+  idle: 'Idle', walk: 'Walk', run: 'Run', attack: ['Sword_Slash', 'Sword_Slash', 'Sword_Slash', 'Punch_Right'],
+  power: 'Sword_Slash', death: 'Death', hit: 'HitRecieve', roll: 'Roll', cast: 'Interact', aim: 'Idle_Gun_Pointing',
+  block: 'Idle_Sword', talk: 'Idle_Neutral', walkRef: 1.7, runRef: 5.6,
+};
+const BEAST = { idle: 'Idle', walk: 'Walk', run: 'Gallop', death: 'Death', hit: 'Idle_HitReact_Left', walkRef: 1.6, runRef: 6.5 };
+const BRUTE = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: ['Weapon', 'Punch', 'Weapon'], power: 'Weapon', death: 'Death', hit: 'HitReact', walkRef: 1.8, runRef: 5 };
+
+export const RIGS: Record<string, RigSpec> = {
+  // ---- player bodies (tinted by character creation)
+  player_m: { model: 'adventurer', height: 1.8, ...HERO, idle: 'Idle_Sword' },
+  player_f: { model: 'hooded_adventurer', height: 1.75, ...HERO, idle: 'Idle_Sword' },
+  // ---- people
+  elder: { model: 'monarch', height: 1.78, ...HERO, idle: 'Idle_Neutral' },
+  villager: { model: 'worker', height: 1.75, idle: 'Man_Idle', walk: 'Man_Walk', run: 'Man_Run', attack: ['Man_SwordSlash', 'Man_Punch'], death: 'Man_Death', talk: 'Man_Standing', walkRef: 1.5, runRef: 5, rightHand: 'Palm.R', leftHand: 'Palm.L' },
+  townsman: { model: 'adventurer', height: 1.78, ...HERO, idle: 'Idle_Neutral' },
+  townswoman: { model: 'hooded_adventurer', height: 1.72, ...HERO, idle: 'Idle_Neutral' },
+  guard: { model: 'adventurer', height: 1.82, ...HERO, tints: { Green: 0x2a4a8a, LightGreen: 0x3a5aa0, Brown: 0x5a5a62, Brown2: 0x4a3a2a } },
+  // ---- enemies
+  bandit: { model: 'adventurer', height: 1.8, ...HERO, tints: { Green: 0x6a2a20, LightGreen: 0x8a3a2a, Brown: 0x3a2a20, Brown2: 0x2a2018, Hair: 0x1a1410 } },
+  bandit_archer: { model: 'hooded_adventurer', height: 1.75, ...HERO, tints: { LightBrown: 0x5a3a28, DarkBrown: 0x3a2418, Brown: 0x6a2a20, Brown2: 0x4a2a1a } },
+  orc_chief: { model: 'orc_brute', height: 2.25, ...BRUTE },
+  skeleton: { model: 'skeleton', height: 1.8, idle: 'Skeleton_Idle', walk: 'Skeleton_Running', run: 'Skeleton_Running', attack: ['Skeleton_Attack'], death: 'Skeleton_Death', walkRef: 2.4, runRef: 4.5 },
+  wight: { model: 'skeleton_grunt', height: 1.9, idle: 'Idle', walk: 'Walk', run: 'Run', attack: ['Attack'], death: 'Death', hit: 'HitRecieve', walkRef: 1.6, runRef: 4.5, tintAll: 0x9aa8c0 },
+  lord: { model: 'skeleton_grunt', height: 2.5, idle: 'Idle', walk: 'Walk', run: 'Run', attack: ['Attack'], death: 'Death', hit: 'HitRecieve', walkRef: 1.6, runRef: 4.5, tintAll: 0x7080a8 },
+  troll: { model: 'yeti', height: 2.7, ...BRUTE },
+  troll_boss: { model: 'yeti', height: 3.5, ...BRUTE, tintAll: 0xb8d0f0 },
+  wolf: { model: 'wolf', height: 1.05, ...BEAST, attack: ['Attack'] },
+  ice_wolf: { model: 'wolf', height: 1.15, ...BEAST, attack: ['Attack'], tints: { Main: 0xdfe6ee, Main_Light: 0xffffff } },
+  ghost: { model: 'ghost', height: 1.9, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Punch', 'Headbutt'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 5 },
+  // ---- wildlife
+  deer: { model: 'deer', height: 1.55, ...BEAST, attack: ['Attack_Headbutt'] },
+  stag: { model: 'stag', height: 2.0, ...BEAST, attack: ['Attack_Headbutt'] },
+  fox: { model: 'fox', height: 0.6, ...BEAST, attack: ['Attack'] },
+};

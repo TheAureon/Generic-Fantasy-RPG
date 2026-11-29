@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Actor } from './Actor';
 import type { Game } from '../game/Game';
-import { Humanoid } from '../render/Characters';
+import { makePlayerBody, type Outfit } from '../render/Outfit';
 import { item, type ItemDef } from '../data/items';
 import { RACES } from '../data/skills';
 import { SPELLS, type SpellId } from '../data/spells';
@@ -20,7 +20,7 @@ interface Attack {
 }
 
 export class Player extends Actor {
-  human!: Humanoid;
+  human!: Outfit;
   camYaw = Math.PI;
   camPitch = -0.15;
   view: 'first' | 'third' = 'third';
@@ -93,10 +93,7 @@ export class Player extends Actor {
     if (this.human) this.game.scene.remove(this.human.root);
     const s = this.stats;
     const race = RACES[s.race];
-    this.human = new Humanoid({
-      skin: s.look.skin, hair: s.look.hair, hairStyle: s.look.hairStyle, beard: s.look.beard, cloth: s.look.cloth,
-      pants: 0x4a3a2a, scale: race.scale, width: race.width, ears: race.ears, tusks: race.tusks,
-    });
+    this.human = makePlayerBody(s.look, race);
     this.model = this.human;
     this.height = 1.8 * race.scale;
     this.game.scene.add(this.human.root);

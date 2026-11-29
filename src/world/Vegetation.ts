@@ -5,6 +5,7 @@ import type { Terrain } from './Terrain';
 import type { Collision } from './Collision';
 import { POIS, WATER_LEVEL, WORLD_HALF } from '../data/world';
 import { addWind } from '../render/Wind';
+import { staticGeometry, type ModelName } from '../render/Assets';
 
 interface Part {
   geo: THREE.BufferGeometry;
@@ -22,6 +23,7 @@ export function mergeParts(parts: Part[]): THREE.BufferGeometry {
   const e = new THREE.Euler();
   for (const p of parts) {
     let g = p.geo.index ? p.geo.toNonIndexed() : p.geo.clone();
+    const keep = p.color < 0 ? g.getAttribute('color') : null;
     g.deleteAttribute('uv');
     if (g.getAttribute('normal')) g.deleteAttribute('normal');
     e.set(...(p.rot ?? [0, 0, 0]));
@@ -30,8 +32,11 @@ export function mergeParts(parts: Part[]): THREE.BufferGeometry {
     g.applyMatrix4(m);
     const n = g.getAttribute('position').count;
     const col = new Float32Array(n * 3);
-    const c = new THREE.Color(p.color);
-    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    const c = new THREE.Color(Math.max(0, p.color));
+    for (let i = 0; i < n; i++) {
+      if (keep) { col[i * 3] = keep.getX(i); col[i * 3 + 1] = keep.getY(i); col[i * 3 + 2] = keep.getZ(i); }
+      else { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geos.push(g);
   }
@@ -40,6 +45,7 @@ export function mergeParts(parts: Part[]): THREE.BufferGeometry {
   return out;
 }
 
+const hash01 = (x: number) => { const v = Math.sin(x * 127.1) * 43758.5453; return v - Math.floor(v); };
 const vcMat = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
 function pineGeo(snowy: boolean): THREE.BufferGeometry {
@@ -148,7 +154,7 @@ export class Vegetation {
         const cluster = T.noise.noise(px * 0.02, pz * 0.02) * 0.5 + 0.5;
         // rocks anywhere, more on slopes and mountains
         if (!blocked && roll < 0.012 + slope * 0.25 + b.snow * 0.02) {
-          rocks.push({ x: px, y: h - 0.3, z: pz, s: rng.range(0.6, 2.6), r: rng.range(0, 6.28), c: new THREE.Color().setScalar(rng.range(0.42, 0.6)) });
+          rocks.push({ x: px, y: h - 0.3 - slope * 4, z: pz, s: rng.range(0.6, 2.6), r: rng.range(0, 6.28), c: new THREE.Color().setScalar(rng.range(0.42, 0.6)) });
           continue;
         }
         if (blocked || slope > 0.18) continue;
@@ -185,16 +191,60 @@ export class Vegetation {
       grass.push({ x: px, y: h, z: pz, s: rng.range(0.7, 1.4), r: rng.range(0, 6.28), c });
     }
 
-    addWind(this.instanced(pineGeo(false), pines, true, 0.45).material as THREE.Material, 0.018, 2);
+    // Prefer the CC0 model library; fall back to procedural shapes if a model is missing.
+    const split = <T,>(list: T[], n: number) => { const out: T[][] = Array.from({ length: n }, () => []); list.forEach((p, i) => out[Math.floor(hash01(i * 7.13) * n)].push(p)); return out; };
+    const tree = (name: ModelName, h: number, list: Placement[], fallback: () => THREE.BufferGeometry, wind: number, radius: number) => {
+      const geo = staticGeometry(name, h) ?? fallback();
+      addWind(this.instanced(geo, list, true, radius).material as THREE.Material, wind, 2);
+    };
+    const [pA, pB] = split(pines, 2);
+    tree('tree_pine', 8, pA, () => pineGeo(false), 0.016, 0.45);
+    tree('tree_pine_tall', 10, pB, () => pineGeo(false), 0.014, 0.4);
+    const [oA, oB, oC] = split(oaks, 3);
+    tree('tree_oak', 7, oA, oakGeo, 0.022, 0.5);
+    tree('tree_fat', 6.5, oB, oakGeo, 0.022, 0.55);
+    tree('tree_dark', 8, oC, oakGeo, 0.02, 0.5);
+    tree('tree_autumn', 7, birches, birchGeo, 0.03, 0.35);
     addWind(this.instanced(pineGeo(true), snowPines, true, 0.45).material as THREE.Material, 0.015, 2);
-    addWind(this.instanced(oakGeo(), oaks, true, 0.5).material as THREE.Material, 0.025, 2.5);
-    addWind(this.instanced(birchGeo(), birches, true, 0.3).material as THREE.Material, 0.035, 2);
     this.instanced(deadTreeGeo(), dead, true, 0.3);
-    this.instanced(rockGeo(), rocks, true, 0.9, true);
-    addWind(this.instanced(bushGeo(), bushes, false, 0).material as THREE.Material, 0.06, 0.2);
+    const [rA, rB, rC] = split(rocks, 3);
+    this.instanced(staticGeometry('rock_large', 1.1) ?? rockGeo(), rA, true, 0.9, true);
+    this.instanced(staticGeometry('rock_small', 1.0) ?? rockGeo(), rB, true, 0.9, true);
+    this.instanced(staticGeometry('rock_tall', 1.6) ?? rockGeo(), rC, true, 0.7, true);
+    const [bA, bB] = split(bushes, 2);
+    addWind(this.instanced(staticGeometry('bush', 1.1) ?? bushGeo(), bA, false, 0).material as THREE.Material, 0.05, 0.2);
+    addWind(this.instanced(staticGeometry('bush_large', 1.6) ?? bushGeo(), bB, false, 0).material as THREE.Material, 0.04, 0.2);
+    this.decor(rng, extraBlocked);
     this.grass = this.instanced(grassGeo(), grass, false, 0, false, false);
     addWind(this.grass.material as THREE.Material, 0.35, 0);
     (this.grass.material as THREE.Material).side = THREE.DoubleSide;
+  }
+
+  /** Small ground decorations: flowers, mushrooms, stumps, logs, crystals, pumpkins. */
+  private decor(rng: RNG, extraBlocked: (x: number, z: number) => boolean) {
+    const T = this.terrain;
+    const lists: Record<string, Placement[]> = { flower_red: [], mushroom_red: [], stump: [], log: [], crystal_rock: [] };
+    for (let i = 0; i < 26000; i++) {
+      const x = rng.range(-WORLD_HALF + 30, WORLD_HALF - 30), z = rng.range(-WORLD_HALF + 30, WORLD_HALF - 30);
+      const h = T.heightAt(x, z);
+      if (h < WATER_LEVEL + 0.8 || T.slopeAt(x, z) > 0.2 || this.blocked(x, z, 0.8) || extraBlocked(x, z)) continue;
+      const b = T.biomeAt(x, z);
+      const r = rng.next();
+      if (b.snow > 0.6) { if (r < 0.03) lists.crystal_rock.push(this.pl(x, h, z, rng, 0.6, 1.3)); continue; }
+      if (b.meadow > 0.6 && r < 0.12) lists.flower_red.push(this.pl(x, h, z, rng, 0.6, 1.1));
+      else if (b.forest > 0.5 && r < 0.05) lists.mushroom_red.push(this.pl(x, h, z, rng, 0.6, 1.3));
+      else if (b.forest > 0.4 && r < 0.075) lists.stump.push(this.pl(x, h, z, rng, 0.8, 1.2));
+      else if (r < 0.085) lists.log.push(this.pl(x, h - 0.05, z, rng, 0.8, 1.2));
+    }
+    const sizes: Record<string, number> = { flower_red: 0.45, mushroom_red: 0.35, stump: 0.6, log: 0.55, crystal_rock: 0.9 };
+    for (const [name, list] of Object.entries(lists)) {
+      const geo = staticGeometry(name as ModelName, sizes[name]);
+      if (!geo || !list.length) continue;
+      const collide = name === 'stump' || name === 'log' || name === 'crystal_rock';
+      const m = this.instanced(geo, list, collide, name === 'log' ? 0.6 : 0.45, false, name !== 'flower_red');
+      if (name === 'crystal_rock') { (m.material as THREE.MeshLambertMaterial).emissive = new THREE.Color(0x203048); }
+      if (name === 'flower_red') addWind(m.material as THREE.Material, 0.25, 0);
+    }
   }
 
   private pl(x: number, y: number, z: number, rng: RNG, s0: number, s1: number): Placement {

@@ -8,6 +8,7 @@ import { POIS, WORLD_HALF } from '../data/world';
 import type { DTree, DNode } from '../data/npcs';
 import type { Container } from '../game/types';
 import * as THREE from 'three';
+import { assetsReady } from '../render/Assets';
 
 export type Mode = 'none' | 'main' | 'create' | 'journal' | 'pause' | 'dialogue' | 'trade' | 'container' | 'death' | 'wait' | 'loading';
 
@@ -28,7 +29,7 @@ export class UI {
   private container: { c: Container; onTake: () => void } | null = null;
   private mapCanvas: HTMLCanvasElement | null = null;
   private mapBase: ImageData | null = null;
-  private creatorState: { race: RaceId; skin: number; hair: number; hairStyle: number; beard: boolean; cloth: number; name: string } | null = null;
+  private creatorState: { race: RaceId; skin: number; hair: number; hairStyle: number; beard: boolean; cloth: number; name: string; body: 'm' | 'f' } | null = null;
 
   constructor(private g: Game) {
     this.root = document.getElementById('ui')!;
@@ -114,6 +115,7 @@ export class UI {
           <button class="btn" data-a="new">New Game</button>
           <button class="btn" data-a="controls">Controls</button>
           <button class="btn" data-a="settings">Settings</button>
+          <button class="btn" data-a="credits">Credits</button>
         </div>
         <div class="foot">Click to begin · Best with headphones</div>
       </div>`);
@@ -122,7 +124,24 @@ export class UI {
       new: () => { this.g.audio.init(); this.openCreator(); },
       controls: () => this.openControls(() => this.openMain()),
       settings: () => this.openSettings(() => this.openMain()),
+      credits: () => this.openCredits(),
     });
+  }
+
+  openCredits() {
+    this.open('main', `
+      <div class="overlay"><div class="panel" style="width:min(640px,92vw)">
+        <h2>Credits</h2>
+        <p>Game code, world, procedural models, music and sound: built for this project.</p>
+        <p>3D models released under <b>CC0 1.0</b> (public domain). Crediting is not required, but we credit them gladly:</p>
+        <ul>
+          <li><b>Quaternius</b> (quaternius.com): characters, creatures, animals</li>
+          <li><b>Kenney</b> (kenney.nl): Nature Kit, props and items</li>
+        </ul>
+        <p class="hint">Models sourced via the @netforge/asset-library-files package. See public/models/NOTICE-third-party.txt.</p>
+        <button class="btn small" data-a="back">Back</button>
+      </div></div>`);
+    this.bind({ back: () => this.openMain() });
   }
 
   private bind(actions: Record<string, (el: HTMLElement) => void>) {
@@ -135,7 +154,7 @@ export class UI {
   openCreator() {
     this.hud.show(false);
     if (!this.creatorState) {
-      this.creatorState = { race: 'human', skin: RACES.human.skinTones[1], hair: HAIR_COLORS[1], hairStyle: 1, beard: false, cloth: CLOTH_COLORS[0], name: 'Wanderer' };
+      this.creatorState = { race: 'human', skin: RACES.human.skinTones[1], hair: HAIR_COLORS[1], hairStyle: 1, beard: false, cloth: CLOTH_COLORS[0], name: 'Wanderer', body: 'm' };
     }
     this.g.beginCreator();
     this.renderCreator();
@@ -153,8 +172,9 @@ export class UI {
         <div class="row"><label>Race</label><div class="opts">${Object.values(RACES).map((r) => `<div class="opt ${r.id === s.race ? 'sel' : ''}" data-a="race" data-v="${r.id}">${r.name}</div>`).join('')}</div>
           <div class="desc">${race.desc}</div><div class="bonus">${bon}${attrs ? ' · ' + attrs : ''}</div></div>
         <div class="row"><label>Skin</label><div class="opts">${race.skinTones.map((c) => `<div class="swatch ${c === s.skin ? 'sel' : ''}" style="background:${hex(c)}" data-a="skin" data-v="${c}"></div>`).join('')}</div></div>
-        <div class="row"><label>Hair Style</label><div class="opts">${HAIR_STYLES.map((h, i) => `<div class="opt ${i === s.hairStyle ? 'sel' : ''}" data-a="hs" data-v="${i}">${h}</div>`).join('')}
-          <div class="opt ${s.beard ? 'sel' : ''}" data-a="beard">Beard</div></div></div>
+        ${assetsReady() ? `<div class="row"><label>Body</label><div class="opts">
+          <div class="opt ${s.body === 'm' ? 'sel' : ''}" data-a="body" data-v="m">Masculine</div><div class="opt ${s.body === 'f' ? 'sel' : ''}" data-a="body" data-v="f">Feminine</div></div></div>` : `<div class="row"><label>Hair Style</label><div class="opts">${HAIR_STYLES.map((h, i) => `<div class="opt ${i === s.hairStyle ? 'sel' : ''}" data-a="hs" data-v="${i}">${h}</div>`).join('')}
+          <div class="opt ${s.beard ? 'sel' : ''}" data-a="beard">Beard</div></div></div>`}
         <div class="row"><label>Hair Colour</label><div class="opts">${HAIR_COLORS.map((c) => `<div class="swatch ${c === s.hair ? 'sel' : ''}" style="background:${hex(c)}" data-a="hair" data-v="${c}"></div>`).join('')}</div></div>
         <div class="row"><label>Clothing</label><div class="opts">${CLOTH_COLORS.map((c) => `<div class="swatch ${c === s.cloth ? 'sel' : ''}" style="background:${hex(c)}" data-a="cloth" data-v="${c}"></div>`).join('')}</div></div>
         <div class="row" style="display:flex;gap:10px;margin-top:20px">
@@ -172,6 +192,7 @@ export class UI {
       skin: (b) => { s.skin = +b.dataset.v!; upd(); },
       hs: (b) => { s.hairStyle = +b.dataset.v!; upd(); },
       beard: () => { s.beard = !s.beard; upd(); },
+      body: (b) => { s.body = b.dataset.v as 'm' | 'f'; upd(); },
       hair: (b) => { s.hair = +b.dataset.v!; upd(); },
       cloth: (b) => { s.cloth = +b.dataset.v!; upd(); },
       back: () => this.openMain(),
@@ -183,6 +204,7 @@ export class UI {
         s.hair = HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)];
         s.hairStyle = Math.floor(Math.random() * HAIR_STYLES.length);
         s.beard = Math.random() < 0.4;
+        s.body = Math.random() < 0.5 ? 'm' : 'f';
         s.cloth = CLOTH_COLORS[Math.floor(Math.random() * CLOTH_COLORS.length)];
         upd();
       },

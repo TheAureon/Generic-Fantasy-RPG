@@ -1,8 +1,10 @@
 # Emberlands — a low-poly fantasy RPG
 
-An open-world action RPG in the spirit of the Elder Scrolls games and Zelda, built entirely
-from code-generated low-poly geometry with **Three.js + TypeScript + Vite**. All models,
-terrain, music and sound effects are procedural. There are no asset files.
+An open-world action RPG in the spirit of the Elder Scrolls games and Zelda, built with
+**Three.js + TypeScript + Vite**. Terrain, buildings, music and sound effects are procedural.
+Characters, creatures, trees and props are CC0 low-poly models by Quaternius and Kenney,
+see [Art credits](#art-credits). If a model fails to load, the game falls back to its own
+procedural version.
 
 ## Running
 
@@ -44,6 +46,7 @@ npm run build      # production build in dist/
 - Bows with draw strength, arrow drop and ammo types.
 - 6 spells: Firebolt (area damage), Frost Spike (slows), Chain Spark (jumps between enemies), Mend Wounds, Stoneskin and Wisplight.
 - **Stealth:** enemies have line of sight and an awareness meter, so sneaking matters. Sneak attacks deal 3× damage, or 5× with a perk.
+- Huntable wildlife (deer, stags, foxes) that grazes and bolts when it notices you.
 - 13 enemy types, including bosses with special attacks: frost nova, summoning minions, ground slam, web spit and a charge. Enemies also have weaknesses, for example trolls and undead are weak to fire.
 
 **RPG systems**
@@ -72,6 +75,21 @@ npm run build      # production build in dist/
 | F5 / F9 | Quick save / quick load |
 | Esc | Pause |
 
+## Art credits
+
+The `public/models/` folder contains a curated subset of CC0 1.0 (public domain) models.
+Crediting is not required, but we credit them gladly:
+
+- **Quaternius** (https://quaternius.com): animated adventurers, townsfolk, skeletons, orc, yeti, wolf, deer, stag, fox
+- **Kenney** (https://kenney.nl): Nature Kit trees, rocks, bushes, flowers and props
+
+The models came from the `@netforge/asset-library-files` npm package, which bundles them with per-pack licence
+verification. See `public/models/NOTICE-third-party.txt` and `public/models/CC0-1.0.txt`.
+The game remaps the Kenney kits' pastel palette to its own colours when it loads them.
+
+Dev tools for inspecting models: `/tools/viewer.html?models=a,b` (grid with measured sizes) and
+`/tools/rig.html?rig=player_m&mode=attack` (animation and attachment testing).
+
 ## Code layout
 
 ```
@@ -79,7 +97,7 @@ src/
   core/      math & noise, input, procedural audio
   data/      items, spells, skills/perks/races, enemies, NPCs + dialogue, quests, world layout
   world/     terrain, collision, sky/weather/water, vegetation, structures, dungeon
-  render/    materials, character rigs (humanoid/wolf/spider), item meshes, particles
+  render/    asset loader + animated model wrapper, procedural rigs (fallback), item meshes, particles, post FX
   entities/  actor physics, player, enemies (AI), NPCs, projectiles
   game/      Game orchestrator, stats, inventory, quest log
   ui/        HUD and all menus

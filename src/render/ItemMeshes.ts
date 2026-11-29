@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import type { ItemDef } from '../data/items';
 import { box, boxGeo, coneGeo, cylGeo, mat, mesh, sphereGeo } from './Materials';
+import { propObject, type ModelName } from './Assets';
+
+const LIBRARY_ITEMS: Record<string, [ModelName, number]> = {
+  apple: ['apple', 0.16], cheese: ['cheese', 0.16], amethyst: ['gem_pink', 0.2], ruby: ['gem_pink', 0.2],
+};
 
 /**
  * Builds a held/display model for an item. Weapons are built with the grip
@@ -79,6 +84,12 @@ export function buildItemMesh(def: ItemDef): THREE.Group {
     rim.rotation.z = Math.PI / 2;
     g.add(rim);
     return g;
+  }
+  // library models for a few ground items
+  const lib = LIBRARY_ITEMS[def.id];
+  if (lib) {
+    const o = propObject(lib[0], lib[1]);
+    if (o) { g.add(o); return g; }
   }
   // generic ground models
   switch (def.type) {

@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { Actor } from './Actor';
 import type { Game } from '../game/Game';
-import { Humanoid } from '../render/Characters';
+import { makeHumanoid, GLBHumanoid, type Outfit } from '../render/Outfit';
 import type { NPCDef } from '../data/npcs';
 import { angleDiff, dampAngle } from '../core/math';
 import type { Enemy } from './Enemy';
 
 export class NPC extends Actor {
-  human: Humanoid;
+  human: Outfit;
   home = new THREE.Vector3();
   homeYaw = 0;
   target = new THREE.Vector3();
@@ -24,7 +24,10 @@ export class NPC extends Actor {
   constructor(game: Game, public def: NPCDef, spot: { x: number; z: number; rot: number }) {
     super(game);
     const look = { skin: 0xe0ac80, hair: 0x3a2a1a, hairStyle: 1, beard: false, cloth: 0x6b5a3a, pants: 0x4a3a2a, scale: 1, width: 1, ...def.look };
-    this.human = new Humanoid(look);
+    this.human = makeHumanoid(def.rig, look);
+    if (this.human instanceof GLBHumanoid && def.rig !== 'guard' && def.rig !== 'elder') {
+      this.human.setLook({ cloth: look.cloth, pants: look.pants, hair: look.hair, skin: look.skin });
+    }
     this.human.setWeapon(def.weapon ?? null);
     this.human.setShield(def.shield ?? null);
     this.human.setHelmet(def.helmet ?? null);
@@ -138,7 +141,7 @@ export class NPC extends Actor {
     if (this.fightTarget && (this.fightTarget.dead || this.distTo(this.fightTarget) > 35)) { this.fightTarget = null; this.attackT = -1; this.anim.attack = -1; }
     if (!this.fightTarget) {
       for (const e of g.enemies) {
-        if (e.dead || e.indoor || !e.active) continue;
+        if (e.dead || e.indoor || !e.active || e.def.passive) continue;
         if (this.distTo(e) < 22 && this.distTo({ pos: this.home }) < 40) { this.fightTarget = e; break; }
       }
     }

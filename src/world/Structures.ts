@@ -130,6 +130,7 @@ export class Structures {
 
   barrel(x: number, z: number) {
     const y = this.h(x, z);
+    if (this.b.model(this.rng.chance(0.3) ? 'barrels' : 'barrel', x, y, z, 1.15, this.rng.range(0, 6), 'circle')) return;
     this.b.push(x, y, z, 0);
     this.b.cyl(0, 0.55, 0, 0.4, 0.4, 1.1, WOOD, 8, true);
     this.b.cyl(0, 0.3, 0, 0.42, 0.42, 0.08, 0x555555, 8);
@@ -139,6 +140,7 @@ export class Structures {
 
   crate(x: number, z: number, s = 1, rot = 0) {
     const y = this.h(x, z);
+    if (this.b.model('crate', x, y, z, 0.8 * s, rot, 'walk')) return;
     this.b.push(x, y, z, rot);
     this.b.box(0, 0.45 * s, 0, 0.9 * s, 0.9 * s, 0.9 * s, 0x9a7040, 'walk');
     this.b.box(0, 0.45 * s, 0.46 * s, 0.95 * s, 0.12, 0.02, DARKWOOD);
@@ -148,6 +150,12 @@ export class Structures {
   campfire(x: number, z: number, lightIntensity = 3) {
     const y = this.h(x, z);
     const b = this.b;
+    if (b.model('campfire', x, y, z, 0.5, 0)) {
+      this.b.col.addCircle(x, z, 0.8, y - 1, y + 0.5);
+      this.flame(x, y + 0.15, z, 1);
+      this.lights.push({ x, y: y + 1.2, z, color: 0xff8030, intensity: lightIntensity, dist: 16, flicker: true, night: false });
+      return;
+    }
     b.push(x, y, z, 0);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
@@ -182,6 +190,7 @@ export class Structures {
   tent(x: number, z: number, rot: number, color = 0x8a6a4a) {
     const y = this.h(x, z);
     const b = this.b;
+    if (color === 0x8a6a4a && b.model('tent', x, y, z, 2.6, rot, 'solid')) return;
     b.push(x, y, z, rot);
     b.roof(0, 0, 0, 3.6, 3.2, 2.2, color);
     b.box(0, 1.1, 1.8, 0.1, 2.2, 0.1, DARKWOOD);
@@ -777,7 +786,7 @@ export class Structures {
     for (const [x, z, w, h, d] of walls) b.box(x, h / 2, z, w, h, d, STONE, 'solid');
     for (let i = 0; i < 4; i++) {
       const x = -6 + i * 4;
-      b.cyl(x, i % 2 ? 1.4 : 3.2, 0, 0.5, 0.55, i % 2 ? 2.8 : 6.4, 0xb0b0a8, 8, true);
+      if (!b.model(i % 2 ? 'column_broken' : 'column', x, 0, 0, i % 2 ? 2.8 : 6.4, i, 'circle')) b.cyl(x, i % 2 ? 1.4 : 3.2, 0, 0.5, 0.55, i % 2 ? 2.8 : 6.4, 0xb0b0a8, 8, true);
     }
     b.box(4, 0.6, 3, 2.4, 0.8, 1.4, DSTONE, 'walk');
     b.pop();
@@ -831,6 +840,15 @@ export class Structures {
     packs.forEach(([x, z, t], i) => {
       this.spawns.push({ type: t, x, z, group: `pack${i}` });
       this.spawns.push({ type: t, x: x + 4, z: z + 3, group: `pack${i}` });
+    });
+    // grazing wildlife
+    const herds: [number, number, EnemyType, number][] = [
+      [-60, 330, 'deer', 3], [160, 420, 'deer', 3], [-250, 400, 'deer', 2], [320, 220, 'deer', 2], [-200, -20, 'stag', 1],
+      [260, -160, 'stag', 1], [-460, 180, 'deer', 3], [100, 60, 'deer', 2], [-380, -60, 'fox', 1], [420, -20, 'fox', 1],
+      [-90, 400, 'fox', 1], [200, -260, 'fox', 1], [480, 380, 'stag', 1], [-30, -150, 'deer', 2],
+    ];
+    herds.forEach(([x, z, t, n], i) => {
+      for (let k = 0; k < n; k++) this.spawns.push({ type: t, x: x + k * 3, z: z + (k % 2) * 3, group: `herd${i}`, leash: 80 });
     });
     // night-time skeletons wandering near ruins / barrow road
     this.spawns.push({ type: 'skeleton', x: 100, z: -300, night: true, group: 'nightskel1' });

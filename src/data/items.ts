@@ -145,6 +145,9 @@ const I: ItemDef[] = [
 
   // -------------------------------------------------------------------- misc
   { id: 'wolf_pelt', name: 'Wolf Pelt', type: 'misc', value: 15, weight: 2, color: 0x7a7a7a },
+  { id: 'deer_hide', name: 'Deer Hide', type: 'misc', value: 14, weight: 2, color: 0x8a6a40 },
+  { id: 'fox_pelt', name: 'Fox Pelt', type: 'misc', value: 20, weight: 1, color: 0xc06020 },
+  { id: 'antlers', name: 'Antlers', type: 'misc', value: 25, weight: 2, color: 0xd8c8a8 },
   { id: 'spider_silk', name: 'Spider Silk', type: 'misc', value: 12, weight: 0.2, color: 0xf0f0f0 },
   { id: 'troll_fat', name: 'Troll Fat', type: 'misc', value: 30, weight: 1, color: 0xe0d0a0 },
   { id: 'bone_dust', name: 'Bone Dust', type: 'misc', value: 6, weight: 0.2, color: 0xe0d8c0 },

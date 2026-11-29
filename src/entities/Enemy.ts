@@ -3,6 +3,9 @@ import { Actor } from './Actor';
 import type { Game } from '../game/Game';
 import { ENEMIES, type EnemyDef, type EnemyType } from '../data/enemies';
 import { Humanoid, Spider, Wolf } from '../render/Characters';
+import { GLBCharacter, assetsReady, hasModel } from '../render/Assets';
+import { GLBHumanoid } from '../render/Outfit';
+import { RIGS } from '../data/rigs';
 import { angleDiff, clamp, dampAngle } from '../core/math';
 import type { SpawnSpec } from '../world/Structures';
 import type { ItemStack } from '../game/types';
@@ -83,6 +86,18 @@ export class Enemy extends Actor {
   }
 
   private buildModel(d: EnemyDef) {
+    const rig = d.rig ? RIGS[d.rig] : undefined;
+    if (rig && assetsReady() && hasModel(rig.model)) {
+      if (rig.rightHand !== undefined || ['adventurer', 'hooded_adventurer', 'monarch', 'worker'].includes(rig.model)) {
+        const h = new GLBHumanoid(rig);
+        h.setWeapon(d.weapon ?? null);
+        h.setShield(d.shield ?? null);
+        if (d.helmet && d.helmet !== 'leather_hood') h.setHelmet(d.helmet);
+        if (d.body) h.setArmor(d.body);
+        return h;
+      }
+      return new GLBCharacter(rig);
+    }
     if (d.model === 'wolf') return new Wolf(d.color, d.scale ?? 1, d.id === 'ice_wolf' ? 0xf0f4f8 : 0xa8a098);
     if (d.model === 'spider') return new Spider(d.color, d.scale ?? 1);
     const look = {
@@ -167,6 +182,7 @@ export class Enemy extends Actor {
 
   alert() {
     if (this.alerted || this.dead) return;
+    if (this.def.passive) { this.state = 'flee'; this.stateTimer = 6; return; }
     this.alerted = true;
     this.awareness = 1;
     this.state = 'chase';
@@ -238,6 +254,8 @@ export class Enemy extends Actor {
       if (this.health <= 0) { this.die(); return; }
     }
     if (d.regen && this.burnT <= 0 && this.health < this.maxHealth) this.health = Math.min(this.maxHealth, this.health + d.regen * dt);
+
+    if (d.passive) { this.updateWildlife(dt, distP); return; }
 
     // ---- perception
     this.losTimer -= dt;
@@ -356,6 +374,40 @@ export class Enemy extends Actor {
     }
     this.physics(dt);
     if (this.attackT >= 0) this.updateAttack(dt, distP, yawToP);
+    this.syncModel(dt);
+  }
+
+  /** Wildlife: graze and wander, bolt away from the player. */
+  private updateWildlife(dt: number, distP: number) {
+    const pl = this.game.player;
+    const scare = pl.crouch ? 6 : pl.sprinting ? 22 : 13;
+    if (this.state !== 'flee' && (distP < scare || this.game.time - this.lastHitBy < 0.5) && !pl.dead && pl.indoor === this.indoor) {
+      this.state = 'flee'; this.stateTimer = 5 + Math.random() * 3;
+    }
+    let wx = 0, wz = 0, speed = 0;
+    if (this.state === 'flee') {
+      this.stateTimer -= dt;
+      const dx = this.pos.x - pl.pos.x, dz = this.pos.z - pl.pos.z, l = Math.hypot(dx, dz) || 1;
+      wx = dx / l; wz = dz / l; speed = this.def.speed * (this.slowT > 0 ? 0.5 : 1);
+      if (this.stateTimer <= 0 && distP > scare * 1.5) { this.state = 'idle'; this.stateTimer = 3; }
+    } else if (this.state === 'wander') {
+      this.stateTimer -= dt;
+      const dx = this.wanderTarget.x - this.pos.x, dz = this.wanderTarget.z - this.pos.z, l = Math.hypot(dx, dz);
+      if (l < 1 || this.stateTimer <= 0) { this.state = 'idle'; this.stateTimer = 4 + Math.random() * 8; }
+      else { wx = dx / l; wz = dz / l; speed = 1.4; }
+    } else {
+      this.stateTimer -= dt;
+      if (this.stateTimer <= 0) {
+        this.state = 'wander';
+        const a = Math.random() * Math.PI * 2, r = 5 + Math.random() * 25;
+        this.wanderTarget.set(this.home.x + Math.cos(a) * r, 0, this.home.z + Math.sin(a) * r);
+        this.stateTimer = 12;
+      }
+    }
+    this.anim.stagger = this.staggerT > 0 ? Math.min(1, this.staggerT * 2) : 0;
+    this.steer(wx, wz, speed, this.onGround ? 6 : 1, dt);
+    if (speed > 0.2) this.yaw = dampAngle(this.yaw, Math.atan2(wx, wz), 6, dt);
+    this.physics(dt);
     this.syncModel(dt);
   }
 

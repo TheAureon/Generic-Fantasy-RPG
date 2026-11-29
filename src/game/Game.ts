@@ -24,10 +24,11 @@ import { SPELLS } from '../data/spells';
 import { RACES, type RaceId } from '../data/skills';
 import type { Container, Interactable, ItemStack, Notifier } from './types';
 import { buildItemMesh } from '../render/ItemMeshes';
-import { Humanoid } from '../render/Characters';
+import { makePlayerBody, type Outfit } from '../render/Outfit';
 import { boxGeo, mat, mesh } from '../render/Materials';
 import { clamp } from '../core/math';
 import { PostFX, type Quality } from '../render/PostFX';
+import { loadAssets, propObject } from '../render/Assets';
 import { setWorldTime } from '../render/Wind';
 
 const SAVE_KEY = 'emberlands_save_v1';
@@ -95,7 +96,7 @@ export class Game implements Notifier {
   private outdoorGroups: THREE.Object3D[] = [];
   private menuT = 0;
   private autosaveT = 0;
-  private preview: Humanoid | null = null;
+  private preview: Outfit | null = null;
   private previewYaw = 0;
   private dropN = 0;
   private spawnSpecs: SpawnSpec[] = [];
@@ -140,6 +141,8 @@ export class Game implements Notifier {
   // ================================================================== setup
   async init() {
     this.ui = new UI(this);
+    this.ui.loading('Loading models...');
+    await loadAssets((d, t) => this.ui.loading(`Loading models... ${d} / ${t}`));
     this.ui.loading('Shaping the land...');
     await frame();
     this.terrain = new Terrain();
@@ -195,9 +198,16 @@ export class Game implements Notifier {
       g.add(mesh(boxGeo(1.1, 0.55, 0.65), wood, 0, 0.28, 0));
       g.add(mesh(boxGeo(1.14, 0.08, 0.69), metal, 0, 0.2, 0));
       const lid = new THREE.Group();
-      lid.position.set(0, 0.55, -0.32);
-      lid.add(mesh(boxGeo(1.1, 0.2, 0.65), wood, 0, 0.1, 0.32));
-      lid.add(mesh(boxGeo(0.16, 0.14, 0.04), metal, 0, 0.02, 0.66));
+      const model = propObject('chest', 0.85);
+      if (model) {
+        g.clear();
+        g.add(model);
+        lid.add(new THREE.Object3D());
+      } else {
+        lid.position.set(0, 0.55, -0.32);
+        lid.add(mesh(boxGeo(1.1, 0.2, 0.65), wood, 0, 0.1, 0.32));
+        lid.add(mesh(boxGeo(0.16, 0.14, 0.04), metal, 0, 0.02, 0.66));
+      }
       g.add(lid);
       this.scene.add(g);
       if (c.indoor) this.dungeon.group.add(g); else this.structures.group.add(g);
@@ -326,7 +336,8 @@ export class Game implements Notifier {
     const p = new THREE.Vector3(9, 0, 262);
     p.y = this.terrain.heightAt(p.x, p.z);
     if (!this.preview) {
-      this.preview = new Humanoid({ skin: 0xe0ac80, hair: 0x5a3a20, hairStyle: 1, beard: false, cloth: 0x6b5a3a, pants: 0x4a3a2a, scale: 1, width: 1 });
+      this.preview = makePlayerBody({ skin: 0xe0ac80, hair: 0x5a3a20, hairStyle: 1, beard: false, cloth: 0x6b5a3a }, RACES.human);
+      this.preview.setWeapon('iron_sword');
       this.scene.add(this.preview.root);
     }
     this.preview.root.position.copy(p);
@@ -334,20 +345,21 @@ export class Game implements Notifier {
     this.hours = 10;
   }
 
-  updateCreatorPreview(s: { race: RaceId; skin: number; hair: number; hairStyle: number; beard: boolean; cloth: number }) {
+  updateCreatorPreview(s: { race: RaceId; skin: number; hair: number; hairStyle: number; beard: boolean; cloth: number; body?: 'm' | 'f' }) {
     if (!this.preview) return;
     const r = RACES[s.race];
     const pos = this.preview.root.position.clone();
     this.scene.remove(this.preview.root);
-    this.preview = new Humanoid({ skin: s.skin, hair: s.hair, hairStyle: s.hairStyle, beard: s.beard, cloth: s.cloth, pants: 0x4a3a2a, scale: r.scale, width: r.width, ears: r.ears, tusks: r.tusks });
+    this.preview = makePlayerBody(s, r);
+    this.preview.setWeapon('iron_sword');
     this.preview.root.position.copy(pos);
     this.scene.add(this.preview.root);
   }
 
-  newGame(s: { race: RaceId; skin: number; hair: number; hairStyle: number; beard: boolean; cloth: number; name: string }) {
+  newGame(s: { race: RaceId; skin: number; hair: number; hairStyle: number; beard: boolean; cloth: number; name: string; body?: 'm' | 'f' }) {
     const st = this.stats;
     st.name = s.name;
-    st.look = { skin: s.skin, hair: s.hair, hairStyle: s.hairStyle, beard: s.beard, cloth: s.cloth };
+    st.look = { skin: s.skin, hair: s.hair, hairStyle: s.hairStyle, beard: s.beard, cloth: s.cloth, body: s.body ?? 'm' };
     st.applyRace(s.race);
     this.inv.items = [];
     this.inv.gold = 25;

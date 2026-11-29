@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeParts } from './Vegetation';
 import type { Collision } from './Collision';
+import { staticGeometry, type ModelName } from '../render/Assets';
 
 export function prismGeo(len: number, width: number, height: number): THREE.BufferGeometry {
   const hx = len / 2, hw = width / 2;
@@ -95,6 +96,21 @@ export class Builder {
 
   roof(lx: number, ly: number, lz: number, len: number, width: number, h: number, color: number) {
     this.add(prismGeo(len, width, h), color, lx, ly, lz);
+  }
+
+  /** Merge a library model (keeps its own colours). Returns false if unavailable. */
+  model(name: ModelName, lx: number, ly: number, lz: number, height: number, ry = 0, collide: false | 'solid' | 'walk' | 'circle' = false): boolean {
+    const geo = staticGeometry(name, height);
+    if (!geo) return false;
+    this.add(geo, -1, lx, ly, lz, 0, ry, 0);
+    if (collide) {
+      const c = this.toWorld(lx, ly, lz);
+      const bb = geo.boundingBox!;
+      const w = bb.max.x - bb.min.x, d = bb.max.z - bb.min.z;
+      if (collide === 'circle') this.col.addCircle(c.x, c.z, Math.max(w, d) * 0.4, c.y - 1, c.y + height);
+      else this.col.addBox(c.x, c.z, w * 0.9, d * 0.9, this.frame.rot + ry, c.y - 1, c.y + height, collide === 'walk');
+    }
+    return true;
   }
 
   footprint(lx: number, lz: number, r: number) {

@@ -8,6 +8,7 @@ export interface Appearance {
   hairStyle: number;
   beard: boolean;
   cloth: number;
+  body?: 'm' | 'f';
 }
 
 export interface Buff {
