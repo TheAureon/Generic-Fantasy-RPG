@@ -16,10 +16,10 @@ export interface Joints {
   attach(bone: string, obj: THREE.Object3D, pos: THREE.Vector3, quat?: THREE.Quaternion): void;
 }
 
-type Style = 'leather' | 'plate' | 'fine' | 'elven' | 'robe' | 'none';
+type Style = 'leather' | 'plate' | 'fine' | 'elven' | 'robe' | 'dragon' | 'none';
 
 const STYLE: Record<string, Style> = {
-  cloth_tunic: 'none', leather_armor: 'leather', iron_armor: 'plate', steel_armor: 'fine', silverleaf_armor: 'elven', mage_robe: 'robe',
+  cloth_tunic: 'none', leather_armor: 'leather', iron_armor: 'plate', steel_armor: 'fine', silverleaf_armor: 'elven', mage_robe: 'robe', dragonscale_armor: 'dragon',
 };
 
 // ------------------------------------------------------------- materials
@@ -89,7 +89,7 @@ export function buildArmor(def: ItemDef | null, J: Joints): THREE.Object3D[] {
   const main = style === 'leather' ? leather(col) : style === 'robe' ? cloth(col) : metal(col, style === 'elven' ? 0.3 : style === 'fine' ? 0.28 : 0.45);
   const dark = style === 'leather' ? leather(new THREE.Color(col).multiplyScalar(0.6).getHex()) : metal(new THREE.Color(col).multiplyScalar(0.6).getHex(), 0.5);
   const strap = leather(0x3a2414);
-  const trim = style === 'fine' || style === 'elven' ? metal(style === 'elven' ? 0xd8b860 : 0xc8a040, 0.25) : dark;
+  const trim = style === 'fine' || style === 'elven' || style === 'dragon' ? metal(style === 'elven' || style === 'dragon' ? 0xd8b860 : 0xc8a040, 0.25) : dark;
   const fabric = cloth(acc);
 
   // ------------------------------------------------------------ torso
@@ -136,6 +136,12 @@ export function buildArmor(def: ItemDef | null, J: Joints): THREE.Object3D[] {
         const lower = mk(domeGeo(r * 0.85), dark);
         lower.scale.set(1, 0.6, 1.05);
         put(`Shoulder.${side}`, lower, pos.clone().add(new THREE.Vector3(s * r * 0.25, -r * 0.45, 0)), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -s * 0.7));
+      }
+      if (style === 'dragon') {
+        for (let k = 0; k < 3; k++) {
+          const spike = mk(coneG(r * 0.18, r * 0.9, 4), trim);
+          put(`Shoulder.${side}`, spike, pos.clone().add(new THREE.Vector3(s * r * 0.3, r * 0.4, (k - 1) * r * 0.45)), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -s * 0.5));
+        }
       }
       if (style === 'elven') {
         const leaf = mk(coneG(r * 0.5, r * 1.6, 4), trim);
@@ -187,7 +193,7 @@ export function buildArmor(def: ItemDef | null, J: Joints): THREE.Object3D[] {
   }
 
   // -------------------------------------------------------------- cape
-  if (style === 'fine' || style === 'elven') {
+  if (style === 'fine' || style === 'elven' || style === 'dragon') {
     const knee = P('LowerLeg.L');
     const capeH = neck.y - knee.y;
     const cape = mk(boxG(W * 0.78, capeH, 0.025), fabric);

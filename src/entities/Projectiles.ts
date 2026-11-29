@@ -147,7 +147,7 @@ export class Projectiles {
             const dx = p.pos.x - pl.pos.x, dz = p.pos.z - pl.pos.z;
             if (dx * dx + dz * dz < 0.5 * 0.5) {
               if (p.kind === 'web') { pl.slowed = 3; g.notify('You are caught in webbing!', 'warn'); }
-              pl.takeHit(p.damage, p.owner, p.kind === 'arrow' ? 'arrow' : p.kind === 'frostspike' ? 'frost' : 'melee');
+              pl.takeHit(p.damage, p.owner, p.kind === 'arrow' ? 'arrow' : p.kind === 'frostspike' ? 'frost' : p.kind === 'firebolt' ? 'fire' : 'melee');
               if (p.kind === 'arrow') g.audio.play('arrowHit', 0.8);
               this.kill(i);
               done = true;

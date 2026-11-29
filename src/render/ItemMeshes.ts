@@ -6,6 +6,7 @@ import { buildHelmetModel } from './Armor';
 
 const LIBRARY_ITEMS: Record<string, [ModelName, number]> = {
   apple: ['apple', 0.16], cheese: ['cheese', 0.16], amethyst: ['gem_pink', 0.2], ruby: ['gem_pink', 0.2],
+  redbloom: ['flower_red', 0.4], capcrown: ['mushroom_red', 0.3], dragon_scale: ['gem_pink', 0.15],
 };
 
 /**

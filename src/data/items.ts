@@ -14,6 +14,8 @@ export interface WeaponStats {
   twoHanded: boolean;
   skill: SkillId;
   fire?: number; // bonus fire damage
+  /** staves: spell bolt fired on attack */
+  bolt?: 'firebolt' | 'frostspike';
   frost?: number;
 }
 
@@ -94,6 +96,16 @@ const I: ItemDef[] = [
   { id: 'bone_club', name: 'Bone Club', type: 'weapon', value: 8, weight: 8, color: 0xe0d8c0, accent: 0xb0a890,
     weapon: { kind: 'mace', damage: 7, speed: 0.95, reach: 2.0, twoHanded: false, skill: 'oneHanded' } },
 
+  { id: 'oak_staff', name: 'Oaken Staff', type: 'weapon', value: 120, weight: 5, color: 0xff7030, accent: 0x6a4428,
+    desc: 'Attacks hurl a small firebolt. Scales with Destruction.',
+    weapon: { kind: 'staff', damage: 10, speed: 1.0, reach: 2.2, twoHanded: true, skill: 'destruction', bolt: 'firebolt' } },
+  { id: 'gravestaff', name: 'Vessa\'s Gravestaff', type: 'weapon', value: 650, weight: 5, unique: true, color: 0x9a50ff, accent: 0x2a2030,
+    desc: 'The necromancer\'s staff. Attacks fire piercing frost spikes.',
+    weapon: { kind: 'staff', damage: 19, speed: 1.05, reach: 2.2, twoHanded: true, skill: 'destruction', bolt: 'frostspike', frost: 4 } },
+  { id: 'wyrmfang', name: 'Wyrmfang', type: 'weapon', value: 900, weight: 9, unique: true, color: 0xe8e0c8, accent: 0x6a1a1a,
+    desc: 'Forged around a wyvern\'s fang. Burns for 5 extra fire damage.',
+    weapon: { kind: 'sword', damage: 23, speed: 1.05, reach: 2.5, twoHanded: false, skill: 'oneHanded', fire: 5 } },
+
   // ------------------------------------------------------------------ ammo
   { id: 'iron_arrow', name: 'Iron Arrow', type: 'ammo', value: 1, weight: 0, color: 0x9a9a9a, accent: 0xffffff, ammoDamage: 3 },
   { id: 'steel_arrow', name: 'Steel Arrow', type: 'ammo', value: 2, weight: 0, color: 0xc8ccd2, accent: 0xff4040, ammoDamage: 6 },
@@ -106,6 +118,9 @@ const I: ItemDef[] = [
   { id: 'silverleaf_armor', name: 'Silverleaf Mail', type: 'armor', value: 520, weight: 14, color: 0xd8d0a0, accent: 0x2f6b3a, armor: { slot: 'body', rating: 30, heavy: false } },
   { id: 'mage_robe', name: 'Apprentice Robe', type: 'armor', value: 90, weight: 2, color: 0x3a3a8a, accent: 0xd0b050, desc: 'Magicka regenerates 50% faster.',
     armor: { slot: 'body', rating: 3, heavy: false, magickaRegen: 0.5 } },
+  { id: 'dragonscale_armor', name: 'Dragonscale Armour', type: 'armor', value: 900, weight: 16, color: 0x7a2a24, accent: 0xd8b860,
+    desc: 'Overlapping wyvern scales. Light, yet harder than steel.', armor: { slot: 'body', rating: 38, heavy: false } },
+  { id: 'dragonscale_helm', name: 'Dragonscale Helm', type: 'armor', value: 400, weight: 4, color: 0x7a2a24, accent: 0xd8b860, armor: { slot: 'head', rating: 13, heavy: false } },
   { id: 'leather_hood', name: 'Leather Hood', type: 'armor', value: 20, weight: 1, color: 0x6a4424, armor: { slot: 'head', rating: 4, heavy: false } },
   { id: 'iron_helmet', name: 'Iron Helmet', type: 'armor', value: 50, weight: 5, color: 0x80848a, armor: { slot: 'head', rating: 7, heavy: true } },
   { id: 'steel_helmet', name: 'Steel Helm', type: 'armor', value: 110, weight: 5, color: 0xb8bcc4, accent: 0x7a1e1e, armor: { slot: 'head', rating: 10, heavy: true } },
@@ -131,6 +146,8 @@ const I: ItemDef[] = [
   { id: 'potion_health', name: 'Healing Potion', type: 'potion', value: 45, weight: 0.5, color: 0xff3030, effect: { health: 100 } },
   { id: 'potion_magicka', name: 'Magicka Potion', type: 'potion', value: 35, weight: 0.5, color: 0x3050ff, effect: { magicka: 80 } },
   { id: 'potion_stamina', name: 'Stamina Potion', type: 'potion', value: 30, weight: 0.5, color: 0x30c040, effect: { stamina: 80 } },
+  { id: 'potion_might', name: 'Elixir of Might', type: 'potion', value: 70, weight: 0.5, color: 0xff8020, desc: 'Melee damage +30% for 60 seconds.', effect: { stamina: 20 } },
+  { id: 'potion_shadow', name: 'Shadowveil Draught', type: 'potion', value: 70, weight: 0.5, color: 0x503070, desc: 'Enemies detect you at half range for 60 seconds.', effect: { magicka: 10 } },
   { id: 'potion_regen', name: 'Elixir of Renewal', type: 'potion', value: 80, weight: 0.5, color: 0xff80c0, desc: 'Restores health, magicka and stamina over 20 seconds.',
     effect: { health: 150, magicka: 150, stamina: 150, duration: 20 } },
 
@@ -141,10 +158,19 @@ const I: ItemDef[] = [
   { id: 'venison', name: 'Cooked Venison', type: 'food', value: 10, weight: 0.5, color: 0x7a3a20, effect: { health: 35, stamina: 20, duration: 10 } },
   { id: 'honey_cake', name: 'Honey Cake', type: 'food', value: 8, weight: 0.2, color: 0xe0a040, effect: { health: 20, magicka: 20, duration: 8 } },
   { id: 'mead', name: 'Oakvale Mead', type: 'food', value: 12, weight: 1, color: 0x9a6a20, effect: { stamina: 40, duration: 10 } },
+  { id: 'hearty_stew', name: 'Hearty Stew', type: 'food', value: 22, weight: 1, color: 0x8a5a30, effect: { health: 70, stamina: 50, duration: 20 } },
   { id: 'raw_meat', name: 'Raw Meat', type: 'food', value: 3, weight: 0.5, color: 0xb04040, effect: { health: 5 } },
 
   // -------------------------------------------------------------------- misc
   { id: 'wolf_pelt', name: 'Wolf Pelt', type: 'misc', value: 15, weight: 2, color: 0x7a7a7a },
+  { id: 'iron_ingot', name: 'Iron Ingot', type: 'misc', value: 8, weight: 1, color: 0x7a7a80, desc: 'Smithing material.' },
+  { id: 'steel_ingot', name: 'Steel Ingot', type: 'misc', value: 20, weight: 1, color: 0xb8bcc4, desc: 'Smithing material.' },
+  { id: 'dragon_scale', name: 'Wyvern Scale', type: 'misc', value: 60, weight: 1, color: 0x8a2a24, desc: 'Smithing material. Prized by armourers.' },
+  { id: 'wyvern_fang', name: 'Wyvern Fang', type: 'misc', value: 120, weight: 1, color: 0xf0e8d0, desc: 'Smithing material.' },
+  { id: 'redbloom', name: 'Redbloom', type: 'misc', value: 3, weight: 0.1, color: 0xc03030, desc: 'Alchemy ingredient. Grows in meadows.' },
+  { id: 'capcrown', name: 'Capcrown Mushroom', type: 'misc', value: 4, weight: 0.1, color: 0xb02020, desc: 'Alchemy ingredient. Grows in forests.' },
+  { id: 'ectoplasm', name: 'Ectoplasm', type: 'misc', value: 25, weight: 0.1, color: 0x9ad0ff, desc: 'Alchemy ingredient, left by spirits.' },
+  { id: 'grave_dust', name: 'Grave Dust', type: 'misc', value: 10, weight: 0.2, color: 0x6a6050, desc: 'Alchemy ingredient.' },
   { id: 'deer_hide', name: 'Deer Hide', type: 'misc', value: 14, weight: 2, color: 0x8a6a40 },
   { id: 'fox_pelt', name: 'Fox Pelt', type: 'misc', value: 20, weight: 1, color: 0xc06020 },
   { id: 'antlers', name: 'Antlers', type: 'misc', value: 25, weight: 2, color: 0xd8c8a8 },

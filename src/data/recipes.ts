@@ -1,0 +1,48 @@
+export type Station = 'forge' | 'alchemy' | 'cooking';
+
+export interface Recipe {
+  id: string;
+  station: Station;
+  output: string;
+  qty: number;
+  inputs: [string, number][];
+}
+
+const R = (station: Station, output: string, inputs: [string, number][], qty = 1): Recipe => ({ id: `${station}_${output}`, station, output, qty, inputs });
+
+export const RECIPES: Recipe[] = [
+  // ------------------------------------------------------------------ forge
+  R('forge', 'steel_ingot', [['iron_ingot', 2]]),
+  R('forge', 'iron_arrow', [['iron_ingot', 1]], 15),
+  R('forge', 'steel_arrow', [['steel_ingot', 1]], 10),
+  R('forge', 'iron_dagger', [['iron_ingot', 1], ['deer_hide', 1]]),
+  R('forge', 'iron_sword', [['iron_ingot', 2], ['deer_hide', 1]]),
+  R('forge', 'iron_axe', [['iron_ingot', 2], ['deer_hide', 1]]),
+  R('forge', 'steel_sword', [['steel_ingot', 2], ['deer_hide', 1]]),
+  R('forge', 'steel_axe', [['steel_ingot', 2], ['deer_hide', 1]]),
+  R('forge', 'steel_greatsword', [['steel_ingot', 3], ['deer_hide', 1]]),
+  R('forge', 'leather_hood', [['deer_hide', 1]]),
+  R('forge', 'leather_armor', [['deer_hide', 2], ['wolf_pelt', 2]]),
+  R('forge', 'iron_helmet', [['iron_ingot', 2]]),
+  R('forge', 'iron_shield', [['iron_ingot', 2], ['deer_hide', 1]]),
+  R('forge', 'iron_armor', [['iron_ingot', 4], ['deer_hide', 1]]),
+  R('forge', 'steel_helmet', [['steel_ingot', 2]]),
+  R('forge', 'steel_armor', [['steel_ingot', 4], ['deer_hide', 1]]),
+  R('forge', 'dragonscale_helm', [['dragon_scale', 2], ['steel_ingot', 1]]),
+  R('forge', 'dragonscale_armor', [['dragon_scale', 4], ['steel_ingot', 2]]),
+  R('forge', 'wyrmfang', [['wyvern_fang', 1], ['steel_ingot', 2], ['deer_hide', 1]]),
+  // ---------------------------------------------------------------- alchemy
+  R('alchemy', 'potion_health_minor', [['redbloom', 2]]),
+  R('alchemy', 'potion_health', [['redbloom', 2], ['troll_fat', 1]]),
+  R('alchemy', 'potion_stamina', [['redbloom', 1], ['capcrown', 1]]),
+  R('alchemy', 'potion_magicka', [['capcrown', 2], ['ectoplasm', 1]]),
+  R('alchemy', 'potion_might', [['redbloom', 1], ['bone_dust', 1], ['grave_dust', 1]]),
+  R('alchemy', 'potion_shadow', [['capcrown', 1], ['spider_silk', 1], ['ectoplasm', 1]]),
+  R('alchemy', 'potion_regen', [['troll_fat', 1], ['frost_salt', 1], ['amethyst', 1]]),
+  // ---------------------------------------------------------------- cooking
+  R('cooking', 'venison', [['raw_meat', 1]]),
+  R('cooking', 'hearty_stew', [['raw_meat', 1], ['capcrown', 1], ['apple', 1]]),
+  R('cooking', 'honey_cake', [['apple', 1], ['redbloom', 1]]),
+];
+
+export const STATION_NAMES: Record<Station, string> = { forge: 'Forge', alchemy: 'Alchemy Table', cooking: 'Cooking Pot' };

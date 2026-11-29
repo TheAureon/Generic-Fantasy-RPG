@@ -3,14 +3,16 @@ import { HUD } from './HUD';
 import { ITEMS, item, type ItemDef, type ItemType } from '../data/items';
 import { SPELLS } from '../data/spells';
 import { PERKS, RACES, SKILL_DESC, SKILL_IDS, SKILL_NAMES, HAIR_COLORS, CLOTH_COLORS, HAIR_STYLES, type RaceId } from '../data/skills';
-import { QUESTS } from '../data/quests';
+import { QUESTS, TOTAL_CRYSTALS } from '../data/quests';
 import { POIS, WORLD_HALF } from '../data/world';
 import type { DTree, DNode } from '../data/npcs';
 import type { Container } from '../game/types';
 import * as THREE from 'three';
 import { assetsReady } from '../render/Assets';
+import { dungeonAt } from '../world/Dungeon';
+import { RECIPES, STATION_NAMES, type Station } from '../data/recipes';
 
-export type Mode = 'none' | 'main' | 'create' | 'journal' | 'pause' | 'dialogue' | 'trade' | 'container' | 'death' | 'wait' | 'loading';
+export type Mode = 'none' | 'main' | 'create' | 'journal' | 'pause' | 'dialogue' | 'trade' | 'container' | 'death' | 'wait' | 'loading' | 'craft' | 'board';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
@@ -84,7 +86,7 @@ export class UI {
       return;
     }
     if (this.mode === 'pause' && e.code === 'Escape') { this.close(); return; }
-    if ((this.mode === 'trade' || this.mode === 'wait') && (e.code === 'Escape' || e.code === 'Tab')) { this.close(); return; }
+    if ((this.mode === 'trade' || this.mode === 'wait' || this.mode === 'craft' || this.mode === 'board') && (e.code === 'Escape' || e.code === 'Tab' || e.code === 'KeyE')) { this.close(); return; }
     if (this.mode === 'container') {
       if (e.code === 'Escape' || e.code === 'Tab' || e.code === 'KeyE') this.close();
       if (e.code === 'KeyR') this.takeAll();
@@ -456,7 +458,7 @@ export class UI {
       const s = q.state[sel];
       const stages = Object.keys(def.stages).map(Number).filter((n) => n <= s.stage && n !== 100).sort((a, b) => a - b);
       detail = `<h3>${def.name}</h3><div class="d">${def.summary}</div>
-        ${stages.map((n) => `<div class="obj ${n < s.stage || s.done ? 'past' : ''}">◇ ${def.stages[n].text}${sel === 'wolves' && n === 10 ? ` (${Math.min(5, s.count)}/5)` : ''}${sel === 'crystals' ? ` (${this.g.stats.crystals}/8)` : ''}</div>`).join('')}
+        ${stages.map((n) => `<div class="obj ${n < s.stage || s.done ? 'past' : ''}">◇ ${def.stages[n].text}${sel === 'wolves' && n === 10 ? ` (${Math.min(5, s.count)}/5)` : ''}${sel === 'crystals' ? ` (${this.g.stats.crystals}/${TOTAL_CRYSTALS})` : ''}</div>`).join('')}
         ${s.done ? `<div class="obj" style="color:var(--gold)">✓ ${def.stages[100]?.text ?? 'Completed'}</div>` : `<button class="btn small" style="margin-top:12px" data-track="${sel}">${q.tracked === sel ? 'Tracking' : 'Track quest'}</button>`}`;
     }
     tb.innerHTML = `<div class="col list">${list.length ? list.map(([id, s]) => `<div class="quest ${s.done ? 'done' : ''} ${id === sel ? 'sel' : ''}" data-q="${id}"><span class="kind">${kindLbl[QUESTS[id].kind]}</span>${QUESTS[id].name}</div>`).join('') : '<div class="hint">No quests yet. Talk to the people of Oakvale.</div>'}</div>
@@ -517,13 +519,14 @@ export class UI {
       if (s.done) continue;
       let m = QUESTS[id].stages[s.stage]?.marker?.(g);
       if (!m) continue;
-      if (m.x > 1500) { const b = POIS.find((x) => x.id === 'barrow')!; m = new THREE.Vector3(b.x, 0, b.z); }
+      const dz = dungeonAt(m.x);
+      if (dz) { const d = g.structures.doors.find((x) => x.id === `${dz}_enter`)!; m = new THREE.Vector3(d.x, 0, d.z); }
       const [mx, my] = toMap(m.x, m.z);
       ctx.fillStyle = id === g.quests.tracked ? '#ffd860' : '#b09040';
       ctx.beginPath(); ctx.moveTo(mx - 7, my - 12); ctx.lineTo(mx + 7, my - 12); ctx.lineTo(mx, my); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.stroke();
     }
-    const pp = g.player.indoor ? (() => { const b = POIS.find((x) => x.id === 'barrow')!; return new THREE.Vector3(b.x, 0, b.z); })() : g.player.pos;
+    const pp = g.player.indoor ? (() => { const d = g.structures.doors.find((x) => x.id === `${dungeonAt(g.player.pos.x)}_enter`)!; return new THREE.Vector3(d.x, 0, d.z); })() : g.player.pos;
     const [px, py] = toMap(pp.x, pp.z);
     const yaw = g.player.camYaw + Math.PI;
     ctx.save(); ctx.translate(px, py); ctx.rotate(-yaw + Math.PI);
@@ -559,7 +562,7 @@ export class UI {
         <div class="stat">Armour rating <b>${st.armorRating}</b></div>
         <div class="stat">Weapon damage <b>${dmg}</b></div>
         <div class="stat">Experience <b>${st.xp} / ${st.xpToNext}</b></div>
-        <div class="stat">Vitality Crystals <b>${st.crystals} / 8</b></div>
+        <div class="stat">Vitality Crystals <b>${st.crystals} / ${TOTAL_CRYSTALS}</b></div>
         <div class="stat">Blessing <b>${st.blessing ? st.blessing[0].toUpperCase() + st.blessing.slice(1) : 'None'}</b></div>
       </div>
       <div class="col detail">
@@ -650,6 +653,60 @@ export class UI {
     });
     this.layer.querySelectorAll<HTMLElement>('[data-buy]').forEach((b) => b.addEventListener('click', () => { g.buy(id, b.dataset.buy!); this.openTrade(id); }));
     this.layer.querySelectorAll<HTMLElement>('[data-sell]').forEach((b) => b.addEventListener('click', () => { g.sell(id, b.dataset.sell!); this.openTrade(id); }));
+    this.bind({ close: () => this.close() });
+  }
+
+  // -------------------------------------------------------------- crafting
+  openCrafting(station: Station, sel?: string) {
+    const g = this.g;
+    const list = RECIPES.filter((r) => r.station === station);
+    const can = (r: typeof list[number]) => r.inputs.every(([id, n]) => g.inv.count(id) >= n);
+    const pick = list.find((r) => r.id === sel) ?? list.find(can) ?? list[0];
+    this.hud.show(false);
+    const verb = station === 'forge' ? 'Forge' : station === 'alchemy' ? 'Brew' : 'Cook';
+    this.open('craft', `
+      <div class="overlay"><div class="panel trade">
+        <h2>${STATION_NAMES[station]}</h2>
+        <div class="cols">
+          <div>${list.map((r) => `<div class="irow ${can(r) ? '' : 'cant'} ${r === pick ? 'eq' : ''}" data-r="${r.id}"><span>${item(r.output).name}${r.qty > 1 ? ` ×${r.qty}` : ''}</span><span class="q">${can(r) ? 'ready' : ''}</span></div>`).join('')}</div>
+          <div class="detail">${pick ? `<h3>${item(pick.output).name}${pick.qty > 1 ? ` ×${pick.qty}` : ''}</h3>
+            <div class="d">Requires:</div>
+            ${pick.inputs.map(([id, n]) => { const have = g.inv.count(id); return `<div class="stat">${item(id).name} <b style="color:${have >= n ? '#8f8' : '#f88'}">${have} / ${n}</b></div>`; }).join('')}
+            <div style="margin-top:12px">${this.itemStats(item(pick.output))}</div>
+            <button class="btn small" style="margin-top:12px" data-a="craft" ${can(pick) ? '' : 'disabled'}>${verb}</button>` : ''}
+          </div>
+        </div>
+        <p class="hint">${station === 'forge' ? 'Iron and steel ingots are sold by Greta. Hides come from deer and wolves; wyvern scales from Skyrend.' : station === 'alchemy' ? 'Redbloom grows in meadows, capcrown mushrooms in forests. Spirits leave ectoplasm; the dead leave grave dust.' : 'Hunt deer for raw meat.'}</p>
+        <button class="btn small" data-a="close">Done</button>
+      </div></div>`);
+    this.layer.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => b.addEventListener('click', () => this.openCrafting(station, b.dataset.r)));
+    this.bind({
+      close: () => this.close(),
+      craft: () => { if (pick) { g.craft(pick.id); this.openCrafting(station, pick.id); } },
+    });
+  }
+
+  // ---------------------------------------------------------- notice board
+  openBoard() {
+    const g = this.g;
+    const B = g.bounties;
+    this.hud.show(false);
+    this.open('board', `
+      <div class="overlay"><div class="panel" style="width:min(680px,94vw)">
+        <h2>Oakvale Notice Board</h2>
+        ${B.list.map((b) => {
+          const stage = g.quests.stage(b.id);
+          const status = !b.accepted ? `<button class="btn small" data-acc="${b.id}">Accept</button>`
+            : stage === 20 ? `<button class="btn small" style="color:var(--gold)" data-turn="${b.id}">Collect ${b.gold} gold</button>`
+              : `<span class="hint">In progress ${b.kind === 'cull' ? `(${B.progress(b)}/${b.need})` : ''}</span>`;
+          return `<div class="skill" style="margin-bottom:10px"><div class="sn"><span>${b.title}</span><b>${b.gold} gold</b></div>
+            <div class="d" style="margin:6px 0">${b.desc}</div>${status}</div>`;
+        }).join('') || '<div class="hint">No notices right now. Check back in a few days.</div>'}
+        <p class="hint">New notices are posted every few days.</p>
+        <button class="btn small" data-a="close">Done</button>
+      </div></div>`);
+    this.layer.querySelectorAll<HTMLElement>('[data-acc]').forEach((b) => b.addEventListener('click', () => { B.accept(b.dataset.acc!); this.openBoard(); }));
+    this.layer.querySelectorAll<HTMLElement>('[data-turn]').forEach((b) => b.addEventListener('click', () => { B.turnIn(b.dataset.turn!); this.openBoard(); }));
     this.bind({ close: () => this.close() });
   }
 

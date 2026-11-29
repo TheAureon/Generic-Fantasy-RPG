@@ -6,7 +6,8 @@ import { Collision } from '../world/Collision';
 import { Sky, Water, Weather } from '../world/Sky';
 import { Vegetation } from '../world/Vegetation';
 import { Structures, type LightSpec, type SpawnSpec } from '../world/Structures';
-import { Dungeon } from '../world/Dungeon';
+import { Dungeon, BARROW, CRYPT, dungeonAt } from '../world/Dungeon';
+import { Bounties } from './Bounties';
 import { Effects } from '../render/Effects';
 import { Projectiles } from '../entities/Projectiles';
 import { Player } from '../entities/Player';
@@ -21,6 +22,7 @@ import { POIS, WORLD_HALF } from '../data/world';
 import { ITEMS, item } from '../data/items';
 import { questEvent, type QuestEvent } from '../data/quests';
 import { SPELLS } from '../data/spells';
+import { RECIPES } from '../data/recipes';
 import { RACES, type RaceId } from '../data/skills';
 import type { Container, Interactable, ItemStack, Notifier } from './types';
 import { buildItemMesh } from '../render/ItemMeshes';
@@ -64,6 +66,10 @@ export class Game implements Notifier {
   vegetation!: Vegetation;
   structures!: Structures;
   dungeon!: Dungeon;
+  crypt!: Dungeon;
+  bounties: Bounties;
+  get dungeons() { return [this.dungeon, this.crypt]; }
+  dungeonGroup(x: number) { return dungeonAt(x) === 'crypt' ? this.crypt.group : this.dungeon.group; }
   effects!: Effects;
   projectiles!: Projectiles;
   player!: Player;
@@ -121,6 +127,7 @@ export class Game implements Notifier {
     this.scene.fog = new THREE.Fog(0xa8c4e0, 60, this.settings.viewDistance);
     this.input = new Input(canvas);
     this.quests = new QuestLog(this);
+    this.bounties = new Bounties(this);
     this.stats.setNotifier(this);
     this.quests.onReward = (r) => this.reward(r);
     this.stats.onLevelUp = () => { this.audio.play('levelup'); this.effects?.ring(this.player.pos, 0xffe080, 50, 1.4); };
@@ -168,9 +175,12 @@ export class Game implements Notifier {
     this.structures = new Structures(this.terrain, this.col);
     this.structures.build();
     this.scene.add(this.structures.group);
-    this.dungeon = new Dungeon(this.col);
+    this.dungeon = new Dungeon(this.col, BARROW);
     this.dungeon.build();
     this.scene.add(this.dungeon.group);
+    this.crypt = new Dungeon(this.col, CRYPT);
+    this.crypt.build();
+    this.scene.add(this.crypt.group);
     this.ui.loading('Growing forests...');
     await frame();
     this.vegetation = new Vegetation(this.terrain, this.col);
@@ -184,14 +194,14 @@ export class Game implements Notifier {
       this.scene.add(l);
       this.lightPool.push(l);
     }
-    this.allLights = [...this.structures.lights, ...this.dungeon.lights];
+    this.allLights = [...this.structures.lights, ...this.dungeon.lights, ...this.crypt.lights];
     this.ui.loading('Waking the villagers...');
     await frame();
     this.player = new Player(this);
     this.post = new PostFX(this.renderer, this.scene, this.camera, this.player.viewScene, this.settings.quality);
     this.resize();
     this.buildWorldObjects();
-    this.spawnSpecs = [...this.structures.spawns, ...this.dungeon.spawns];
+    this.spawnSpecs = [...this.structures.spawns, ...this.dungeon.spawns, ...this.crypt.spawns];
     this.clock.start();
     this.ui.openMain();
     this.loop();
@@ -199,7 +209,7 @@ export class Game implements Notifier {
 
   private buildWorldObjects() {
     // chests
-    for (const c of [...this.structures.chests, ...this.dungeon.chests]) {
+    for (const c of [...this.structures.chests, ...this.dungeon.chests, ...this.crypt.chests]) {
       const g = new THREE.Group();
       g.position.set(c.x, c.y, c.z);
       g.rotation.y = c.rot;
@@ -219,7 +229,7 @@ export class Game implements Notifier {
       }
       g.add(lid);
       this.scene.add(g);
-      if (c.indoor) this.dungeon.group.add(g); else this.structures.group.add(g);
+      if (c.indoor) this.dungeonGroup(c.x).add(g); else this.structures.group.add(g);
       this.col.addBox(c.x, c.z, 1.1, 0.65, c.rot, c.y, c.y + 0.75, true);
       const container: Container = { id: c.id, name: c.name, items: c.items.map((s) => ({ ...s })), gold: c.gold };
       const ch: ChestObj = { id: c.id, mesh: g, lid, container, it: null! };
@@ -234,14 +244,27 @@ export class Game implements Notifier {
       this.chests.push(ch);
     }
     // pickups
-    for (const p of [...this.structures.pickups, ...this.dungeon.pickups]) this.addPickup(p.id, p.item, p.qty, new THREE.Vector3(p.x, p.y, p.z), !!p.indoor);
+    for (const p of [...this.structures.pickups, ...this.dungeon.pickups, ...this.crypt.pickups]) this.addPickup(p.id, p.item, p.qty, new THREE.Vector3(p.x, p.y, p.z), !!p.indoor);
     // doors
-    for (const d of [...this.structures.doors, ...this.dungeon.doors]) {
+    for (const d of [...this.structures.doors, ...this.dungeon.doors, ...this.crypt.doors]) {
       this.addInteractable({
         id: d.id, kind: 'door', pos: new THREE.Vector3(d.x, d.y + 1, d.z), radius: d.id === 'inn_bed' ? 3 : 3.2, verb: d.verb, name: d.name, indoor: !!d.indoor, enabled: true,
         action: () => this.useDoor(d.id),
       });
     }
+    // crafting stations and the notice board
+    for (const st of this.structures.stations) {
+      const names = { forge: 'Forge', alchemy: 'Alchemy Table', cooking: 'Cooking Pot' } as const;
+      this.addInteractable({
+        id: st.id, kind: 'lever', pos: new THREE.Vector3(st.x, st.y + 0.8, st.z), radius: 2.6, verb: 'Use', name: names[st.kind], indoor: false, enabled: true,
+        action: () => this.ui.openCrafting(st.kind),
+      });
+    }
+    const bp = this.structures.board;
+    this.addInteractable({
+      id: 'notice_board', kind: 'lever', pos: new THREE.Vector3(bp.x, bp.y + 1.5, bp.z), radius: 2.8, verb: 'Read', name: 'Oakvale Notice Board', indoor: false, enabled: true,
+      action: () => { this.bounties.refresh(); this.ui.openBoard(); },
+    });
     // warden stones
     const stoneNames: Record<string, string> = { warrior: 'The Warrior Stone', mage: 'The Mage Stone', thief: 'The Thief Stone' };
     const stoneDesc: Record<string, string> = {
@@ -306,7 +329,7 @@ export class Game implements Notifier {
     m.rotation.y = Math.random() * 6;
     if (def.type === 'weapon' || def.type === 'ammo') { m.rotation.z = Math.PI / 2; m.position.y += 0.08; }
     if (def.type === 'weapon') m.rotation.x = Math.PI / 2;
-    if (indoor) this.dungeon.group.add(m); else this.scene.add(m);
+    if (indoor) this.dungeonGroup(pos.x).add(m); else this.scene.add(m);
     let light: PickupObj['light'];
     if (itemId === 'heart_crystal') {
       light = { x: pos.x, y: pos.y + 1, z: pos.z, color: 0xff4070, intensity: 3, dist: 10, flicker: false, night: false, indoor };
@@ -394,6 +417,7 @@ export class Game implements Notifier {
     this.player.yaw = Math.PI;
     this.player.view = 'third';
     this.resetEnemies();
+    this.bounties.load(undefined);
     this.start();
     this.ui.hud.subtitle('Narrator', `${s.name}, after many days on the road, the village of Oakvale lies just ahead. Perhaps someone there needs help...`);
     setTimeout(() => this.notify('Press Tab for inventory, J for quests, M for the map, Esc for controls.', 'info'), 1500);
@@ -431,8 +455,7 @@ export class Game implements Notifier {
 
   spawnEnemy(spec: SpawnSpec, temp: boolean) {
     const e = new Enemy(this, spec, this.stats.level);
-    if (temp) e.spec = { ...spec, unique: '__temp' };
-    e.alert();
+    if (temp) { e.spec = { ...spec, unique: '__temp' }; e.alert(); }
     this.enemies.push(e);
     return e;
   }
@@ -452,6 +475,9 @@ export class Game implements Notifier {
 
   npcPos(id: string) { return this.npcs.find((n) => n.def.id === id)?.pos ?? null; }
   poiPos(id: string) { const p = POIS.find((x) => x.id === id); return p ? new THREE.Vector3(p.x, this.terrain.heightAt(p.x, p.z), p.z) : null; }
+  /** stable id for a spawn point (survives adding new spawns) */
+  spawnKey(i: number) { const s = this.spawnSpecs[i]; return `${s.type}@${Math.round(s.x)},${Math.round(s.z)}`; }
+  boardPos() { return this.structures.board; }
   chestPos(id: string) { const c = this.chests.find((x) => x.id === id); return c ? c.mesh.position : null; }
   enemyPos(unique: string) { const e = this.enemies.find((x) => x.spec.unique === unique && !x.dead); return e ? e.pos : null; }
   pickupPos(id: string) { const p = this.pickups.find((x) => x.id === id); return p ? p.mesh.position : null; }
@@ -499,6 +525,8 @@ export class Game implements Notifier {
         st.magicka = Math.min(st.maxMagicka, st.magicka + (e.magicka ?? 0));
         st.stamina = Math.min(st.maxStamina, st.stamina + (e.stamina ?? 0));
       }
+      if (id === 'potion_might') st.addBuff({ id: 'might', name: 'Might', time: 60, damage: 0.3 });
+      if (id === 'potion_shadow') st.addBuff({ id: 'shadow', name: 'Shadowveil', time: 60, stealth: 0.5 });
       this.inv.remove(id, 1);
       this.audio.play(d.type === 'potion' ? 'heal' : 'eat', 0.7);
       if (d.type === 'potion') this.effects.heal(this.player.pos);
@@ -524,6 +552,21 @@ export class Game implements Notifier {
     const p = this.player.pos.clone().add(new THREE.Vector3(Math.sin(this.player.yaw) * 0.8, 0.05, Math.cos(this.player.yaw) * 0.8));
     p.y = this.col.groundAt(p.x, p.z, this.player.pos.y + 0.5) + 0.05;
     this.addPickup(`drop_${this.dropN++}`, id, 1, p, this.player.indoor);
+  }
+
+  // ------------------------------------------------------------- crafting
+  craft(recipeId: string) {
+    const r = RECIPES.find((x) => x.id === recipeId);
+    if (!r || !r.inputs.every(([id, n]) => this.inv.count(id) >= n)) return;
+    for (const [id, n] of r.inputs) this.inv.remove(id, n);
+    this.inv.add(r.output, r.qty);
+    const def = item(r.output);
+    this.notify(`Crafted ${def.name}${r.qty > 1 ? ` ×${r.qty}` : ''}`, 'info');
+    this.audio.play(r.station === 'forge' ? 'hit' : r.station === 'alchemy' ? 'heal' : 'eat', 0.8);
+    this.stats.addXP(Math.max(2, Math.round(def.value / 12)));
+    if (r.station === 'forge' && (def.armor || def.shield)) this.stats.useSkill('armor', 2);
+    if (r.station === 'alchemy') this.stats.useSkill('restoration', 2);
+    this.player.refreshEquipment();
   }
 
   // ------------------------------------------------------------ bartering
@@ -619,8 +662,10 @@ export class Game implements Notifier {
   // ----------------------------------------------------------------- doors
   private useDoor(id: string) {
     switch (id) {
-      case 'barrow_enter': this.audio.play('door'); this.fadeOut(() => this.enterDungeon()); break;
-      case 'barrow_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon()); break;
+      case 'barrow_enter': this.audio.play('door'); this.fadeOut(() => this.enterDungeon('barrow')); break;
+      case 'barrow_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('barrow')); break;
+      case 'crypt_enter': this.audio.play('door'); this.fadeOut(() => this.enterDungeon('crypt')); break;
+      case 'crypt_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('crypt')); break;
       case 'claw_door':
         if (this.flags.clawOpen) return;
         if (this.inv.count('barrow_key') > 0) {
@@ -637,23 +682,25 @@ export class Game implements Notifier {
     }
   }
 
-  enterDungeon() {
+  enterDungeon(which: 'barrow' | 'crypt' = 'barrow') {
+    const d = which === 'crypt' ? this.crypt : this.dungeon;
     this.player.indoor = true;
-    this.player.pos.copy(this.dungeon.entry);
+    this.player.pos.copy(d.entry);
     this.player.vel.set(0, 0, 0);
     this.player.camYaw = 0;
     this.player.yaw = Math.PI;
     this.setIndoor(true);
-    this.questEvent({ type: 'location', id: 'barrow_inside' });
-    this.notify('Hollowpeak Barrow', 'discover');
+    this.questEvent({ type: 'location', id: `${which}_inside` });
+    this.notify(d.def.name, 'discover');
     this.saveGame(true);
   }
 
-  exitDungeon() {
-    const b = POIS.find((p) => p.id === 'barrow')!;
+  exitDungeon(which: 'barrow' | 'crypt' = 'barrow') {
+    const door = this.structures.doors.find((d) => d.id === `${which}_enter`)!;
+    const off = which === 'crypt' ? new THREE.Vector3(0, 0, 4.5) : new THREE.Vector3(0, 0, 6);
     this.player.indoor = false;
-    this.player.pos.set(b.x, 0, b.z + 6);
-    this.player.pos.y = this.terrain.heightAt(b.x, b.z + 6);
+    this.player.pos.set(door.x + off.x, 0, door.z + off.z);
+    this.player.pos.y = this.terrain.heightAt(this.player.pos.x, this.player.pos.z);
     this.player.vel.set(0, 0, 0);
     this.player.camYaw = Math.PI;
     this.setIndoor(false);
@@ -662,7 +709,7 @@ export class Game implements Notifier {
   private setIndoor(v: boolean) {
     this.indoor = v;
     this.audio.indoor = v;
-    this.dungeon.group.visible = v;
+    for (const d of this.dungeons) d.group.visible = v;
     for (const g of this.outdoorGroups) g.visible = !v;
     this.projectiles.clear();
   }
@@ -699,7 +746,7 @@ export class Game implements Notifier {
   onEnemyKilled(e: Enemy) {
     const st = this.stats;
     st.kills++;
-    st.addXP(e.def.xp * (e.spec.unique === '__temp' ? 0.3 : 1));
+    st.addXP(e.xpValue * (e.spec.unique === '__temp' ? 0.3 : 1));
     if (e.spec.unique && e.spec.unique !== '__temp') this.flags[`dead_${e.spec.unique}`] = true;
     const idx = this.spawnEnemies.indexOf(e);
     if (idx >= 0) this.respawnDay[idx] = this.day + 3;
@@ -929,7 +976,7 @@ export class Game implements Notifier {
     if (!indoor) this.vegetation.update(this.camera.position, fog.far);
     // flames
     const t = this.time;
-    for (const f of [...this.structures.flames, ...this.dungeon.flames]) {
+    for (const f of [...this.structures.flames, ...this.dungeon.flames, ...this.crypt.flames]) {
       const s = f.userData.base as number;
       f.scale.set(s / s, (0.8 + Math.sin(t * 13 + f.position.x) * 0.15 + Math.sin(t * 23 + f.position.z) * 0.1), 1);
       f.rotation.y = t * 2;
@@ -1026,7 +1073,8 @@ export class Game implements Notifier {
       discovered: [...this.discovered], collected: [...this.collected].filter((c) => !c.startsWith('drop_')), flags: this.flags,
       chests: Object.fromEntries(this.chests.map((c) => [c.id, { items: c.container.items, gold: c.container.gold }])),
       merchants: this.merchants,
-      enemies: this.spawnEnemies.map((e, i) => (e && e.dead ? this.respawnDay[i] || -1 : 0)),
+      enemyMap: Object.fromEntries(this.spawnEnemies.map((e, i) => [this.spawnKey(i), e && e.dead ? this.respawnDay[i] || -1 : 0]).filter(([, v]) => v)),
+      bounties: this.bounties.serialize(),
     };
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -1057,7 +1105,7 @@ export class Game implements Notifier {
       }
     }
     // re-add pickups that exist in the world but were removed by a later state
-    for (const p of [...this.structures.pickups, ...this.dungeon.pickups]) {
+    for (const p of [...this.structures.pickups, ...this.dungeon.pickups, ...this.crypt.pickups]) {
       if (!coll.has(p.id) && !this.pickups.find((x) => x.id === p.id)) { this.collected.delete(p.id); this.addPickup(p.id, p.item, p.qty, new THREE.Vector3(p.x, p.y, p.z), !!p.indoor); }
     }
     this.collected = coll;
@@ -1070,7 +1118,9 @@ export class Game implements Notifier {
     if (this.flags.clawOpen) { this.dungeon.openClawDoor(); const it = this.interactables.find((x) => x.id === 'claw_door'); if (it) it.enabled = false; }
     // enemies
     this.resetEnemies();
-    (data.enemies as number[]).forEach((v, i) => {
+    const keyed: Record<string, number> = data.enemyMap ?? {};
+    this.spawnSpecs.forEach((_, i) => {
+      const v = data.enemyMap ? keyed[this.spawnKey(i)] : (data.enemies as number[] | undefined)?.[i];
       const e = this.spawnEnemies[i];
       if (!e || !v) return;
       const spec = this.spawnSpecs[i];
@@ -1080,6 +1130,7 @@ export class Game implements Notifier {
         this.respawnDay[i] = spec.unique ? 0 : Math.max(v, this.day + 1);
       }
     });
+    this.bounties.load(data.bounties);
     const p = this.player;
     p.revive();
     this.stats.load(data.stats);

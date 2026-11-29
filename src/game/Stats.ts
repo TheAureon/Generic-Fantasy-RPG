@@ -19,6 +19,10 @@ export interface Buff {
   magicka?: number;
   stamina?: number;
   armor?: number;
+  /** melee damage bonus (0.3 = +30%) */
+  damage?: number;
+  /** detection range multiplier */
+  stealth?: number;
 }
 
 export type Blessing = 'warrior' | 'mage' | 'thief' | null;
@@ -97,6 +101,9 @@ export class Stats {
   has(p: PerkId) { return this.perks.has(p); }
 
   skill(s: SkillId) { return this.skills[s].level; }
+
+  buffSum(k: 'damage') { return this.buffs.reduce((s, b) => s + (b[k] ?? 0), 0); }
+  get stealthMul() { return this.buffs.reduce((m, b) => m * (b.stealth ?? 1), 1); }
 
   get xpToNext() { return 80 + this.level * 45; }
 

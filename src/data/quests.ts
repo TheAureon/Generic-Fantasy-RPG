@@ -84,6 +84,25 @@ export const QUESTS: Record<string, QuestDef> = {
       100: { text: 'The Webwood is quiet again.' },
     },
   },
+  vessa: {
+    id: 'vessa', name: 'The Hand of V.', giver: 'maren', kind: 'main',
+    summary: 'The bandit letter was signed "V." Elder Maren believes it was Vessa, an exiled necromancer, and that she has made her lair in a crypt beneath the Sunken Keep ruins in the south-west.',
+    stages: {
+      10: { text: 'Search the Sunken Keep Ruins for a way below.', marker: poi('oldruins') },
+      20: { text: 'Find Vessa in the Sunken Crypt.', marker: (g) => g.enemyPos('vessa') },
+      30: { text: 'Return to Elder Maren.', marker: npc('maren') },
+      100: { text: 'Vessa is dead and her thralls rest at last.' },
+    },
+  },
+  skyrend: {
+    id: 'skyrend', name: 'Skyrend', giver: 'bram', kind: 'side',
+    summary: 'A wyvern called Skyrend has been seen circling the Frostpeaks, snatching elk and travellers alike. Bram wants it brought down. Arrows and spells will force it to land.',
+    stages: {
+      10: { text: 'Hunt Skyrend in the northern foothills.', marker: (g) => g.enemyPos('skyrend') ?? g.poiPos('barrow') },
+      20: { text: 'Bring news of Skyrend\'s death to Bram.', marker: npc('bram') },
+      100: { text: 'Skyrend has fallen. The skies are clear.' },
+    },
+  },
   crystals: {
     id: 'crystals', name: 'Vitality Crystals', giver: 'ilsa', kind: 'misc',
     summary: 'Vitality Crystals are scattered across the land. Each one permanently strengthens your body.',
@@ -102,7 +121,7 @@ export const QUESTS: Record<string, QuestDef> = {
   },
 };
 
-export const TOTAL_CRYSTALS = 8;
+export const TOTAL_CRYSTALS = 9;
 
 /** Central quest logic, reacting to game events. */
 export function questEvent(g: Game, ev: QuestEvent) {
@@ -125,6 +144,9 @@ export function questEvent(g: Game, ev: QuestEvent) {
         if (q.stage('brood') < 20) q.set('brood', 20);
       }
       if (ev.unique === 'barrow_lord' && q.stage('ember') > 0 && q.stage('ember') < 50) q.set('ember', 50);
+      if (ev.unique === 'vessa') { if (q.stage('vessa') === 0) q.start('vessa'); if (q.stage('vessa') < 30) q.set('vessa', 30); }
+      if (ev.unique === 'skyrend') { if (q.stage('skyrend') === 0) q.start('skyrend'); if (q.stage('skyrend') < 20) q.set('skyrend', 20); }
+      g.bounties.onKill(ev.enemy, ev.unique);
       break;
     }
     case 'pickup': {
@@ -149,6 +171,7 @@ export function questEvent(g: Game, ev: QuestEvent) {
       if (ev.id === 'barrow_inside' && q.stage('ember') > 0 && q.stage('ember') <= 20) q.set('ember', 30);
       if (ev.id === 'barrow_inside' && q.stage('ember') === 0) { q.start('ember'); q.set('ember', 30); }
       if (ev.id === 'stones' && q.stage('stones') === 0) q.start('stones');
+      if (ev.id === 'crypt_inside') { if (q.stage('vessa') === 0) q.start('vessa'); if (q.stage('vessa') < 20) q.set('vessa', 20); }
       break;
     }
     case 'door': {

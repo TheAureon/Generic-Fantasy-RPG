@@ -31,6 +31,9 @@ export const RIGS: Record<string, RigSpec> = {
   wolf: { model: 'wolf', height: 1.05, ...BEAST, attack: ['Attack'] },
   ice_wolf: { model: 'wolf', height: 1.15, ...BEAST, attack: ['Attack'], tints: { Main: 0xdfe6ee, Main_Light: 0xffffff } },
   ghost: { model: 'ghost', height: 1.9, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Punch', 'Headbutt'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 5 },
+  zombie: { model: 'zombie', height: 1.8, idle: 'Idle', walk: 'Walk', run: 'Walk', attack: ['Punch', 'Idle_Attack'], death: 'Death', hit: 'HitReact', walkRef: 1.2, runRef: 2.6, tintAll: 0x9ab89a },
+  vessa: { model: 'hooded_adventurer', height: 1.8, ...HERO, idle: 'Idle_Neutral', tints: { LightBrown: 0x3a1a4a, DarkBrown: 0x1a1020, Brown: 0x4a2a5a, Brown2: 0x2a1a30, Metal: 0x6a5a8a }, emissive: { White: 0x6040a0 } },
+  wyvern: { model: 'wyvern', height: 3.2, idle: 'Dragon_Flying', walk: 'Dragon_Flying', run: 'Dragon_Flying', attack: ['Dragon_Attack', 'Dragon_Attack2'], death: 'Dragon_Death', hit: 'Dragon_Hit', walkRef: 4, runRef: 10 },
   // ---- wildlife
   deer: { model: 'deer', height: 1.55, ...BEAST, attack: ['Attack_Headbutt'] },
   stag: { model: 'stag', height: 2.0, ...BEAST, attack: ['Attack_Headbutt'] },

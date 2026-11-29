@@ -5,7 +5,8 @@ export type EnemyType =
   | 'bandit' | 'bandit_archer' | 'bandit_chief'
   | 'skeleton' | 'skeleton_archer' | 'wight' | 'barrow_lord'
   | 'frost_troll' | 'frostjaw'
-  | 'deer' | 'stag' | 'fox';
+  | 'deer' | 'stag' | 'fox'
+  | 'zombie' | 'ghost' | 'vessa' | 'wyvern';
 
 export interface LootEntry { id: string; chance: number; min?: number; max?: number }
 
@@ -45,6 +46,10 @@ export interface EnemyDef {
   rig?: string;
   /** wildlife: never attacks, flees from the player */
   passive?: boolean;
+  /** ranged attacks are spell bolts */
+  caster?: 'firebolt' | 'frostspike';
+  /** flies; lands to fight */
+  flying?: boolean;
 }
 
 const banditLook: Partial<HumanoidLook> = { cloth: 0x5a2a20, pants: 0x3a3028, hair: 0x2a1a10, hairStyle: 1, beard: true };
@@ -94,4 +99,17 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     sight: 24, xp: 9, armor: 0, loot: [{ id: 'venison', chance: 1, min: 1, max: 3 }, { id: 'deer_hide', chance: 0.9 }, { id: 'antlers', chance: 0.8 }], gold: [0, 0], color: 0x7a4a28, scale: 1.2, radius: 0.7, poise: 0 },
   fox: { rig: 'fox', passive: true, id: 'fox', name: 'Fox', model: 'wolf', health: 18, damage: 0, speed: 8, attackRange: 0, attackTime: 1, cooldown: 1,
     sight: 18, xp: 5, armor: 0, loot: [{ id: 'fox_pelt', chance: 0.9 }], gold: [0, 0], color: 0xc06020, scale: 0.6, radius: 0.35, poise: 0 },
+  zombie: { rig: 'zombie', id: 'zombie', name: 'Drowned Thrall', model: 'humanoid', health: 70, damage: 11, speed: 2.6, attackRange: 2.0, attackTime: 1.1, cooldown: 1.6,
+    sight: 18, xp: 22, armor: 6, loot: [{ id: 'grave_dust', chance: 0.7 }, { id: 'bone_dust', chance: 0.3 }], gold: [0, 10], undead: true, fireWeak: true,
+    look: { skin: 0x6a8a6a, cloth: 0x3a3a30, pants: 0x2a2a24, hair: 0x2a2a20 }, radius: 0.4, poise: 0.3 },
+  ghost: { rig: 'ghost', id: 'ghost', name: 'Restless Spirit', model: 'humanoid', health: 50, damage: 10, speed: 4.4, attackRange: 2.2, attackTime: 0.9, cooldown: 1.6,
+    sight: 24, xp: 26, armor: 0, loot: [{ id: 'ectoplasm', chance: 0.9 }], gold: [0, 0], undead: true, frost: true, fireWeak: true,
+    look: { skeleton: true, skin: 0xc8d8f0, thin: 0.6, eyeGlow: 0x80c0ff }, radius: 0.4, poise: 0 },
+  vessa: { rig: 'vessa', id: 'vessa', name: 'Vessa the Gravecaller', model: 'humanoid', health: 380, damage: 18, speed: 4.2, attackRange: 22, attackTime: 1.0, cooldown: 1.4,
+    sight: 30, xp: 380, armor: 14, ranged: true, caster: 'frostspike', boss: true,
+    loot: [{ id: 'potion_magicka', chance: 1, min: 2, max: 2 }, { id: 'tome_frost', chance: 1 }], gold: [80, 140],
+    look: { skin: 0xc8c0d8, cloth: 0x3a1a4a, pants: 0x1a1020, hair: 0xe0e0f0 }, weapon: 'gravestaff', radius: 0.4, poise: 0.5 },
+  wyvern: { rig: 'wyvern', id: 'wyvern', name: 'Skyrend the Wyvern', model: 'wolf', health: 620, damage: 26, speed: 6, attackRange: 4.2, attackTime: 1.1, cooldown: 1.4,
+    sight: 60, xp: 500, armor: 22, flying: true, boss: true, fireWeak: false,
+    loot: [{ id: 'dragon_scale', chance: 1, min: 4, max: 6 }, { id: 'wyvern_fang', chance: 1 }, { id: 'ruby', chance: 1 }], gold: [150, 250], color: 0x5a1a1a, scale: 2, radius: 1.8, poise: 0.85 },
 };

@@ -54,6 +54,8 @@ export const NPCS: NPCDef[] = [
           { text: 'What troubles you, Elder?', next: 'trouble', if: (g) => g.quests.stage('ember') === 0 },
           { text: 'Yes. The Hollowpeak Lord is destroyed. Here is the Ember Amulet.', next: 'return', if: (g) => g.quests.stage('ember') === 60 && g.inv.count('amulet_ember') > 0 },
           { text: 'I found this letter on Varek Redfang.', next: 'letter', if: (g) => g.inv.count('bandit_letter') > 0 && !g.flag('letterShown') },
+          { text: 'Is the danger truly over?', next: 'vessa1', if: (g) => g.quests.done('ember') && g.quests.stage('vessa') === 0 },
+          { text: 'Vessa is dead.', next: 'vessaDone', if: (g) => g.quests.stage('vessa') === 30 },
           { text: 'Tell me about the Warden Stones.', next: 'stones' },
           { text: 'Tell me about Oakvale.', next: 'village' },
           bye,
@@ -81,6 +83,18 @@ export const NPCS: NPCDef[] = [
       letter: {
         text: '"When the Ember is ours, Oakvale will kneel..." So I was right. Varek is dead, but someone else - this "V." - may still be out there. Stay watchful.',
         options: [{ text: 'I will.', end: true, do: (g) => { g.setFlag('letterShown', true); g.reward({ xp: 50 }); } }],
+      },
+      vessa1: {
+        text: 'I fear not. That letter was signed "V." Years ago we exiled a woman named Vessa for raising the drowned dead from the lake. If she returned, she would hide where no one goes: the crypt beneath the Sunken Keep, south-west of here.',
+        options: [{ text: 'Then I will find her.', next: 'vessa2', do: (g) => g.quests.start('vessa') }, { text: 'Later.', end: true }],
+      },
+      vessa2: {
+        text: 'Search the ruins for a stair leading down. And take care - the dead answer to her. Fire serves well against them.',
+        options: [bye],
+      },
+      vessaDone: {
+        text: 'Then the drowned may rest, and so may I. You have done more for Oakvale than any hero in our songs. This was my father\'s - may it serve you better than it served him.',
+        options: [{ text: 'Thank you, Elder.', end: true, do: (g) => g.quests.complete('vessa', { gold: 400, xp: 500, items: [['ring_vigor', 1], ['potion_regen', 2]] }) }],
       },
       stones: {
         text: 'North-west of here stand three ancient stones: the Warrior, the Mage and the Thief. Touch one and it will bless you - but only one blessing may be held at a time.',
@@ -133,7 +147,7 @@ export const NPCS: NPCDef[] = [
         { id: 'iron_mace', qty: 1 }, { id: 'steel_greatsword', qty: 1 }, { id: 'iron_warhammer', qty: 1 }, { id: 'hunting_bow', qty: 1 },
         { id: 'iron_arrow', qty: 60 }, { id: 'steel_arrow', qty: 25 }, { id: 'leather_armor', qty: 1 }, { id: 'iron_armor', qty: 1 },
         { id: 'steel_armor', qty: 1 }, { id: 'leather_hood', qty: 1 }, { id: 'iron_helmet', qty: 1 }, { id: 'steel_helmet', qty: 1 },
-        { id: 'wooden_shield', qty: 1 }, { id: 'iron_shield', qty: 1 },
+        { id: 'wooden_shield', qty: 1 }, { id: 'iron_shield', qty: 1 }, { id: 'iron_ingot', qty: 12 }, { id: 'steel_ingot', qty: 6 },
       ], gold: 800, buys: ['weapon', 'armor', 'shield', 'ammo', 'misc'],
     },
     barks: ['Steel sings when it\'s folded right.', 'Hot forge, cold ale. That\'s the life.', 'Don\'t touch the anvil, it bites.'],
@@ -143,9 +157,14 @@ export const NPCS: NPCDef[] = [
         options: [
           trade('greta'),
           { text: 'Any advice for a fighter?', next: 'advice' },
+          { text: 'Can I use your forge?', next: 'forge' },
           { text: 'Heard any rumours?', next: 'rumour' },
           bye,
         ],
+      },
+      forge: {
+        text: 'Help yourself - the anvil\'s by the fire. Bring iron or steel ingots, I sell both, and hides for grips and straps. Two iron ingots smelt into one steel. And if you ever get your hands on wyvern scales... I\'ve always wanted to forge dragonscale.',
+        options: [{ text: 'Thanks.', next: 'start' }],
       },
       advice: {
         text: 'Iron\'s cheap, steel\'s better. Silverleaf - elven work - is lighter and keener still, but you won\'t find it in any shop. Hold your shield up when they swing, and if you time it just as the blow lands, you\'ll knock \'em off balance.',
@@ -161,7 +180,8 @@ export const NPCS: NPCDef[] = [
       stock: [
         { id: 'potion_health_minor', qty: 6 }, { id: 'potion_health', qty: 3 }, { id: 'potion_magicka', qty: 4 }, { id: 'potion_stamina', qty: 4 },
         { id: 'potion_regen', qty: 1 }, { id: 'tome_firebolt', qty: 1 }, { id: 'tome_heal', qty: 1 }, { id: 'tome_light', qty: 1 },
-        { id: 'tome_frost', qty: 1 }, { id: 'tome_stoneskin', qty: 1 }, { id: 'mage_robe', qty: 1 },
+        { id: 'tome_frost', qty: 1 }, { id: 'tome_stoneskin', qty: 1 }, { id: 'mage_robe', qty: 1 }, { id: 'oak_staff', qty: 1 },
+        { id: 'redbloom', qty: 6 }, { id: 'capcrown', qty: 4 }, { id: 'ectoplasm', qty: 2 },
       ], gold: 600, buys: ['potion', 'book', 'misc', 'food'],
     },
     barks: ['Careful, that one\'s still bubbling.', 'Nightshade, frost salts, troll fat... all useful.', 'Magic is just patience, really.'],
@@ -174,6 +194,7 @@ export const NPCS: NPCDef[] = [
           { text: 'The Broodmother is dead.', next: 'broodDone', if: (g) => g.quests.stage('brood') === 20 },
           { text: 'What are Vitality Crystals?', next: 'crystals' },
           { text: 'Can you teach me about magic?', next: 'magic' },
+          { text: 'Can I use your alchemy table?', next: 'alchemy' },
           bye,
         ],
       },
@@ -188,6 +209,10 @@ export const NPCS: NPCDef[] = [
       crystals: {
         text: 'Crystallised life-force, left over from the old wars. They hum with vitality - absorb one and you\'ll find yourself hardier for good. I\'ve heard there are eight hidden across the valley, in dangerous places.',
         options: [{ text: 'I\'ll keep an eye out.', next: 'start', do: (g) => g.quests.start('crystals') }],
+      },
+      alchemy: {
+        text: 'Of course! Redbloom from the meadows mends wounds. Capcrown mushrooms from the forests restore the body and sharpen the mind. Ectoplasm from spirits, grave dust from the walking dead, troll fat... mix them right and wonders happen. The recipes are on my table.',
+        options: [{ text: 'Thanks.', next: 'start' }],
       },
       magic: {
         text: 'Read a spell tome and you\'ll learn its spell. Select your spell with the number keys and cast with F. Destruction burns, freezes and shocks; Restoration mends and protects. Magicka returns with rest - or a good robe.',
@@ -259,6 +284,8 @@ export const NPCS: NPCDef[] = [
           { text: 'Elder Maren sent me. I need to reach Hollowpeak Barrow.', next: 'barrow', if: (g) => g.quests.stage('ember') === 10 },
           { text: 'Anything dangerous around here?', next: 'troll', if: (g) => g.quests.stage('troll') === 0 },
           { text: 'Frostjaw is dead.', next: 'trollDone', if: (g) => g.quests.stage('troll') === 20 },
+          { text: 'Seen anything else up here?', next: 'wyvern', if: (g) => g.quests.stage('skyrend') === 0 },
+          { text: 'Skyrend is dead.', next: 'wyvernDone', if: (g) => g.quests.stage('skyrend') === 20 },
           trade('bram', 'I need hunting supplies.'),
           bye,
         ],
@@ -270,6 +297,14 @@ export const NPCS: NPCDef[] = [
       troll: {
         text: 'There\'s a troll in the north-west snowfields. Big brute, white as death. We call him Frostjaw. He\'s killed two hunters this winter. Kill him and I\'ll give you the best bow I\'ve ever owned. Trolls hate fire, mind.',
         options: [{ text: 'I\'ll hunt him.', end: true, do: (g) => g.quests.start('troll') }, bye],
+      },
+      wyvern: {
+        text: 'Seen it? I\'ve hidden from it. A wyvern - Skyrend, the old songs call it - circles the foothills by the barrow road. It dives on anything that moves. You\'ll never catch it with a sword while it flies: shoot it, burn it, and when it lands to fight, that\'s your moment.',
+        options: [{ text: 'I\'ll bring it down.', end: true, do: (g) => g.quests.start('skyrend') }, bye],
+      },
+      wyvernDone: {
+        text: 'By the old gods... you did it! Take its scales to Greta - she can work them into armour like nothing you\'ve seen. And take this, for the hunters it won\'t eat.',
+        options: [{ text: 'Thanks, Bram.', end: true, do: (g) => g.quests.complete('skyrend', { gold: 300, xp: 350, items: [['steel_arrow', 30], ['potion_health', 2]] }) }],
       },
       trollDone: {
         text: 'Ha! I\'ll drink to that. A promise is a promise - here, take her. Silverleaf, from my elven days.',
@@ -327,4 +362,8 @@ export const RUMOURS = [
   'Varek Redfang keeps his loot in a red tent at the heart of his camp.',
   'If you sneak up on an unaware foe, you can strike them for triple damage. Or so the hunters say.',
   'Time your block just as the blow lands, and you\'ll stagger your enemy. Greta swears by it.',
+  'The notice board in the square always has work for a sword-arm. Bounties pay well.',
+  'Hunters swear there\'s a wyvern over the northern peaks. I thought those were just stories.',
+  'Old Ilsa can brew anything if you bring her the right herbs. Or use her table yourself.',
+  'Nobody goes near the Sunken Keep anymore. Folk say there\'s a stair under it that goes down forever.',
 ];

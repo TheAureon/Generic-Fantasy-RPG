@@ -32,6 +32,8 @@ export class Structures {
   flames: THREE.Mesh[] = [];
   windmill: THREE.Group | null = null;
   stonePositions: Record<string, THREE.Vector3> = {};
+  stations: { id: string; kind: 'forge' | 'alchemy' | 'cooking'; x: number; y: number; z: number }[] = [];
+  board = new THREE.Vector3();
   private rng = new RNG(77);
 
   constructor(private terrain: Terrain, col: Collision) {
@@ -54,6 +56,7 @@ export class Structures {
     this.oldRuins();
     this.roadside();
     this.wildlife();
+    this.expansion();
     this.group.add(this.b.build());
   }
 
@@ -854,5 +857,77 @@ export class Structures {
     this.spawns.push({ type: 'skeleton', x: 100, z: -300, night: true, group: 'nightskel1' });
     this.spawns.push({ type: 'skeleton', x: -300, z: 260, night: true, group: 'nightskel2' });
     this.spawns.push({ type: 'skeleton', x: 200, z: 160, night: true, group: 'nightskel3' });
+  }
+
+  /** Act II, crafting stations, notice board, herbs and the wyvern. */
+  private expansion() {
+    const b = this.b;
+    // ---- crypt entrance: a stone stairwell in the Sunken Keep ruins
+    const CX = -420 + 9, CZ = 330 - 5, cy = this.h(CX, CZ);
+    b.push(CX, cy, CZ, 0.2);
+    b.box(0, 0.35, 0, 4.4, 0.7, 4.4, 0x5a5a60, 'walk');
+    b.box(0, 0.72, 0, 3.0, 0.06, 3.0, 0x0a0a10);
+    for (const s of [-1, 1]) b.box(s * 2.1, 1.4, 0, 0.5, 2.1, 0.5, 0x6a6a70, 'solid');
+    b.box(0, 2.6, 0, 4.7, 0.4, 0.6, 0x6a6a70);
+    b.pop();
+    this.doors.push({ id: 'crypt_enter', name: 'The Sunken Crypt', verb: 'Descend', x: CX, y: cy + 0.7, z: CZ });
+    this.lights.push({ x: CX, y: cy + 1.5, z: CZ, color: 0x9a50ff, intensity: 2, dist: 10, flicker: true, night: false });
+    this.spawns.push({ type: 'ghost', x: CX + 6, z: CZ + 6, night: true, group: 'ruinghosts', leash: 25 });
+
+    // ---- notice board in the village square
+    const VX = 0, VZ = 150;
+    const bx = VX + 7, bz = VZ + 5, by = this.h(bx, bz);
+    b.push(bx, by, bz, -0.6);
+    for (const s of [-1, 1]) b.box(s * 1.1, 1.2, 0, 0.15, 2.4, 0.15, 0x4a3220, 'solid');
+    b.box(0, 1.65, 0, 2.4, 1.3, 0.1, 0x7a5232);
+    b.box(0, 2.42, 0, 2.7, 0.18, 0.4, 0x5a3a20);
+    const notes = [0xe8e0c8, 0xd8d0b0, 0xf0e8d8, 0xe0d0a8];
+    notes.forEach((c, i) => b.box(-0.75 + i * 0.5, 1.7 + (i % 2) * 0.12, 0.06, 0.38, 0.5, 0.02, c));
+    b.pop();
+    this.board.set(bx, by, bz);
+
+    // ---- crafting stations
+    const st = (id: string, kind: 'forge' | 'alchemy' | 'cooking', x: number, z: number) => this.stations.push({ id, kind, x, y: this.h(x, z), z });
+    const gs = this.spots.greta;
+    st('station_forge', 'forge', gs.x + Math.sin(gs.rot) * 1.5, gs.z + Math.cos(gs.rot) * 1.5);
+    const il = this.spots.ilsa;
+    const ax = il.x + Math.cos(il.rot) * 2.5, az = il.z - Math.sin(il.rot) * 2.5, ay = this.h(ax, az);
+    b.push(ax, ay, az, il.rot);
+    b.box(0, 0.45, 0, 1.6, 0.9, 0.8, 0x6a4a2a, 'solid');
+    b.box(0, 0.92, 0, 1.7, 0.06, 0.9, 0x8a6a48);
+    [0x40c040, 0xc04040, 0x4060e0].forEach((c, i) => b.cyl(-0.5 + i * 0.5, 1.08, 0, 0.07, 0.09, 0.25, c, 6, false, true));
+    b.cyl(0.4, 1.0, -0.2, 0.18, 0.14, 0.14, 0x7a7a80, 8);
+    b.pop();
+    st('station_alchemy', 'alchemy', ax, az);
+    const rf = this.spots.rolf;
+    const kx = rf.x - Math.cos(rf.rot) * 4, kz = rf.z + Math.sin(rf.rot) * 4, ky = this.h(kx, kz);
+    b.push(kx, ky, kz, 0);
+    for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; b.box(Math.cos(a) * 0.55, 0.6, Math.sin(a) * 0.55, 0.08, 1.2, 0.08, 0x3a2a1a); }
+    b.cyl(0, 0.62, 0, 0.42, 0.32, 0.5, 0x2a2a2e, 10, true);
+    b.cyl(0, 0.88, 0, 0.36, 0.36, 0.02, 0x8a6a30, 10, false, true);
+    b.pop();
+    this.flame(kx, ky, kz, 0.45);
+    st('station_cooking', 'cooking', kx, kz);
+    const hl = this.spots.bram;
+    st('station_cooking_lodge', 'cooking', hl.x + 2, hl.z - 3);
+
+    // ---- harvestable herbs and mushrooms
+    let herbs = 0, shrooms = 0;
+    for (let i = 0; i < 4000 && (herbs < 70 || shrooms < 50); i++) {
+      const x = this.rng.range(-560, 560), z = this.rng.range(-300, 560);
+      const h = this.h(x, z);
+      if (h < 1 || this.terrain.slopeAt(x, z) > 0.2 || this.blocked(x, z) || this.terrain.roadDistanceAt(x, z) < 4) continue;
+      const bio = this.terrain.biomeAt(x, z);
+      if (bio.meadow > 0.6 && herbs < 70) this.pickups.push({ id: `herb_${herbs++}`, item: 'redbloom', qty: 1, x, y: h, z });
+      else if (bio.forest > 0.6 && shrooms < 50) this.pickups.push({ id: `shroom_${shrooms++}`, item: 'capcrown', qty: 1, x, y: h, z });
+    }
+
+    // ---- Skyrend's eyrie and wandering spirits
+    this.spawns.push({ type: 'wyvern', x: 230, z: -370, y: this.h(230, -370) + 24, unique: 'skyrend', group: 'skyrend', leash: 200 });
+    this.spawns.push({ type: 'ghost', x: 300, z: 352, night: true, group: 'lakeghosts', leash: 30 });
+    this.spawns.push({ type: 'ghost', x: 290, z: 330, night: true, group: 'lakeghosts', leash: 30 });
+    this.spawns.push({ type: 'ghost', x: 60, z: -250, night: true, group: 'roadghost', leash: 40 });
+    // a few more ingots out in the world
+    this.pickups.push({ id: 'ingot_lodge', item: 'iron_ingot', qty: 3, x: this.spots.bram.x + 1, y: this.h(this.spots.bram.x + 1, this.spots.bram.z + 1) + 0.05, z: this.spots.bram.z + 1 });
   }
 }

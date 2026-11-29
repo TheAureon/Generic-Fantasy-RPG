@@ -13,7 +13,7 @@ import { clamp } from '../core/math';
 export const MODEL_NAMES = [
   // characters & creatures
   'adventurer', 'hooded_adventurer', 'monarch', 'worker', 'skeleton', 'skeleton_grunt', 'orc_brute', 'yeti',
-  'wolf', 'deer', 'stag', 'fox', 'ghost',
+  'wolf', 'deer', 'stag', 'fox', 'ghost', 'zombie', 'wyvern',
   // nature
   'tree_oak', 'tree_pine', 'tree_pine_tall', 'tree_dark', 'tree_fat', 'tree_autumn', 'bush', 'bush_large',
   'rock_large', 'rock_small', 'rock_tall', 'stump', 'log', 'flower_red', 'mushroom_red', 'crystal', 'crystal_rock', 'pumpkin',

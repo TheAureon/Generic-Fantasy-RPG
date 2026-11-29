@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Game } from '../game/Game';
 import { POIS } from '../data/world';
-import { QUESTS } from '../data/quests';
+import { QUESTS, TOTAL_CRYSTALS } from '../data/quests';
+import { dungeonAt } from '../world/Dungeon';
 import { SPELLS } from '../data/spells';
 import { item } from '../data/items';
 
@@ -228,7 +229,7 @@ export class HUD {
       const s = q.stages[g.quests.stage(tq)];
       let txt = s?.text ?? '';
       if (tq === 'wolves' && g.quests.stage('wolves') === 10) txt += ` (${g.quests.state.wolves.count}/5)`;
-      if (tq === 'crystals') txt += ` (${st.crystals}/8)`;
+      if (tq === 'crystals') txt += ` (${st.crystals}/${TOTAL_CRYSTALS})`;
       this.tracker.innerHTML = `<div class="qn">${q.name}</div><div class="qo">${txt}</div>`;
     } else this.tracker.innerHTML = '';
 
@@ -295,12 +296,13 @@ export class HUD {
       if (s.done) continue;
       const m = QUESTS[id].stages[s.stage]?.marker?.(g);
       if (!m) continue;
-      const inDungeon = m.x > 1500;
-      if (inDungeon !== p.indoor) {
+      const dz = dungeonAt(m.x);
+      const here = p.indoor ? dungeonAt(p.pos.x) : null;
+      if (dz !== here) {
         // point toward the dungeon entrance when outside
-        if (inDungeon && !p.indoor) {
-          const b = POIS.find((x) => x.id === 'barrow')!;
-          place(Math.atan2(b.x - p.pos.x, b.z - p.pos.z), '▼', 'quest');
+        if (dz && !p.indoor) {
+          const d = g.structures.doors.find((x) => x.id === `${dz}_enter`)!;
+          place(Math.atan2(d.x - p.pos.x, d.z - p.pos.z), '▼', 'quest');
         }
         continue;
       }

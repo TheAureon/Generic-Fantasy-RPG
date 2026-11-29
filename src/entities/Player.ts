@@ -440,6 +440,17 @@ export class Player extends Actor {
     const st = this.stats;
     const wDef = this.weapon;
     const w = wDef?.weapon;
+    if (w?.bolt) {
+      // staves fire a spell bolt instead of striking
+      const origin = this.handPos();
+      const dir = this.aimPoint.clone().sub(origin).normalize();
+      let dmg = w.damage * (1 + (st.skill('destruction') - 15) * 0.012) * (a.power ? 1.8 : 1) * (st.has('pyromancer') ? 1.3 : 1);
+      if (st.blessing === 'mage') dmg *= 1.15;
+      g.projectiles.spawnSpell(origin, dir, w.bolt, dmg + (w.frost ?? 0) + (w.fire ?? 0), 'player');
+      g.audio.play(w.bolt === 'firebolt' ? 'fire' : 'frost', 0.7);
+      this.combatTimer = 4;
+      return;
+    }
     const reach = (w ? w.reach : 1.6) + 0.3;
     const facing = this.view === 'first' ? this.camYaw + Math.PI : this.yaw;
     let any = false;
@@ -456,6 +467,7 @@ export class Player extends Actor {
       if (w?.twoHanded && st.has('heavy_hitter')) dmg *= 1.25;
       if (a.power) dmg *= 2 * (st.has('devastating_blow') ? 1.5 : 1);
       if (st.blessing === 'warrior') dmg *= 1.15;
+      dmg *= 1 + st.buffSum('damage');
       const sneak = !e.alerted && this.crouch;
       if (sneak) dmg *= st.has('assassin') ? 5 : 3;
       const fire = w?.fire ?? 0;

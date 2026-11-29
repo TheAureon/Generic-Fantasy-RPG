@@ -49,6 +49,7 @@ export class Enemy extends Actor {
   strafeDir = Math.random() < 0.5 ? -1 : 1;
   specialCd = 6;
   summoned = false;
+  summoned2 = false;
   loot: ItemStack[] = [];
   gold = 0;
   looted = false;
@@ -112,7 +113,100 @@ export class Enemy extends Actor {
     return h;
   }
 
-  get name() { return this.def.name; }
+  eliteName: string | null = null;
+  get name() { return this.eliteName ?? this.def.name; }
+
+  /** Turn this enemy into a named elite (bounty target). */
+  makeElite(name: string) {
+    this.eliteName = name;
+    this.maxHealth = Math.round(this.maxHealth * 3);
+    this.health = this.maxHealth;
+    this.damage *= 1.5;
+    this.model.root.scale.multiplyScalar(1.25);
+    this.radius *= 1.2;
+  }
+
+  get xpValue() { return this.def.xp * (this.eliteName ? 4 : 1); }
+
+  // ------------------------------------------------------------- flying
+  private fly = { mode: 'circle' as 'circle' | 'swoop' | 'climb' | 'land' | 'ground', t: 0, angle: Math.random() * 6, swoops: 0, breath: 3, hpMark: 1 };
+
+  private updateFlying(dt: number, distP: number) {
+    const g = this.game;
+    const pl = g.player;
+    const F = this.fly;
+    F.t -= dt;
+    F.breath -= dt;
+    const ground = g.terrain.heightAt(this.pos.x, this.pos.z);
+    if (!this.alerted && this.canSee !== undefined && distP < 70 && !pl.dead && !pl.indoor) this.alert();
+    if (this.alerted && (pl.dead || distP > 160)) { this.alerted = false; F.mode = 'circle'; }
+    // land when badly hurt in the air
+    if (F.mode !== 'ground' && F.mode !== 'land' && this.health < this.maxHealth * (F.hpMark - 0.22)) { F.hpMark = this.health / this.maxHealth; F.mode = 'land'; }
+    let target = new THREE.Vector3();
+    let speed = 14;
+    switch (F.mode) {
+      case 'circle': {
+        F.angle += dt * 0.35;
+        const c = this.alerted ? pl.pos : this.home;
+        target.set(c.x + Math.cos(F.angle) * 34, Math.max(ground, g.terrain.heightAt(c.x, c.z)) + 24, c.z + Math.sin(F.angle) * 34);
+        if (this.alerted && F.t <= 0) { F.mode = 'swoop'; F.t = 6; }
+        if (this.alerted && F.breath <= 0 && distP < 55) { F.breath = 4.5; this.breathFire(); }
+        break;
+      }
+      case 'swoop':
+        target.set(pl.pos.x, pl.pos.y + 2.2, pl.pos.z);
+        speed = 19;
+        if (this.distTo(pl) < 4 && Math.abs(this.pos.y - pl.pos.y) < 4.5) {
+          if (pl.takeHit(this.damage, this, 'melee') > 0) pl.stagger = 0.5;
+          this.anim.attack = 0; this.attackT = 0; this.attackHit = true;
+          F.mode = 'climb'; F.t = 3; F.swoops++;
+        }
+        if (F.t <= 0) { F.mode = 'climb'; F.t = 3; }
+        break;
+      case 'climb':
+        target.copy(this.pos).add(new THREE.Vector3(Math.sin(this.yaw) * 20, 0, Math.cos(this.yaw) * 20));
+        target.y = ground + 26;
+        if (F.t <= 0) { F.mode = F.swoops >= 3 ? 'land' : 'circle'; F.t = 4 + Math.random() * 3; if (F.mode === 'land') F.swoops = 0; }
+        break;
+      case 'land':
+        target.set(pl.pos.x + 6, g.terrain.heightAt(pl.pos.x + 6, pl.pos.z), pl.pos.z);
+        speed = 12;
+        if (this.pos.y - target.y < 0.8 && this.distTo({ pos: target }) < 3) { F.mode = 'ground'; F.t = 11; this.game.audio.play('land', this.volume()); }
+        break;
+      case 'ground':
+        break;
+    }
+    if (F.mode === 'ground') {
+      if (F.t <= 0) { F.mode = 'climb'; F.t = 3; this.game.audio.play('roar', this.volume()); }
+      return false; // use normal ground AI
+    }
+    // steer directly in 3D
+    const to = target.sub(this.pos);
+    const l = to.length();
+    if (l > 0.1) {
+      const k = 1 - Math.exp(-2.2 * dt);
+      this.vel.lerp(to.multiplyScalar(Math.min(speed, l * 2) / l), k);
+    }
+    this.pos.addScaledVector(this.vel, dt);
+    this.pos.y = Math.max(this.pos.y, ground + 0.5);
+    if (this.vel.lengthSq() > 1) this.yaw = dampAngle(this.yaw, Math.atan2(this.vel.x, this.vel.z), 4, dt);
+    if (this.attackT >= 0) { this.attackT += dt / 0.8; this.anim.attack = Math.min(1, this.attackT); if (this.attackT >= 1) { this.attackT = -1; this.anim.attack = -1; } }
+    this.speed = 0;
+    this.onGround = true;
+    this.syncModel(dt);
+    return true;
+  }
+
+  private breathFire() {
+    const g = this.game;
+    const head = this.pos.clone().add(new THREE.Vector3(Math.sin(this.yaw) * 2.5, 1, Math.cos(this.yaw) * 2.5));
+    const aim = g.player.pos.clone().add(new THREE.Vector3(0, 1, 0));
+    g.audio.play('fire', this.volume());
+    for (let i = 0; i < 3; i++) {
+      const dir = aim.clone().add(new THREE.Vector3((i - 1) * 2.5, 0, (i - 1) * 1.5)).sub(head).normalize();
+      g.projectiles.spawnSpell(head, dir, 'firebolt', this.damage * 0.55, this);
+    }
+  }
 
   remove() {
     this.game.scene.remove(this.model.root);
@@ -226,6 +320,7 @@ export class Enemy extends Actor {
     if (this.def.weapon && Math.random() < 0.35 && !this.def.undead) this.loot.push({ id: this.def.weapon, qty: 1 });
     if (this.def.body && Math.random() < 0.15 && !this.def.boss) this.loot.push({ id: this.def.body, qty: 1 });
     this.gold = Math.floor(this.def.gold[0] + Math.random() * (this.def.gold[1] - this.def.gold[0] + 1));
+    if (this.eliteName) { this.gold = this.gold * 3 + 60; this.loot.push({ id: Math.random() < 0.5 ? 'amethyst' : 'potion_health', qty: 1 }); }
   }
 
   // -------------------------------------------------------------------- AI
@@ -256,6 +351,7 @@ export class Enemy extends Actor {
     if (d.regen && this.burnT <= 0 && this.health < this.maxHealth) this.health = Math.min(this.maxHealth, this.health + d.regen * dt);
 
     if (d.passive) { this.updateWildlife(dt, distP); return; }
+    if (d.flying && sameSpace && this.updateFlying(dt, distP)) return;
 
     // ---- perception
     this.losTimer -= dt;
@@ -275,6 +371,7 @@ export class Enemy extends Actor {
         let range = d.sight;
         if (pl.crouch) range *= 0.4 * (1 - (st.skill('sneak') - 15) * 0.004) * (st.has('shadow_step') ? 0.65 : 1) * (st.blessing === 'thief' ? 0.8 : 1);
         if (pl.sprinting) range *= 1.4;
+        range *= st.stealthMul;
         if (!this.indoor && g.sky.daylight < 0.3 && pl.wispTime <= 0) range *= 0.7;
         const front = this.angleTo(pl.pos) < 1.3;
         if (!front) range *= 0.55;
@@ -430,6 +527,7 @@ export class Enemy extends Actor {
         if (Math.random() < dt * 0.3) this.strafeDir *= -1;
         if (distP < ideal) { wx -= toP.x / distP * 0.5; wz -= toP.z / distP * 0.5; }
       }
+      if (d.boss && this.specialCd <= 0) this.special();
       if (this.cooldown <= 0 && this.canSee && distP < d.attackRange) this.startAttack();
       return { wx, wz, speed };
     }
@@ -506,6 +604,11 @@ export class Enemy extends Actor {
     aim.x += (Math.random() - 0.5) * dist * 0.06;
     aim.y += (Math.random() - 0.5) * dist * 0.04;
     const dir = aim.sub(origin).normalize().multiplyScalar(speed);
+    if (this.def.caster) {
+      g.projectiles.spawnSpell(origin, dir.clone().normalize(), this.def.caster, this.damage, this);
+      g.audio.play(this.def.caster === 'firebolt' ? 'fire' : 'frost', this.volume());
+      return;
+    }
     g.projectiles.spawnArrow(origin, dir, this.damage, this, false);
     g.audio.play('bowRelease', this.volume());
   }
@@ -536,6 +639,26 @@ export class Enemy extends Actor {
       g.effects.ring(this.pos, 0xffffff, 40, 1.6);
       g.audio.play('explode', 0.8);
       if (this.distTo(pl) < 6 && pl.onGround) { pl.takeHit(this.damage * 0.9, this, 'melee'); pl.stagger = 0.6; }
+    } else if (d.id === 'vessa') {
+      // blink away from melee range and raise thralls
+      if (this.distTo(pl) < 6) {
+        g.effects.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 40, 0x9a50ff, 5, 0.6, 0, 'glows', 2);
+        const a = Math.random() * Math.PI * 2;
+        this.pos.set(this.home.x + Math.cos(a) * 7, this.pos.y, this.home.z + Math.sin(a) * 7);
+        g.effects.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 40, 0x9a50ff, 5, 0.6, 0, 'glows', 2);
+        g.audio.play('shock', 0.7);
+      }
+      const hpFrac = this.health / this.maxHealth;
+      if ((!this.summoned && hpFrac < 0.7) || (this.summoned && hpFrac < 0.35 && !this.summoned2)) {
+        if (this.summoned) this.summoned2 = true;
+        this.summoned = true;
+        g.notify('Vessa raises the drowned dead!', 'warn');
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          g.spawnEnemy({ type: i === 2 ? 'ghost' : 'zombie', x: this.pos.x + Math.cos(a) * 3.5, z: this.pos.z + Math.sin(a) * 3.5, y: this.pos.y, indoor: this.indoor, group: this.spec.group }, true);
+        }
+      }
+      this.specialCd = 5;
     } else if (d.id === 'broodmother') {
       // web spit
       const origin = this.pos.clone().add(new THREE.Vector3(0, 1.2, 0));
