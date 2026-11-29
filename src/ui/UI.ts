@@ -138,7 +138,7 @@ export class UI {
           <li><b>Quaternius</b> (quaternius.com): characters, creatures, animals</li>
           <li><b>Kenney</b> (kenney.nl): Nature Kit, props and items</li>
         </ul>
-        <p class="hint">Models sourced via the @netforge/asset-library-files package. See public/models/NOTICE-third-party.txt.</p>
+        <p class="hint">Models sourced via the @netforge/asset-library-files package. See src/assets/models/NOTICE-third-party.txt.</p>
         <button class="btn small" data-a="back">Back</button>
       </div></div>`);
     this.bind({ back: () => this.openMain() });

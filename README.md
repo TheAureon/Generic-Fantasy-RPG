@@ -12,6 +12,7 @@ procedural version.
 npm install
 npm run dev        # http://localhost:5173
 npm run build      # production build in dist/
+npm run build:single  # one self-contained dist-single/index.html (open it directly, no server)
 ```
 
 ## Features
@@ -77,14 +78,14 @@ npm run build      # production build in dist/
 
 ## Art credits
 
-The `public/models/` folder contains a curated subset of CC0 1.0 (public domain) models.
+The `src/assets/models/` folder contains a curated subset of CC0 1.0 (public domain) models.
 Crediting is not required, but we credit them gladly:
 
 - **Quaternius** (https://quaternius.com): animated adventurers, townsfolk, skeletons, orc, yeti, wolf, deer, stag, fox
 - **Kenney** (https://kenney.nl): Nature Kit trees, rocks, bushes, flowers and props
 
 The models came from the `@netforge/asset-library-files` npm package, which bundles them with per-pack licence
-verification. See `public/models/NOTICE-third-party.txt` and `public/models/CC0-1.0.txt`.
+verification. See `src/assets/models/NOTICE-third-party.txt` and `src/assets/models/CC0-1.0.txt`.
 The game remaps the Kenney kits' pastel palette to its own colours when it loads them.
 
 Dev tools for inspecting models: `/tools/viewer.html?models=a,b` (grid with measured sizes) and

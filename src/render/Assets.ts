@@ -7,8 +7,8 @@ import type { AnimState, CharModel } from './Characters';
 import { clamp } from '../core/math';
 
 /**
- * Third-party CC0 models (Quaternius, Kenney) shipped in public/models.
- * See public/models/NOTICE-third-party.txt.
+ * Third-party CC0 models (Quaternius, Kenney) shipped in src/assets/models.
+ * See src/assets/models/NOTICE-third-party.txt.
  */
 export const MODEL_NAMES = [
   // characters & creatures
@@ -23,6 +23,10 @@ export const MODEL_NAMES = [
 ] as const;
 export type ModelName = (typeof MODEL_NAMES)[number];
 
+/** Model URLs resolved by Vite (hashed files, or inlined data URIs in the single-file build). */
+const MODEL_URLS = import.meta.glob('../assets/models/*.glb', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const urlFor = (n: string) => MODEL_URLS[`../assets/models/${n}.glb`];
+
 const store = new Map<string, GLTF>();
 let ready = false;
 
@@ -32,10 +36,11 @@ export function hasModel(n: string) { return store.has(n); }
 export async function loadAssets(onProgress?: (done: number, total: number) => void): Promise<boolean> {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const base = `${import.meta.env.BASE_URL}models/`;
   let done = 0;
   const results = await Promise.allSettled(MODEL_NAMES.map(async (n) => {
-    const g = await loader.loadAsync(`${base}${n}.glb`);
+    const url = urlFor(n);
+    if (!url) throw new Error(`missing model ${n}`);
+    const g = await loader.loadAsync(url);
     store.set(n, g);
     onProgress?.(++done, MODEL_NAMES.length);
   }));

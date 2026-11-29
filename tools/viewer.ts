@@ -1,5 +1,5 @@
-// Dev tool: shows every model in public/models in a grid with its measured size.
-// Open http://localhost:5173/tools/viewer.html?models=a,b,c
+// Dev tool: shows every model in src/assets/models in a grid with its measured size.
+// Open http://localhost:5173/tools/viewer.html?models=a,b,c (files in src/assets/models)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -22,7 +22,7 @@ loader.setMeshoptDecoder(MeshoptDecoder);
 const sizes: Record<string, number[]> = {};
 const labels: { el: HTMLDivElement; p: THREE.Vector3 }[] = [];
 await Promise.all(names.map(async (n, i) => {
-  const g = await loader.loadAsync(`/models/${n}.glb`);
+  const g = await loader.loadAsync(`/src/assets/models/${n}.glb`);
   const box = new THREE.Box3().setFromObject(g.scene);
   const s = box.getSize(new THREE.Vector3());
   sizes[n] = [s.x, s.y, s.z].map((v) => +v.toFixed(2));
