@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { GLBCharacter, assetsReady, hasModel, type RigSpec } from './Assets';
 import { Humanoid, type CharModel, type HumanoidLook } from './Characters';
-import { buildHelmet, buildItemMesh } from './ItemMeshes';
+import { buildItemMesh } from './ItemMeshes';
 import { item } from '../data/items';
 import { RIGS } from '../data/rigs';
 import { mesh, sphereGeo } from './Materials';
+import { buildArmor, buildHelmetModel, type Joints } from './Armor';
 
 /** Equipment + appearance API shared by procedural and model-based humanoids. */
 export interface Outfit extends CharModel {
@@ -28,6 +29,9 @@ export class GLBHumanoid extends GLBCharacter implements Outfit {
   private glowMat: THREE.MeshLambertMaterial;
   private baseCloth = new Map<string, number>();
   private model: string;
+  private bind = new Map<THREE.Object3D, THREE.Matrix4>();
+  private armorParts: THREE.Object3D[] = [];
+  private joints: Joints;
 
   constructor(spec: RigSpec, scale = 1) {
     super(spec, scale);
@@ -38,6 +42,21 @@ export class GLBHumanoid extends GLBCharacter implements Outfit {
     this.leftHand.add(this.glow);
     const pal = PALETTE[this.model];
     if (pal) for (const n of [...pal.cloth]) this.baseCloth.set(n, this.colorOf(n));
+    // snapshot the idle pose so armour can be laid out in character space
+    this.inner.updateMatrixWorld(true);
+    this.inner.traverse((o) => { if ((o as THREE.Bone).isBone) this.bind.set(o, o.matrixWorld.clone()); });
+    const zero = new THREE.Vector3();
+    this.joints = {
+      pos: (n) => { const b = this.bone(n); return b ? new THREE.Vector3().setFromMatrixPosition(this.bind.get(b)!) : zero.clone(); },
+      attach: (n, obj, pos, quat) => {
+        const b = this.bone(n);
+        if (!b) return;
+        const want = new THREE.Matrix4().compose(pos, quat ?? new THREE.Quaternion(), obj.scale.clone());
+        const local = this.bind.get(b)!.clone().invert().multiply(want);
+        local.decompose(obj.position, obj.quaternion, obj.scale);
+        b.add(obj);
+      },
+    };
   }
 
   private colorOf(name: string) {
@@ -81,25 +100,30 @@ export class GLBHumanoid extends GLBCharacter implements Outfit {
     this.leftHand.add(m);
   }
 
+  private helmet: THREE.Object3D | null = null;
   setHelmet(id: string | null) {
-    this.headSlot.clear();
+    this.helmet?.removeFromParent();
+    this.helmet = null;
     if (!id) return;
-    const h = buildHelmet(item(id));
-    h.scale.setScalar(0.8);
-    h.position.y = 0.04;
-    this.headSlot.add(h);
+    const h = buildHelmetModel(item(id));
+    if (id !== 'silverleaf_helm' && id !== 'leather_hood') h.scale.setScalar(1.12);
+    const head = this.joints.pos('Head');
+    this.joints.attach('Head', h, head.add(new THREE.Vector3(0, -0.02, 0.0)));
+    this.helmet = h;
   }
 
   setArmor(id: string | null) {
     const pal = PALETTE[this.model];
-    if (!pal) return;
+    for (const p of this.armorParts) p.removeFromParent();
     const def = id ? item(id) : null;
+    this.armorParts = buildArmor(def, this.joints);
+    if (!pal) return;
+    // undercloth: plate wearers get a padded gambeson colour, others keep their own
+    const plate = !!def?.armor?.heavy || def?.id === 'steel_armor' || def?.id === 'silverleaf_armor';
     for (const n of pal.cloth) {
       const base = this.baseCloth.get(n) ?? 0xffffff;
-      const tunic = !def || def.id === 'cloth_tunic';
-      this.setTint(n, tunic ? base : def.color);
+      this.setTint(n, plate ? (n === pal.cloth[0] ? 0x4a3a2c : 0x5a4836) : def?.id === 'mage_robe' ? def.color : def?.id === 'leather_armor' ? new THREE.Color(base).multiplyScalar(0.8).getHex() : base);
     }
-    if (def?.accent && def.armor?.heavy) pal.pants.forEach((n) => this.setTint(n, new THREE.Color(def.color).multiplyScalar(0.7).getHex()));
   }
 
   castGlowColor(c: number) {

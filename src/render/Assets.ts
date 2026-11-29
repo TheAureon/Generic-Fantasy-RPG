@@ -224,7 +224,8 @@ export class GLBCharacter implements CharModel {
   private current: THREE.AnimationAction | null = null;
   private mats: THREE.MeshLambertMaterial[] = [];
   private baseEmissive: THREE.Color[] = [];
-  private bones = new Map<string, THREE.Bone>();
+  protected bones = new Map<string, THREE.Bone>();
+  bone(name: string) { return this.bones.get(name) ?? this.bones.get(name.replace(/[[\].:/]/g, "")); }
 
   constructor(public spec: RigSpec, scale = 1) {
     const g = store.get(spec.model)!;

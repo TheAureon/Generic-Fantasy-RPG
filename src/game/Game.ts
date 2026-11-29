@@ -29,6 +29,7 @@ import { boxGeo, mat, mesh } from '../render/Materials';
 import { clamp } from '../core/math';
 import { PostFX, type Quality } from '../render/PostFX';
 import { loadAssets, propObject } from '../render/Assets';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { setWorldTime } from '../render/Wind';
 
 const SAVE_KEY = 'emberlands_save_v1';
@@ -152,6 +153,11 @@ export class Game implements Notifier {
     this.terrain.build();
     this.scene.add(this.terrain.group);
     this.sky = new Sky(this.scene);
+    // soft environment reflections for metal armour and weapons
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.55;
+    pmrem.dispose();
     this.weather = new Weather(this.scene);
     this.water = new Water(this.scene, 900, this.terrain.heightTexture(), WORLD_HALF);
     this.ui.loading('Building Oakvale...');
@@ -899,8 +905,13 @@ export class Game implements Notifier {
     } else {
       fog.color.copy(this.sky.fogColor);
       const wf = this.started ? this.weather.intensity : 0;
-      fog.near = 150 * (1 - wf * 0.75);
-      fog.far = this.settings.viewDistance * (1 - wf * 0.45) * (this.weather.snow ? 1 - wf * 0.3 : 1);
+      // denser haze at dawn/dusk and in the snowy north
+      const h = this.hours;
+      const mist = Math.max(0, 1 - Math.abs(h - 6.5) / 2.5) + Math.max(0, 1 - Math.abs(h - 19) / 2) * 0.5;
+      const north = this.player ? Math.max(0, Math.min(1, (-this.player.pos.z - 200) / 250)) : 0;
+      const dense = Math.min(1, wf + mist * 0.5 + north * 0.35);
+      fog.near = 45 * (1 - dense * 0.6);
+      fog.far = this.settings.viewDistance * 0.62 * (1 - dense * 0.45) * (this.weather.snow ? 1 - wf * 0.3 : 1);
       this.scene.background = this.sky.horizon;
     }
     // grass is costly, only show it when close-ish: rely on fog

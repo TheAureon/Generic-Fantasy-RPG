@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ItemDef } from '../data/items';
 import { box, boxGeo, coneGeo, cylGeo, mat, mesh, sphereGeo } from './Materials';
 import { propObject, type ModelName } from './Assets';
+import { buildHelmetModel } from './Armor';
 
 const LIBRARY_ITEMS: Record<string, [ModelName, number]> = {
   apple: ['apple', 0.16], cheese: ['cheese', 0.16], amethyst: ['gem_pink', 0.2], ruby: ['gem_pink', 0.2],
@@ -142,6 +143,11 @@ export function buildItemMesh(def: ItemDef): THREE.Group {
 
 /** Helmet model to put on a head slot (origin = top of neck). */
 export function buildHelmet(def: ItemDef): THREE.Group {
+  return buildHelmetModel(def);
+}
+
+/** Old box helmets (kept for reference). */
+export function buildBoxHelmet(def: ItemDef): THREE.Group {
   const g = new THREE.Group();
   const c = def.color;
   switch (def.id) {
