@@ -1,0 +1,1045 @@
+import * as THREE from 'three';
+import { Input } from '../core/Input';
+import { AudioSys, type Sfx } from '../core/Audio';
+import { Terrain } from '../world/Terrain';
+import { Collision } from '../world/Collision';
+import { Sky, Water, Weather } from '../world/Sky';
+import { Vegetation } from '../world/Vegetation';
+import { Structures, type LightSpec, type SpawnSpec } from '../world/Structures';
+import { Dungeon } from '../world/Dungeon';
+import { Effects } from '../render/Effects';
+import { Projectiles } from '../entities/Projectiles';
+import { Player } from '../entities/Player';
+import { Enemy } from '../entities/Enemy';
+import { NPC } from '../entities/NPC';
+import { Stats } from './Stats';
+import { Inventory } from './Inventory';
+import { QuestLog, type Reward } from './Quests';
+import { UI } from '../ui/UI';
+import { NPCS, RUMOURS, type DTree } from '../data/npcs';
+import { POIS, WORLD_HALF } from '../data/world';
+import { ITEMS, item } from '../data/items';
+import { questEvent, type QuestEvent } from '../data/quests';
+import { SPELLS } from '../data/spells';
+import { RACES, type RaceId } from '../data/skills';
+import type { Container, Interactable, ItemStack, Notifier } from './types';
+import { buildItemMesh } from '../render/ItemMeshes';
+import { Humanoid } from '../render/Characters';
+import { boxGeo, mat, mesh } from '../render/Materials';
+import { clamp } from '../core/math';
+
+const SAVE_KEY = 'emberlands_save_v1';
+const SETTINGS_KEY = 'emberlands_settings_v1';
+const TIME_SCALE = 30; // game seconds per real second
+
+export interface Settings {
+  sensitivity: number;
+  fov: number;
+  volume: number;
+  music: number;
+  viewDistance: number;
+  shadows: boolean;
+  invertY: boolean;
+  pixelRatio: number;
+}
+
+interface PickupObj { id: string; item: string; qty: number; mesh: THREE.Object3D; it: Interactable; light?: LightSpec & { off?: boolean } }
+interface ChestObj { id: string; mesh: THREE.Group; lid: THREE.Object3D; container: Container; it: Interactable }
+
+export class Game implements Notifier {
+  renderer: THREE.WebGLRenderer;
+  scene = new THREE.Scene();
+  camera: THREE.PerspectiveCamera;
+  input: Input;
+  audio = new AudioSys();
+  terrain!: Terrain;
+  col!: Collision;
+  sky!: Sky;
+  weather!: Weather;
+  water!: Water;
+  vegetation!: Vegetation;
+  structures!: Structures;
+  dungeon!: Dungeon;
+  effects!: Effects;
+  projectiles!: Projectiles;
+  player!: Player;
+  enemies: Enemy[] = [];
+  npcs: NPC[] = [];
+  stats = new Stats();
+  inv = new Inventory();
+  quests: QuestLog;
+  ui!: UI;
+  interactables: Interactable[] = [];
+  pickups: PickupObj[] = [];
+  chests: ChestObj[] = [];
+  corpses = new Map<Enemy, Interactable>();
+  merchants: Record<string, { stock: ItemStack[]; gold: number; restockDay: number }> = {};
+  discovered = new Set<string>();
+  collected = new Set<string>();
+  flags: Record<string, boolean | number | string> = {};
+  focus: Interactable | null = null;
+  hours = 9;
+  day = 1;
+  time = 0;
+  indoor = false;
+  started = false;
+  regionName = '';
+  settings: Settings = { sensitivity: 1, fov: 70, volume: 0.7, music: 0.45, viewDistance: 560, shadows: true, invertY: false, pixelRatio: 1 };
+  private clock = new THREE.Clock();
+  private lightPool: THREE.PointLight[] = [];
+  private allLights: (LightSpec & { off?: boolean })[] = [];
+  private outdoorGroups: THREE.Object3D[] = [];
+  private menuT = 0;
+  private autosaveT = 0;
+  private preview: Humanoid | null = null;
+  private previewYaw = 0;
+  private dropN = 0;
+  private spawnSpecs: SpawnSpec[] = [];
+  private spawnEnemies: (Enemy | null)[] = [];
+  private respawnDay: number[] = [];
+  private regionT = 0;
+  private fadeBusy = false;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.loadSettings();
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = this.settings.shadows;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.autoClear = false;
+    this.camera = new THREE.PerspectiveCamera(this.settings.fov, 1, 0.08, 1300);
+    this.scene.fog = new THREE.Fog(0xa8c4e0, 60, this.settings.viewDistance);
+    this.input = new Input(canvas);
+    this.quests = new QuestLog(this);
+    this.stats.setNotifier(this);
+    this.quests.onReward = (r) => this.reward(r);
+    this.stats.onLevelUp = () => { this.audio.play('levelup'); this.effects?.ring(this.player.pos, 0xffe080, 50, 1.4); };
+    this.inv.onChange = () => { if (this.player?.human) this.player.refreshEquipment(); };
+    window.addEventListener('resize', () => this.resize());
+    this.resize();
+    canvas.addEventListener('click', () => {
+      this.audio.init();
+      if (this.started && !this.ui.captures) this.input.lock();
+    });
+    let dragging = false, lastX = 0;
+    canvas.addEventListener('mousedown', (e) => { dragging = true; lastX = e.clientX; });
+    window.addEventListener('mouseup', () => { dragging = false; });
+    window.addEventListener('mousemove', (e) => { if (dragging && this.preview) { this.previewYaw += (e.clientX - lastX) * 0.01; lastX = e.clientX; } });
+    this.input.onKey = (code) => {
+      if (!this.started || this.player?.dead) return;
+      if (code === 'F5') { this.saveGame(); }
+      if (code === 'F9') { if (this.saveExists()) { this.ui.close(); this.loadGame(); } }
+    };
+  }
+
+  // ================================================================== setup
+  async init() {
+    this.ui = new UI(this);
+    this.ui.loading('Shaping the land...');
+    await frame();
+    this.terrain = new Terrain();
+    this.col = new Collision(this.terrain);
+    this.ui.loading('Raising mountains...');
+    await frame();
+    this.terrain.build();
+    this.scene.add(this.terrain.group);
+    this.sky = new Sky(this.scene);
+    this.weather = new Weather(this.scene);
+    this.water = new Water(this.scene, 900);
+    this.ui.loading('Building Oakvale...');
+    await frame();
+    this.structures = new Structures(this.terrain, this.col);
+    this.structures.build();
+    this.scene.add(this.structures.group);
+    this.dungeon = new Dungeon(this.col);
+    this.dungeon.build();
+    this.scene.add(this.dungeon.group);
+    this.ui.loading('Growing forests...');
+    await frame();
+    this.vegetation = new Vegetation(this.terrain, this.col);
+    this.vegetation.build(this.structures.blocked);
+    this.scene.add(this.vegetation.group);
+    this.outdoorGroups = [this.terrain.group, this.vegetation.group, this.structures.group, this.water.mesh];
+    this.effects = new Effects(this.scene);
+    this.projectiles = new Projectiles(this);
+    for (let i = 0; i < 8; i++) {
+      const l = new THREE.PointLight(0xffaa66, 0, 15, 1.6);
+      this.scene.add(l);
+      this.lightPool.push(l);
+    }
+    this.allLights = [...this.structures.lights, ...this.dungeon.lights];
+    this.ui.loading('Waking the villagers...');
+    await frame();
+    this.player = new Player(this);
+    this.buildWorldObjects();
+    this.spawnSpecs = [...this.structures.spawns, ...this.dungeon.spawns];
+    this.clock.start();
+    this.ui.openMain();
+    this.loop();
+  }
+
+  private buildWorldObjects() {
+    // chests
+    for (const c of [...this.structures.chests, ...this.dungeon.chests]) {
+      const g = new THREE.Group();
+      g.position.set(c.x, c.y, c.z);
+      g.rotation.y = c.rot;
+      const wood = mat(c.indoor ? 0x5a4a3a : 0x7a5230), metal = mat(0x8a8070);
+      g.add(mesh(boxGeo(1.1, 0.55, 0.65), wood, 0, 0.28, 0));
+      g.add(mesh(boxGeo(1.14, 0.08, 0.69), metal, 0, 0.2, 0));
+      const lid = new THREE.Group();
+      lid.position.set(0, 0.55, -0.32);
+      lid.add(mesh(boxGeo(1.1, 0.2, 0.65), wood, 0, 0.1, 0.32));
+      lid.add(mesh(boxGeo(0.16, 0.14, 0.04), metal, 0, 0.02, 0.66));
+      g.add(lid);
+      this.scene.add(g);
+      if (c.indoor) this.dungeon.group.add(g); else this.structures.group.add(g);
+      this.col.addBox(c.x, c.z, 1.1, 0.65, c.rot, c.y, c.y + 0.75, true);
+      const container: Container = { id: c.id, name: c.name, items: c.items.map((s) => ({ ...s })), gold: c.gold };
+      const ch: ChestObj = { id: c.id, mesh: g, lid, container, it: null! };
+      ch.it = this.addInteractable({
+        id: c.id, kind: 'chest', pos: new THREE.Vector3(c.x, c.y + 0.5, c.z), radius: 2.2, verb: 'Open', name: c.name, indoor: !!c.indoor, enabled: true,
+        action: () => {
+          ch.lid.rotation.x = -1.2;
+          this.audio.play('open');
+          this.ui.openContainer(ch.container, () => { if (!ch.container.items.length && ch.container.gold <= 0) ch.it.name = `${c.name} (Empty)`; });
+        },
+      });
+      this.chests.push(ch);
+    }
+    // pickups
+    for (const p of [...this.structures.pickups, ...this.dungeon.pickups]) this.addPickup(p.id, p.item, p.qty, new THREE.Vector3(p.x, p.y, p.z), !!p.indoor);
+    // doors
+    for (const d of [...this.structures.doors, ...this.dungeon.doors]) {
+      this.addInteractable({
+        id: d.id, kind: 'door', pos: new THREE.Vector3(d.x, d.y + 1, d.z), radius: d.id === 'inn_bed' ? 3 : 3.2, verb: d.verb, name: d.name, indoor: !!d.indoor, enabled: true,
+        action: () => this.useDoor(d.id),
+      });
+    }
+    // warden stones
+    const stoneNames: Record<string, string> = { warrior: 'The Warrior Stone', mage: 'The Mage Stone', thief: 'The Thief Stone' };
+    const stoneDesc: Record<string, string> = {
+      warrior: 'Combat skills (One-Handed, Two-Handed, Block, Armour) improve 20% faster, and you deal 15% more melee damage.',
+      mage: 'Magic skills improve 20% faster, spells are 15% stronger and magicka regenerates 25% faster.',
+      thief: 'Sneak, Archery and Speech improve 20% faster, you are harder to detect, and arrows deal 10% more damage.',
+    };
+    for (const [k, pos] of Object.entries(this.structures.stonePositions)) {
+      this.addInteractable({
+        id: `stone_${k}`, kind: 'stone', pos: pos.clone().add(new THREE.Vector3(0, 1, 0)), radius: 3, verb: 'Touch', name: stoneNames[k], indoor: false, enabled: true,
+        action: () => {
+          const tree: DTree = {
+            start: {
+              text: `The ancient stone hums beneath your fingers. ${stoneDesc[k]}${this.stats.blessing && this.stats.blessing !== k ? ' Accepting will replace your current blessing.' : ''}`,
+              options: [
+                { text: this.stats.blessing === k ? 'You already bear this blessing.' : 'Accept the blessing.', end: true, if: () => true,
+                  do: () => {
+                    if (this.stats.blessing === k) return;
+                    this.stats.blessing = k as 'warrior';
+                    this.notify(`You received the blessing of the ${stoneNames[k].replace('The ', '')}.`, 'level');
+                    this.audio.play('discover');
+                    this.effects.ring(this.player.pos, 0xc8b8f0, 60, 1.5);
+                    if (this.quests.stage('stones') === 0) this.quests.start('stones');
+                    this.quests.complete('stones', { xp: 50 });
+                  } },
+                { text: 'Step away.', end: true },
+              ],
+            },
+          };
+          this.ui.openDialogue(stoneNames[k], 'Warden Stone', tree);
+        },
+      });
+    }
+    // NPCs + merchants
+    for (const def of NPCS) {
+      const spot = this.structures.spots[def.spot] ?? this.structures.spots.villageCenter;
+      let s = spot;
+      if (def.wander > 20) {
+        const p = this.structures.villagePoints[Math.floor(Math.random() * this.structures.villagePoints.length)];
+        s = { x: p.x, z: p.z, rot: 0 };
+      }
+      const npc = new NPC(this, def, s);
+      this.npcs.push(npc);
+      if (def.merchant) this.merchants[def.id] = { stock: def.merchant.stock.map((x) => ({ ...x })), gold: def.merchant.gold, restockDay: 1 };
+      this.addInteractable({
+        id: `npc_${def.id}`, kind: 'npc', pos: npc.pos, radius: 3, verb: 'Talk', name: def.title ? `${def.name}, ${def.title}` : def.name, indoor: false, enabled: true,
+        action: () => this.talkTo(npc),
+      });
+    }
+  }
+
+  addInteractable(i: Interactable) {
+    this.interactables.push(i);
+    return i;
+  }
+
+  addPickup(id: string, itemId: string, qty: number, pos: THREE.Vector3, indoor: boolean) {
+    if (this.collected.has(id)) return;
+    const def = item(itemId);
+    const m = buildItemMesh(def);
+    m.position.copy(pos);
+    m.rotation.y = Math.random() * 6;
+    if (def.type === 'weapon' || def.type === 'ammo') { m.rotation.z = Math.PI / 2; m.position.y += 0.08; }
+    if (def.type === 'weapon') m.rotation.x = Math.PI / 2;
+    if (indoor) this.dungeon.group.add(m); else this.scene.add(m);
+    let light: PickupObj['light'];
+    if (itemId === 'heart_crystal') {
+      light = { x: pos.x, y: pos.y + 1, z: pos.z, color: 0xff4070, intensity: 3, dist: 10, flicker: false, night: false, indoor };
+      this.allLights.push(light);
+    }
+    const po: PickupObj = { id, item: itemId, qty, mesh: m, light, it: null! };
+    po.it = this.addInteractable({
+      id, kind: 'pickup', pos: pos.clone().add(new THREE.Vector3(0, 0.3, 0)), radius: 2.2, verb: 'Take', name: qty > 1 ? `${def.name} (${qty})` : def.name, indoor, enabled: true,
+      action: () => this.takePickup(po),
+    });
+    this.pickups.push(po);
+  }
+
+  private takePickup(po: PickupObj) {
+    this.collected.add(po.id);
+    po.mesh.parent?.remove(po.mesh);
+    po.it.enabled = false;
+    if (po.light) po.light.off = true;
+    this.pickups.splice(this.pickups.indexOf(po), 1);
+    this.interactables.splice(this.interactables.indexOf(po.it), 1);
+    if (po.item === 'heart_crystal') {
+      this.stats.crystals++;
+      this.stats.fullRestore();
+      this.audio.play('discover');
+      this.effects.ring(this.player.pos, 0xff4070, 60, 1.5);
+      this.notify('Vitality Crystal absorbed! Maximum health +15, stamina +5.', 'level');
+    } else {
+      this.giveItem(po.item, po.qty);
+    }
+    this.questEvent({ type: 'pickup', item: po.item });
+  }
+
+  // ================================================================= flows
+  beginCreator() {
+    this.started = false;
+    const p = new THREE.Vector3(9, 0, 262);
+    p.y = this.terrain.heightAt(p.x, p.z);
+    if (!this.preview) {
+      this.preview = new Humanoid({ skin: 0xe0ac80, hair: 0x5a3a20, hairStyle: 1, beard: false, cloth: 0x6b5a3a, pants: 0x4a3a2a, scale: 1, width: 1 });
+      this.scene.add(this.preview.root);
+    }
+    this.preview.root.position.copy(p);
+    this.preview.root.visible = true;
+    this.hours = 10;
+  }
+
+  updateCreatorPreview(s: { race: RaceId; skin: number; hair: number; hairStyle: number; beard: boolean; cloth: number }) {
+    if (!this.preview) return;
+    const r = RACES[s.race];
+    const pos = this.preview.root.position.clone();
+    this.scene.remove(this.preview.root);
+    this.preview = new Humanoid({ skin: s.skin, hair: s.hair, hairStyle: s.hairStyle, beard: s.beard, cloth: s.cloth, pants: 0x4a3a2a, scale: r.scale, width: r.width, ears: r.ears, tusks: r.tusks });
+    this.preview.root.position.copy(pos);
+    this.scene.add(this.preview.root);
+  }
+
+  newGame(s: { race: RaceId; skin: number; hair: number; hairStyle: number; beard: boolean; cloth: number; name: string }) {
+    const st = this.stats;
+    st.name = s.name;
+    st.look = { skin: s.skin, hair: s.hair, hairStyle: s.hairStyle, beard: s.beard, cloth: s.cloth };
+    st.applyRace(s.race);
+    this.inv.items = [];
+    this.inv.gold = 25;
+    this.inv.add('iron_sword');
+    this.inv.add('hunting_bow');
+    this.inv.add('iron_arrow', 20);
+    this.inv.add('cloth_tunic');
+    this.inv.add('potion_health_minor', 2);
+    this.inv.add('bread', 2);
+    this.inv.add('apple', 2);
+    if (s.race === 'elf') this.inv.add('mage_robe');
+    if (s.race === 'dwarf') this.inv.add('wooden_shield');
+    if (s.race === 'orc') this.inv.add('iron_warhammer');
+    this.inv.equipped = { weapon: s.race === 'orc' ? 'iron_warhammer' : 'iron_sword', shield: s.race === 'dwarf' ? 'wooden_shield' : null, head: null, body: s.race === 'elf' ? 'mage_robe' : 'cloth_tunic', amulet: null, ring: null, ammo: 'iron_arrow' };
+    this.hours = 8.5;
+    this.day = 1;
+    if (this.preview) { this.scene.remove(this.preview.root); this.preview = null; }
+    this.player.buildModel();
+    this.player.indoor = false;
+    this.player.pos.set(4, 0, 330);
+    this.player.pos.y = this.terrain.heightAt(4, 330);
+    this.player.camYaw = 0; // look north toward the village
+    this.player.yaw = Math.PI;
+    this.player.view = 'third';
+    this.resetEnemies();
+    this.start();
+    this.ui.hud.subtitle('Narrator', `${s.name}, after many days on the road, the village of Oakvale lies just ahead. Perhaps someone there needs help...`);
+    setTimeout(() => this.notify('Press Tab for inventory, J for quests, M for the map, Esc for controls.', 'info'), 1500);
+    setTimeout(() => this.notify('Follow the road north to Oakvale.', 'quest'), 3000);
+  }
+
+  private start() {
+    this.started = true;
+    this.ui.close();
+    this.player.refreshEquipment();
+    this.setIndoor(this.player.indoor);
+    this.audio.init();
+  }
+
+  toMainMenu() {
+    this.started = false;
+    this.ui.close();
+    this.ui.openMain();
+  }
+
+  private resetEnemies() {
+    for (const e of this.enemies) e.remove();
+    for (const c of this.corpses.values()) this.interactables.splice(this.interactables.indexOf(c), 1);
+    this.corpses.clear();
+    this.enemies = [];
+    this.spawnEnemies = [];
+    this.respawnDay = [];
+    this.spawnSpecs.forEach((spec, i) => {
+      const e = new Enemy(this, spec, Math.max(1, this.stats.level));
+      this.enemies.push(e);
+      this.spawnEnemies[i] = e;
+      this.respawnDay[i] = 0;
+    });
+  }
+
+  spawnEnemy(spec: SpawnSpec, temp: boolean) {
+    const e = new Enemy(this, spec, this.stats.level);
+    if (temp) e.spec = { ...spec, unique: '__temp' };
+    e.alert();
+    this.enemies.push(e);
+    return e;
+  }
+
+  // ============================================================== gameplay
+  notify(text: string, kind: 'info' | 'quest' | 'skill' | 'level' | 'warn' | 'discover' = 'info') {
+    this.ui?.hud.notify(text, kind);
+    if (kind === 'quest' && (text.startsWith('Quest started') || text.startsWith('Quest completed'))) this.audio.play('quest');
+    else if (kind === 'skill') this.audio.play('skill', 0.6);
+    else if (kind === 'discover') this.audio.play('discover');
+  }
+
+  questEvent(ev: QuestEvent) { questEvent(this, ev); }
+
+  flag(k: string) { return this.flags[k]; }
+  setFlag(k: string, v: boolean | number | string) { this.flags[k] = v; }
+
+  npcPos(id: string) { return this.npcs.find((n) => n.def.id === id)?.pos ?? null; }
+  poiPos(id: string) { const p = POIS.find((x) => x.id === id); return p ? new THREE.Vector3(p.x, this.terrain.heightAt(p.x, p.z), p.z) : null; }
+  chestPos(id: string) { const c = this.chests.find((x) => x.id === id); return c ? c.mesh.position : null; }
+  enemyPos(unique: string) { const e = this.enemies.find((x) => x.spec.unique === unique && !x.dead); return e ? e.pos : null; }
+  pickupPos(id: string) { const p = this.pickups.find((x) => x.id === id); return p ? p.mesh.position : null; }
+  pickRumour() { return RUMOURS[Math.floor(Math.random() * RUMOURS.length)]; }
+
+  giveItem(id: string, qty = 1, silent = false) {
+    if (!ITEMS[id]) return;
+    this.inv.add(id, qty);
+    if (!silent) {
+      this.notify(`${item(id).name}${qty > 1 ? ` (${qty})` : ''} added`, 'info');
+      this.audio.play('pickup', 0.7);
+    }
+  }
+
+  giveGold(n: number) {
+    if (n <= 0) return;
+    this.inv.gold += n;
+    this.notify(`${n} gold added`, 'info');
+    this.audio.play('coin');
+  }
+
+  reward(r: Reward) {
+    let gold = r.gold ?? 0;
+    if (gold && this.stats.has('silver_tongue')) gold = Math.round(gold * 1.3);
+    if (gold) this.giveGold(gold);
+    if (r.xp) { this.stats.addXP(r.xp); this.notify(`+${r.xp} experience`, 'skill'); }
+    for (const [id, q] of r.items ?? []) this.giveItem(id, q);
+  }
+
+  useItem(id: string) {
+    const d = item(id);
+    const st = this.stats;
+    if (d.weapon || d.armor || d.shield || d.jewelry || d.type === 'ammo') {
+      this.inv.equip(id);
+      this.player.refreshEquipment();
+      this.audio.play('equip');
+      return;
+    }
+    if (d.effect) {
+      const e = d.effect;
+      if (e.duration) {
+        st.addBuff({ id: `food_${id}`, name: d.name, time: e.duration, health: (e.health ?? 0) / e.duration, magicka: (e.magicka ?? 0) / e.duration, stamina: (e.stamina ?? 0) / e.duration });
+      } else {
+        st.health = Math.min(st.maxHealth, st.health + (e.health ?? 0));
+        st.magicka = Math.min(st.maxMagicka, st.magicka + (e.magicka ?? 0));
+        st.stamina = Math.min(st.maxStamina, st.stamina + (e.stamina ?? 0));
+      }
+      this.inv.remove(id, 1);
+      this.audio.play(d.type === 'potion' ? 'heal' : 'eat', 0.7);
+      if (d.type === 'potion') this.effects.heal(this.player.pos);
+      return;
+    }
+    if (d.tome) {
+      if (st.spells.includes(d.tome)) { this.notify(`You already know ${SPELLS[d.tome].name}.`, 'warn'); return; }
+      st.spells.push(d.tome);
+      if (!st.activeSpell) st.activeSpell = d.tome;
+      this.inv.remove(id, 1);
+      this.notify(`Learned spell: ${SPELLS[d.tome].name} (key ${st.spells.length})`, 'level');
+      this.audio.play('levelup', 0.6);
+      return;
+    }
+    if (d.desc) this.notify(d.desc, 'info');
+  }
+
+  dropItem(id: string) {
+    const d = item(id);
+    if (d.type === 'quest') { this.notify('You cannot drop quest items.', 'warn'); return; }
+    if (!this.inv.remove(id, 1)) return;
+    this.player.refreshEquipment();
+    const p = this.player.pos.clone().add(new THREE.Vector3(Math.sin(this.player.yaw) * 0.8, 0.05, Math.cos(this.player.yaw) * 0.8));
+    p.y = this.col.groundAt(p.x, p.z, this.player.pos.y + 0.5) + 0.05;
+    this.addPickup(`drop_${this.dropN++}`, id, 1, p, this.player.indoor);
+  }
+
+  // ------------------------------------------------------------ bartering
+  buyPrice(id: string) {
+    const sp = this.stats.skill('speech');
+    return Math.max(1, Math.ceil(item(id).value * Math.max(1.1, 1.8 - sp * 0.006) * (this.stats.has('haggler') ? 0.85 : 1)));
+  }
+  sellPrice(id: string) {
+    const sp = this.stats.skill('speech');
+    return Math.max(0, Math.floor(item(id).value * Math.min(0.9, 0.3 + sp * 0.004) * (this.stats.has('haggler') ? 1.15 : 1)));
+  }
+  buy(merchant: string, id: string) {
+    const m = this.merchants[merchant];
+    const s = m.stock.find((x) => x.id === id);
+    const price = this.buyPrice(id);
+    if (!s || s.qty <= 0) return;
+    if (this.inv.gold < price) { this.notify('You cannot afford that.', 'warn'); return; }
+    this.inv.gold -= price;
+    m.gold += price;
+    s.qty--;
+    this.inv.add(id, 1);
+    this.stats.useSkill('speech', price / 25 + 0.3);
+    this.audio.play('coin', 0.6);
+  }
+  sell(merchant: string, id: string) {
+    const m = this.merchants[merchant];
+    const price = this.sellPrice(id);
+    if (m.gold < price) { this.notify('The merchant cannot afford that.', 'warn'); return; }
+    if (!this.inv.remove(id, 1)) return;
+    this.player.refreshEquipment();
+    this.inv.gold += price;
+    m.gold -= price;
+    const s = m.stock.find((x) => x.id === id);
+    if (s) s.qty++; else m.stock.push({ id, qty: 1 });
+    this.stats.useSkill('speech', price / 25 + 0.3);
+    this.audio.play('coin', 0.6);
+  }
+
+  // --------------------------------------------------------------- talking
+  private talkTo(npc: NPC) {
+    if (npc.def.dialogue) {
+      npc.talking = true;
+      this.ui.openDialogue(npc.def.name, npc.def.title, npc.def.dialogue, npc.def.id);
+    } else {
+      const lines = [...npc.def.barks];
+      if (Math.random() < 0.4) lines.push(this.pickRumour());
+      this.ui.hud.subtitle(npc.def.name, lines[Math.floor(Math.random() * lines.length)]);
+      npc.barkCd = 15;
+    }
+  }
+  endTalk() { for (const n of this.npcs) n.talking = false; }
+
+  rentRoom() {
+    const free = this.quests.done('heirloom');
+    if (!free) {
+      if (this.inv.gold < 10) { this.notify('You need 10 gold to rent a room.', 'warn'); return; }
+      this.inv.gold -= 10;
+    }
+    const until = this.hours < 8 ? 8 - this.hours : 32 - this.hours;
+    this.passTime(Math.min(until, 10), true);
+  }
+
+  passTime(hours: number, sleep: boolean) {
+    this.fadeOut(() => {
+      this.advanceHours(hours);
+      if (sleep) { this.stats.fullRestore(); this.notify('You slept well and feel rested.', 'info'); }
+      else this.notify(`You waited ${Math.round(hours)} hour${hours >= 2 ? 's' : ''}.`, 'info');
+    });
+  }
+
+  private advanceHours(h: number) {
+    this.hours += h;
+    while (this.hours >= 24) { this.hours -= 24; this.day++; }
+    // restock merchants
+    for (const [id, m] of Object.entries(this.merchants)) {
+      if (this.day - m.restockDay >= 3) {
+        const def = NPCS.find((n) => n.id === id)!.merchant!;
+        m.stock = def.stock.map((x) => ({ ...x }));
+        m.gold = Math.max(m.gold, def.gold);
+        m.restockDay = this.day;
+      }
+    }
+  }
+
+  fadeOut(mid: () => void) {
+    if (this.fadeBusy) return;
+    this.fadeBusy = true;
+    const f = this.ui.hud.fade;
+    f.classList.add('on');
+    setTimeout(() => { mid(); f.classList.remove('on'); this.fadeBusy = false; }, 700);
+  }
+
+  // ----------------------------------------------------------------- doors
+  private useDoor(id: string) {
+    switch (id) {
+      case 'barrow_enter': this.audio.play('door'); this.fadeOut(() => this.enterDungeon()); break;
+      case 'barrow_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon()); break;
+      case 'claw_door':
+        if (this.flags.clawOpen) return;
+        if (this.inv.count('barrow_key') > 0) {
+          this.dungeon.openClawDoor();
+          this.flags.clawOpen = true;
+          this.audio.play('door');
+          this.notify('The claw key turns. The great door grinds open.', 'info');
+          this.questEvent({ type: 'door', id: 'claw_door' });
+          const it = this.interactables.find((x) => x.id === 'claw_door');
+          if (it) it.enabled = false;
+        } else this.notify('The door is sealed. There is a claw-shaped keyhole in its centre.', 'warn');
+        break;
+      case 'inn_bed': this.rentRoom(); break;
+    }
+  }
+
+  enterDungeon() {
+    this.player.indoor = true;
+    this.player.pos.copy(this.dungeon.entry);
+    this.player.vel.set(0, 0, 0);
+    this.player.camYaw = 0;
+    this.player.yaw = Math.PI;
+    this.setIndoor(true);
+    this.questEvent({ type: 'location', id: 'barrow_inside' });
+    this.notify('Hollowpeak Barrow', 'discover');
+    this.saveGame(true);
+  }
+
+  exitDungeon() {
+    const b = POIS.find((p) => p.id === 'barrow')!;
+    this.player.indoor = false;
+    this.player.pos.set(b.x, 0, b.z + 6);
+    this.player.pos.y = this.terrain.heightAt(b.x, b.z + 6);
+    this.player.vel.set(0, 0, 0);
+    this.player.camYaw = Math.PI;
+    this.setIndoor(false);
+  }
+
+  private setIndoor(v: boolean) {
+    this.indoor = v;
+    this.audio.indoor = v;
+    this.dungeon.group.visible = v;
+    for (const g of this.outdoorGroups) g.visible = !v;
+    this.projectiles.clear();
+  }
+
+  fastTravel(id: string) {
+    const p = this.player;
+    if (p.indoor) { this.notify('You cannot fast travel from here.', 'warn'); return; }
+    if (p.combatTimer > 0) { this.notify('You cannot fast travel with enemies nearby.', 'warn'); return; }
+    if (p.overEncumbered) { this.notify('You are carrying too much to fast travel.', 'warn'); return; }
+    const poi = POIS.find((x) => x.id === id)!;
+    this.ui.close();
+    const dist = Math.hypot(poi.x - p.pos.x, poi.z - p.pos.z);
+    this.fadeOut(() => {
+      // find a free spot near the location (on the road if possible)
+      let best = new THREE.Vector3(poi.x, 0, poi.z + 4), bd = 1e9;
+      for (let a = 0; a < 16; a++) {
+        for (const r of [6, 12, 20]) {
+          const x = poi.x + Math.cos((a / 16) * Math.PI * 2) * r, z = poi.z + Math.sin((a / 16) * Math.PI * 2) * r;
+          const rd = this.terrain.roadDistanceAt(x, z);
+          const blocked = this.structures.blocked(x, z) && rd > 3;
+          const score = rd + (blocked ? 50 : 0) + r * 0.2;
+          if (score < bd && this.terrain.heightAt(x, z) > 0.5) { bd = score; best = new THREE.Vector3(x, 0, z); }
+        }
+      }
+      if (id === 'oakvale') best.set(2, 0, 205);
+      p.pos.set(best.x, this.terrain.heightAt(best.x, best.z), best.z);
+      p.vel.set(0, 0, 0);
+      p.fallStartY = p.pos.y;
+      this.advanceHours(Math.max(0.5, dist / 250));
+    });
+  }
+
+  // ----------------------------------------------------------------- death
+  onEnemyKilled(e: Enemy) {
+    const st = this.stats;
+    st.kills++;
+    st.addXP(e.def.xp * (e.spec.unique === '__temp' ? 0.3 : 1));
+    if (e.spec.unique && e.spec.unique !== '__temp') this.flags[`dead_${e.spec.unique}`] = true;
+    const idx = this.spawnEnemies.indexOf(e);
+    if (idx >= 0) this.respawnDay[idx] = this.day + 3;
+    this.questEvent({ type: 'kill', enemy: e.def.id, unique: e.spec.unique });
+    if (this.player.lock === e) this.player.lock = null;
+    if (e.loot.length || e.gold > 0) {
+      const c: Container = { id: `corpse_${e.id}`, name: e.def.name, items: e.loot, gold: e.gold };
+      const it = this.addInteractable({
+        id: c.id, kind: 'corpse', pos: e.pos, radius: 2.4, verb: 'Search', name: e.def.name, indoor: e.indoor, enabled: true,
+        action: () => this.ui.openContainer(c, () => { if (!c.items.length && c.gold <= 0) { it.enabled = false; e.looted = true; } }),
+      });
+      this.corpses.set(e, it);
+    }
+  }
+
+  onPlayerDeath() {
+    this.input.unlock();
+    setTimeout(() => this.ui.openDeath(), 2200);
+  }
+
+  respawnPlayer() {
+    const p = this.player;
+    p.revive();
+    const lost = Math.floor(this.inv.gold * 0.1);
+    this.inv.gold -= lost;
+    p.indoor = false;
+    this.setIndoor(false);
+    p.pos.set(4, 0, 170);
+    p.pos.y = this.terrain.heightAt(4, 170);
+    p.vel.set(0, 0, 0);
+    p.fallStartY = p.pos.y;
+    for (const e of this.enemies) if (e.alerted) { e.alerted = false; e.awareness = 0; e.state = 'return'; }
+    this.advanceHours(6);
+    this.start();
+    if (lost) this.notify(`You awaken in Oakvale. ${lost} gold was lost.`, 'warn');
+  }
+
+  // ================================================================== loop
+  private loop = () => {
+    requestAnimationFrame(this.loop);
+    const dt = Math.min(0.05, this.clock.getDelta());
+    this.time += dt;
+    if (this.started && !this.ui.paused) this.update(dt);
+    else this.idle(dt);
+    this.render();
+    this.input.endFrame();
+  };
+
+  private idle(dt: number) {
+    if (this.ui.mode === 'main' || this.ui.mode === 'loading') {
+      this.menuT += dt;
+      const a = this.menuT * 0.04;
+      const cx = 0, cz = 150;
+      this.camera.position.set(cx + Math.cos(a) * 110, this.terrain.heightAt(cx, cz) + 45, cz + Math.sin(a) * 110);
+      this.camera.lookAt(cx, this.terrain.heightAt(cx, cz) + 5, cz);
+      this.hours = 17.2;
+      this.updateWorld(dt, this.camera.position);
+    } else if (this.ui.mode === 'create' && this.preview) {
+      const p = this.preview.root.position;
+      this.preview.root.rotation.y = this.previewYaw + Math.PI * 0.85;
+      const anim = this.player.anim;
+      anim.speed = 0;
+      this.preview.update(anim, dt);
+      this.camera.position.set(p.x - 1.6, p.y + 1.4, p.z + 2.6);
+      this.camera.lookAt(p.x - 0.4, p.y + 1.05, p.z);
+      this.camera.fov = 45;
+      this.camera.updateProjectionMatrix();
+      this.updateWorld(dt, p);
+    } else if (this.started) {
+      // paused menus: keep visuals ticking lightly
+      this.effects.update(0);
+      this.ui.hud.update(0);
+    }
+  }
+
+  private update(dt: number) {
+    const p = this.player;
+    const gdt = dt * TIME_SCALE;
+    this.hours += gdt / 3600;
+    if (this.hours >= 24) { this.hours -= 24; this.day++; }
+    this.audio.night = this.hours < 6 || this.hours > 20;
+
+    if (this.ui.mode !== 'dialogue') p.update(dt);
+    else { p.anim.speed = 0; p.syncModel(dt); p.updateCamera(dt); }
+
+    // interaction focus
+    this.updateFocus();
+    if (this.input.keyPressed('KeyE') && this.focus && !p.dead && this.ui.mode === 'none') this.focus.action();
+
+    // enemies
+    const night = this.hours < 5 || this.hours > 20;
+    this.spawnSpecs.forEach((spec, i) => {
+      const e = this.spawnEnemies[i];
+      if (!e) return;
+      if (e.dead && !spec.unique && this.respawnDay[i] > 0 && this.day >= this.respawnDay[i] && e.distTo(p) > 150) {
+        this.respawnDay[i] = 0;
+        const c = this.corpses.get(e);
+        if (c) { this.interactables.splice(this.interactables.indexOf(c), 1); this.corpses.delete(e); }
+        e.respawn(this.stats.level);
+      }
+    });
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      const d = e.distTo(p);
+      const same = e.indoor === p.indoor;
+      const nightOk = !e.spec.night || night || e.alerted;
+      e.active = same && nightOk && d < 160;
+      e.model.root.visible = same && nightOk && d < 180 && !(e.dead && e.deadTime > 120);
+      if (e.active) e.update(dt);
+      // remove summoned corpses after a while
+      if (e.dead && e.spec.unique === '__temp' && e.deadTime > 30) {
+        e.remove();
+        const c = this.corpses.get(e);
+        if (c) { this.interactables.splice(this.interactables.indexOf(c), 1); this.corpses.delete(e); }
+        this.enemies.splice(i, 1);
+      }
+    }
+
+    // npcs
+    if (!p.indoor) for (const n of this.npcs) {
+      const d = n.distTo(p);
+      n.model.root.visible = d < 200 && !n.inside;
+      if (d < 200) n.update(dt);
+    } else for (const n of this.npcs) n.model.root.visible = false;
+
+    this.projectiles.update(dt);
+
+    // discovery & regions
+    this.regionT -= dt;
+    if (this.regionT <= 0 && !p.indoor) {
+      this.regionT = 0.5;
+      for (const poi of POIS) {
+        if (this.discovered.has(poi.id)) continue;
+        if (Math.hypot(poi.x - p.pos.x, poi.z - p.pos.z) < poi.discover) {
+          this.discovered.add(poi.id);
+          this.notify(poi.name, 'discover');
+          this.stats.addXP(15);
+          this.questEvent({ type: 'location', id: poi.id });
+        }
+      }
+      this.regionName = this.computeRegion();
+    }
+    if (p.indoor) this.regionName = 'Hollowpeak Barrow';
+
+    // autosave
+    this.autosaveT += dt;
+    if (this.autosaveT > 240 && p.combatTimer <= 0 && !p.dead) { this.autosaveT = 0; this.saveGame(true); }
+
+    this.updateWorld(dt, p.pos);
+    this.ui.hud.update(dt);
+    const combat = this.enemies.some((e) => e.alerted && !e.dead && e.active && e.distTo(p) < 40);
+    this.audio.update(dt, { height: p.pos.y, weather: this.weather.intensity, snow: this.weather.snow, combat, menu: false });
+  }
+
+  private computeRegion() {
+    const p = this.player.pos;
+    for (const poi of POIS) if (Math.hypot(poi.x - p.x, poi.z - p.z) < poi.discover) return poi.name;
+    const b = this.terrain.biomeAt(p.x, p.z);
+    if (b.snow > 0.5) return 'The Frostpeaks';
+    if (b.forest > 0.5) return p.x < 0 ? 'Darkpine Forest' : 'Eastwood';
+    if (Math.hypot(p.x - 250, p.z - 230) < 140) return 'Mirrorlake';
+    return 'Brightmeadow Vale';
+  }
+
+  private updateFocus() {
+    const p = this.player;
+    this.focus = null;
+    if (p.dead) return;
+    const cam = this.camera;
+    const fwd = _f.set(0, 0, -1).applyQuaternion(cam.quaternion);
+    let best = 0.45;
+    for (const it of this.interactables) {
+      if (!it.enabled || it.indoor !== p.indoor) continue;
+      const dx = it.pos.x - p.pos.x, dz = it.pos.z - p.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > it.radius || Math.abs(it.pos.y - p.pos.y) > 3) continue;
+      if (it.kind === 'npc') {
+        const n = this.npcs.find((x) => `npc_${x.def.id}` === it.id);
+        if (n?.inside || n?.fightTarget) continue;
+      }
+      if (it.kind === 'corpse') {
+        const e = [...this.corpses.entries()].find(([, v]) => v === it)?.[0];
+        if (e && e.deadTime < 1) continue;
+      }
+      const to = _t.set(it.pos.x - cam.position.x, it.pos.y - cam.position.y, it.pos.z - cam.position.z).normalize();
+      let score = to.dot(fwd);
+      score += (1 - d / it.radius) * 0.3;
+      if (score > best) { best = score; this.focus = it; }
+    }
+  }
+
+  /** world visuals that tick in menus too */
+  private updateWorld(dt: number, center: THREE.Vector3) {
+    const indoor = this.player.indoor && this.started;
+    const snow = indoor ? 0 : this.terrain.biomeAt(center.x, center.z).snow;
+    this.weather.update(dt, dt * TIME_SCALE, this.camera.position, snow, indoor || !this.started);
+    this.sky.update(this.hours, this.camera.position, dt, this.started ? this.weather.intensity : 0, indoor);
+    this.water.update(this.time, center);
+    // fog
+    const fog = this.scene.fog as THREE.Fog;
+    if (indoor) {
+      fog.color.setRGB(0.02, 0.02, 0.025);
+      fog.near = 4; fog.far = 45;
+      this.scene.background = fog.color;
+    } else {
+      fog.color.copy(this.sky.fogColor);
+      const wf = this.weather.intensity;
+      fog.near = 40 * (1 - wf * 0.6);
+      fog.far = this.settings.viewDistance * (1 - wf * 0.45) * (this.weather.snow ? 1 - wf * 0.3 : 1);
+      this.scene.background = this.sky.horizon;
+    }
+    // grass is costly, only show it when close-ish: rely on fog
+    // flames
+    const t = this.time;
+    for (const f of [...this.structures.flames, ...this.dungeon.flames]) {
+      const s = f.userData.base as number;
+      f.scale.set(s / s, (0.8 + Math.sin(t * 13 + f.position.x) * 0.15 + Math.sin(t * 23 + f.position.z) * 0.1), 1);
+      f.rotation.y = t * 2;
+    }
+    if (this.structures.windmill) this.structures.windmill.rotation.z += dt * 0.6;
+    for (const pk of this.pickups) {
+      const sp = pk.mesh.getObjectByName('spin');
+      if (sp) { sp.rotation.y += dt * 1.5; sp.position.y = 0.45 + Math.sin(t * 2) * 0.1; }
+    }
+    this.updateLights(center, indoor);
+    this.effects.update(dt);
+  }
+
+  private updateLights(center: THREE.Vector3, indoor: boolean) {
+    const night = this.sky.daylight < 0.5;
+    const cand = this.allLights.filter((l) => !l.off && !!l.indoor === indoor && (!l.night || night));
+    cand.sort((a, b) => (a.x - center.x) ** 2 + (a.z - center.z) ** 2 - ((b.x - center.x) ** 2 + (b.z - center.z) ** 2));
+    const t = this.time;
+    this.lightPool.forEach((L, i) => {
+      const s = cand[i];
+      if (!s || (s.x - center.x) ** 2 + (s.z - center.z) ** 2 > 90 * 90) { L.intensity = 0; return; }
+      L.position.set(s.x, s.y, s.z);
+      L.color.setHex(s.color);
+      L.distance = s.dist;
+      const dayDim = indoor ? 1 : 0.35 + (1 - this.sky.daylight) * 0.9;
+      L.intensity = s.intensity * dayDim * (s.flicker ? 0.85 + Math.sin(t * 17 + i) * 0.08 + Math.sin(t * 29 + i * 3) * 0.07 : 1) * 4;
+    });
+  }
+
+  private render() {
+    const r = this.renderer;
+    r.clear();
+    r.render(this.scene, this.camera);
+    if (this.started && this.player.view === 'first' && !this.ui.paused) {
+      r.clearDepth();
+      r.render(this.player.viewScene, this.camera);
+    }
+  }
+
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * this.settings.pixelRatio);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  applySettings() {
+    const s = this.settings;
+    this.audio.setVolume(s.volume);
+    this.audio.setMusic(s.music);
+    this.renderer.shadowMap.enabled = s.shadows;
+    this.sky.sun.castShadow = s.shadows;
+    this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
+    this.resize();
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* ignore */ }
+  }
+
+  private loadSettings() {
+    try {
+      const s = localStorage.getItem(SETTINGS_KEY);
+      if (s) Object.assign(this.settings, JSON.parse(s));
+    } catch { /* ignore */ }
+  }
+
+  // ================================================================ saving
+  saveExists() {
+    try { return !!localStorage.getItem(SAVE_KEY); } catch { return false; }
+  }
+
+  saveGame(silent = false) {
+    if (!this.started || this.player.dead) return;
+    const p = this.player;
+    const data = {
+      v: 1,
+      stats: this.stats.serialize(),
+      inv: this.inv.serialize(),
+      quests: this.quests.serialize(),
+      player: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, camYaw: p.camYaw, indoor: p.indoor, view: p.view },
+      hours: this.hours, day: this.day,
+      discovered: [...this.discovered], collected: [...this.collected].filter((c) => !c.startsWith('drop_')), flags: this.flags,
+      chests: Object.fromEntries(this.chests.map((c) => [c.id, { items: c.container.items, gold: c.container.gold }])),
+      merchants: this.merchants,
+      enemies: this.spawnEnemies.map((e, i) => (e && e.dead ? this.respawnDay[i] || -1 : 0)),
+    };
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      if (!silent) this.notify('Game saved.', 'info');
+    } catch {
+      this.notify('Could not save the game (storage unavailable).', 'warn');
+    }
+  }
+
+  loadGame() {
+    let data: ReturnType<typeof JSON.parse>;
+    try { data = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'); } catch { data = null; }
+    if (!data) { this.notify('No saved game found.', 'warn'); return; }
+    this.stats.load(data.stats);
+    this.inv.load(data.inv);
+    this.quests.load(data.quests);
+    this.hours = data.hours; this.day = data.day;
+    this.discovered = new Set(data.discovered);
+    this.flags = data.flags ?? {};
+    // pickups: remove collected
+    const coll = new Set<string>(data.collected);
+    for (const pk of [...this.pickups]) {
+      if (coll.has(pk.id) || pk.id.startsWith('drop_')) {
+        pk.mesh.parent?.remove(pk.mesh);
+        if (pk.light) pk.light.off = true;
+        this.pickups.splice(this.pickups.indexOf(pk), 1);
+        this.interactables.splice(this.interactables.indexOf(pk.it), 1);
+      }
+    }
+    // re-add pickups that exist in the world but were removed by a later state
+    for (const p of [...this.structures.pickups, ...this.dungeon.pickups]) {
+      if (!coll.has(p.id) && !this.pickups.find((x) => x.id === p.id)) { this.collected.delete(p.id); this.addPickup(p.id, p.item, p.qty, new THREE.Vector3(p.x, p.y, p.z), !!p.indoor); }
+    }
+    this.collected = coll;
+    for (const c of this.chests) {
+      const s = data.chests?.[c.id];
+      if (s) { c.container.items = s.items; c.container.gold = s.gold; }
+      c.lid.rotation.x = 0;
+    }
+    if (data.merchants) this.merchants = data.merchants;
+    if (this.flags.clawOpen) { this.dungeon.openClawDoor(); const it = this.interactables.find((x) => x.id === 'claw_door'); if (it) it.enabled = false; }
+    // enemies
+    this.resetEnemies();
+    (data.enemies as number[]).forEach((v, i) => {
+      const e = this.spawnEnemies[i];
+      if (!e || !v) return;
+      const spec = this.spawnSpecs[i];
+      if (spec.unique || v > this.day || v === -1) {
+        e.dead = true; e.health = 0; e.state = 'dead'; e.deadTime = 999; e.anim.dead = 1; e.looted = true;
+        e.model.root.visible = false;
+        this.respawnDay[i] = spec.unique ? 0 : Math.max(v, this.day + 1);
+      }
+    });
+    const p = this.player;
+    p.revive();
+    this.stats.load(data.stats);
+    p.buildModel();
+    p.pos.set(data.player.x, data.player.y, data.player.z);
+    p.vel.set(0, 0, 0);
+    p.yaw = data.player.yaw; p.camYaw = data.player.camYaw; p.indoor = data.player.indoor; p.view = data.player.view ?? 'third';
+    p.fallStartY = p.pos.y;
+    p.lock = null;
+    if (this.preview) { this.scene.remove(this.preview.root); this.preview = null; }
+    this.start();
+    this.notify('Game loaded.', 'info');
+  }
+}
+
+const _f = new THREE.Vector3();
+const _t = new THREE.Vector3();
+const frame = () => new Promise<void>((r) => setTimeout(r, 30));
+void clamp; void WORLD_HALF;
+export type { Sfx };

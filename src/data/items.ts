@@ -1,0 +1,182 @@
+import type { SkillId } from './skills';
+import type { SpellId } from './spells';
+
+export type ItemType =
+  | 'weapon' | 'armor' | 'shield' | 'potion' | 'food' | 'misc' | 'ammo' | 'book' | 'jewelry' | 'quest';
+
+export type WeaponKind = 'dagger' | 'sword' | 'axe' | 'mace' | 'greatsword' | 'warhammer' | 'bow' | 'staff';
+
+export interface WeaponStats {
+  kind: WeaponKind;
+  damage: number;
+  speed: number; // attacks per second multiplier
+  reach: number;
+  twoHanded: boolean;
+  skill: SkillId;
+  fire?: number; // bonus fire damage
+  frost?: number;
+}
+
+export interface ArmorStats {
+  slot: 'head' | 'body';
+  rating: number;
+  heavy: boolean;
+  magickaRegen?: number;
+}
+
+export interface Effect {
+  health?: number;
+  magicka?: number;
+  stamina?: number;
+  /** if set, effect is applied over this many seconds */
+  duration?: number;
+}
+
+export interface JewelryStats {
+  slot: 'amulet' | 'ring';
+  health?: number;
+  magicka?: number;
+  stamina?: number;
+  armor?: number;
+}
+
+export interface ItemDef {
+  id: string;
+  name: string;
+  type: ItemType;
+  value: number;
+  weight: number;
+  desc?: string;
+  weapon?: WeaponStats;
+  armor?: ArmorStats;
+  shield?: { rating: number; block: number };
+  effect?: Effect;
+  tome?: SpellId;
+  jewelry?: JewelryStats;
+  ammoDamage?: number;
+  /** colours used to build the low-poly model */
+  color: number;
+  accent?: number;
+  unique?: boolean;
+}
+
+const I: ItemDef[] = [
+  // ---------------------------------------------------------------- weapons
+  { id: 'iron_dagger', name: 'Iron Dagger', type: 'weapon', value: 10, weight: 2, color: 0x9a9a9a, accent: 0x5a3a20,
+    weapon: { kind: 'dagger', damage: 5, speed: 1.45, reach: 1.7, twoHanded: false, skill: 'oneHanded' } },
+  { id: 'iron_sword', name: 'Iron Sword', type: 'weapon', value: 25, weight: 9, color: 0x9a9a9a, accent: 0x5a3a20,
+    weapon: { kind: 'sword', damage: 8, speed: 1.0, reach: 2.3, twoHanded: false, skill: 'oneHanded' } },
+  { id: 'steel_sword', name: 'Steel Sword', type: 'weapon', value: 60, weight: 10, color: 0xc8ccd2, accent: 0x3a2a1a,
+    weapon: { kind: 'sword', damage: 11, speed: 1.0, reach: 2.35, twoHanded: false, skill: 'oneHanded' } },
+  { id: 'silverleaf_sword', name: 'Silverleaf Sword', type: 'weapon', value: 220, weight: 8, color: 0xe8e0b0, accent: 0x2f6b3a,
+    weapon: { kind: 'sword', damage: 15, speed: 1.08, reach: 2.4, twoHanded: false, skill: 'oneHanded' } },
+  { id: 'runic_blade', name: 'Emberbrand', type: 'weapon', value: 800, weight: 9, unique: true, color: 0x4a4560, accent: 0xff6a20,
+    desc: 'An ancient blade that smoulders with inner fire. Burns for 6 extra fire damage.',
+    weapon: { kind: 'sword', damage: 19, speed: 1.05, reach: 2.45, twoHanded: false, skill: 'oneHanded', fire: 6 } },
+  { id: 'iron_axe', name: 'Iron War Axe', type: 'weapon', value: 30, weight: 11, color: 0x9a9a9a, accent: 0x5a3a20,
+    weapon: { kind: 'axe', damage: 9, speed: 0.92, reach: 2.1, twoHanded: false, skill: 'oneHanded' } },
+  { id: 'steel_axe', name: 'Steel War Axe', type: 'weapon', value: 70, weight: 12, color: 0xc8ccd2, accent: 0x3a2a1a,
+    weapon: { kind: 'axe', damage: 12, speed: 0.92, reach: 2.15, twoHanded: false, skill: 'oneHanded' } },
+  { id: 'iron_mace', name: 'Iron Mace', type: 'weapon', value: 35, weight: 13, color: 0x8a8a8a, accent: 0x5a3a20,
+    weapon: { kind: 'mace', damage: 10, speed: 0.85, reach: 2.1, twoHanded: false, skill: 'oneHanded' } },
+  { id: 'steel_greatsword', name: 'Steel Greatsword', type: 'weapon', value: 120, weight: 17, color: 0xc8ccd2, accent: 0x3a2a1a,
+    weapon: { kind: 'greatsword', damage: 18, speed: 0.72, reach: 2.9, twoHanded: true, skill: 'twoHanded' } },
+  { id: 'iron_warhammer', name: 'Iron Warhammer', type: 'weapon', value: 90, weight: 22, color: 0x8a8a8a, accent: 0x5a3a20,
+    weapon: { kind: 'warhammer', damage: 20, speed: 0.6, reach: 2.7, twoHanded: true, skill: 'twoHanded' } },
+  { id: 'silverleaf_greatsword', name: 'Silverleaf Greatsword', type: 'weapon', value: 380, weight: 15, color: 0xe8e0b0, accent: 0x2f6b3a,
+    weapon: { kind: 'greatsword', damage: 25, speed: 0.78, reach: 3.0, twoHanded: true, skill: 'twoHanded' } },
+  { id: 'hunting_bow', name: 'Hunting Bow', type: 'weapon', value: 40, weight: 7, color: 0x7a5230, accent: 0xddd2b0,
+    weapon: { kind: 'bow', damage: 9, speed: 1.0, reach: 0, twoHanded: true, skill: 'archery' } },
+  { id: 'long_bow', name: 'Yew Longbow', type: 'weapon', value: 110, weight: 8, color: 0x5a3a1a, accent: 0xddd2b0,
+    weapon: { kind: 'bow', damage: 13, speed: 0.9, reach: 0, twoHanded: true, skill: 'archery' } },
+  { id: 'silverleaf_bow', name: 'Silverleaf Bow', type: 'weapon', value: 320, weight: 6, color: 0xe8e0b0, accent: 0x2f6b3a,
+    weapon: { kind: 'bow', damage: 18, speed: 1.1, reach: 0, twoHanded: true, skill: 'archery' } },
+  { id: 'bone_club', name: 'Bone Club', type: 'weapon', value: 8, weight: 8, color: 0xe0d8c0, accent: 0xb0a890,
+    weapon: { kind: 'mace', damage: 7, speed: 0.95, reach: 2.0, twoHanded: false, skill: 'oneHanded' } },
+
+  // ------------------------------------------------------------------ ammo
+  { id: 'iron_arrow', name: 'Iron Arrow', type: 'ammo', value: 1, weight: 0, color: 0x9a9a9a, accent: 0xffffff, ammoDamage: 3 },
+  { id: 'steel_arrow', name: 'Steel Arrow', type: 'ammo', value: 2, weight: 0, color: 0xc8ccd2, accent: 0xff4040, ammoDamage: 6 },
+
+  // ----------------------------------------------------------------- armour
+  { id: 'cloth_tunic', name: 'Traveller\'s Tunic', type: 'armor', value: 5, weight: 2, color: 0x6b5a3a, armor: { slot: 'body', rating: 2, heavy: false } },
+  { id: 'leather_armor', name: 'Leather Armour', type: 'armor', value: 60, weight: 8, color: 0x6a4424, accent: 0x3a2412, armor: { slot: 'body', rating: 12, heavy: false } },
+  { id: 'iron_armor', name: 'Iron Armour', type: 'armor', value: 120, weight: 25, color: 0x80848a, accent: 0x5a3a20, armor: { slot: 'body', rating: 20, heavy: true } },
+  { id: 'steel_armor', name: 'Steel Plate', type: 'armor', value: 260, weight: 30, color: 0xb8bcc4, accent: 0x7a1e1e, armor: { slot: 'body', rating: 28, heavy: true } },
+  { id: 'silverleaf_armor', name: 'Silverleaf Mail', type: 'armor', value: 520, weight: 14, color: 0xd8d0a0, accent: 0x2f6b3a, armor: { slot: 'body', rating: 30, heavy: false } },
+  { id: 'mage_robe', name: 'Apprentice Robe', type: 'armor', value: 90, weight: 2, color: 0x3a3a8a, accent: 0xd0b050, desc: 'Magicka regenerates 50% faster.',
+    armor: { slot: 'body', rating: 3, heavy: false, magickaRegen: 0.5 } },
+  { id: 'leather_hood', name: 'Leather Hood', type: 'armor', value: 20, weight: 1, color: 0x6a4424, armor: { slot: 'head', rating: 4, heavy: false } },
+  { id: 'iron_helmet', name: 'Iron Helmet', type: 'armor', value: 50, weight: 5, color: 0x80848a, armor: { slot: 'head', rating: 7, heavy: true } },
+  { id: 'steel_helmet', name: 'Steel Helm', type: 'armor', value: 110, weight: 5, color: 0xb8bcc4, accent: 0x7a1e1e, armor: { slot: 'head', rating: 10, heavy: true } },
+  { id: 'silverleaf_helm', name: 'Silverleaf Circlet', type: 'armor', value: 240, weight: 1, color: 0xd8d0a0, accent: 0x2f6b3a, armor: { slot: 'head', rating: 11, heavy: false } },
+  { id: 'horned_helm', name: 'Barrow Lord\'s Horned Helm', type: 'armor', value: 400, weight: 6, unique: true, color: 0x4a4a52, accent: 0xd8d0b0,
+    desc: 'A heavy helm worn by the risen lord of Hollowpeak.', armor: { slot: 'head', rating: 14, heavy: true } },
+
+  // ----------------------------------------------------------------- shields
+  { id: 'wooden_shield', name: 'Wooden Shield', type: 'shield', value: 15, weight: 6, color: 0x7a5230, accent: 0x8a8a8a, shield: { rating: 6, block: 0.6 } },
+  { id: 'iron_shield', name: 'Iron Shield', type: 'shield', value: 60, weight: 12, color: 0x80848a, accent: 0x5a3a20, shield: { rating: 10, block: 0.7 } },
+  { id: 'steel_shield', name: 'Oakvale Guard Shield', type: 'shield', value: 140, weight: 12, color: 0x2a4a8a, accent: 0xd0b050, shield: { rating: 14, block: 0.78 } },
+
+  // ---------------------------------------------------------------- jewelry
+  { id: 'silver_ring', name: 'Rolf\'s Silver Ring', type: 'quest', value: 50, weight: 0, color: 0xd0d0d8, desc: 'A family heirloom engraved with an oak leaf.' },
+  { id: 'ring_vigor', name: 'Ring of Vigour', type: 'jewelry', value: 200, weight: 0, color: 0xd0b050, accent: 0x40c040, jewelry: { slot: 'ring', stamina: 25 } },
+  { id: 'ring_warding', name: 'Ring of Warding', type: 'jewelry', value: 220, weight: 0, color: 0xd0d0d8, accent: 0x4080ff, jewelry: { slot: 'ring', armor: 12 } },
+  { id: 'amulet_ember', name: 'Ember Amulet', type: 'jewelry', value: 500, weight: 0, unique: true, color: 0xd0b050, accent: 0xff5020,
+    desc: 'The relic of Oakvale, warm to the touch.', jewelry: { slot: 'amulet', magicka: 30, health: 10 } },
+  { id: 'amulet_warden', name: 'Warden\'s Talisman', type: 'jewelry', value: 260, weight: 0, color: 0x8a8a8a, accent: 0x30c0a0, jewelry: { slot: 'amulet', health: 25 } },
+
+  // ----------------------------------------------------------------- potions
+  { id: 'potion_health_minor', name: 'Minor Healing Potion', type: 'potion', value: 18, weight: 0.5, color: 0xd02020, effect: { health: 40 } },
+  { id: 'potion_health', name: 'Healing Potion', type: 'potion', value: 45, weight: 0.5, color: 0xff3030, effect: { health: 100 } },
+  { id: 'potion_magicka', name: 'Magicka Potion', type: 'potion', value: 35, weight: 0.5, color: 0x3050ff, effect: { magicka: 80 } },
+  { id: 'potion_stamina', name: 'Stamina Potion', type: 'potion', value: 30, weight: 0.5, color: 0x30c040, effect: { stamina: 80 } },
+  { id: 'potion_regen', name: 'Elixir of Renewal', type: 'potion', value: 80, weight: 0.5, color: 0xff80c0, desc: 'Restores health, magicka and stamina over 20 seconds.',
+    effect: { health: 150, magicka: 150, stamina: 150, duration: 20 } },
+
+  // -------------------------------------------------------------------- food
+  { id: 'apple', name: 'Red Apple', type: 'food', value: 3, weight: 0.1, color: 0xc02020, effect: { health: 10, duration: 5 } },
+  { id: 'bread', name: 'Bread Loaf', type: 'food', value: 4, weight: 0.5, color: 0xc89048, effect: { health: 15, stamina: 10, duration: 8 } },
+  { id: 'cheese', name: 'Cheese Wedge', type: 'food', value: 6, weight: 0.3, color: 0xe8c840, effect: { health: 15, duration: 8 } },
+  { id: 'venison', name: 'Cooked Venison', type: 'food', value: 10, weight: 0.5, color: 0x7a3a20, effect: { health: 35, stamina: 20, duration: 10 } },
+  { id: 'honey_cake', name: 'Honey Cake', type: 'food', value: 8, weight: 0.2, color: 0xe0a040, effect: { health: 20, magicka: 20, duration: 8 } },
+  { id: 'mead', name: 'Oakvale Mead', type: 'food', value: 12, weight: 1, color: 0x9a6a20, effect: { stamina: 40, duration: 10 } },
+  { id: 'raw_meat', name: 'Raw Meat', type: 'food', value: 3, weight: 0.5, color: 0xb04040, effect: { health: 5 } },
+
+  // -------------------------------------------------------------------- misc
+  { id: 'wolf_pelt', name: 'Wolf Pelt', type: 'misc', value: 15, weight: 2, color: 0x7a7a7a },
+  { id: 'spider_silk', name: 'Spider Silk', type: 'misc', value: 12, weight: 0.2, color: 0xf0f0f0 },
+  { id: 'troll_fat', name: 'Troll Fat', type: 'misc', value: 30, weight: 1, color: 0xe0d0a0 },
+  { id: 'bone_dust', name: 'Bone Dust', type: 'misc', value: 6, weight: 0.2, color: 0xe0d8c0 },
+  { id: 'amethyst', name: 'Amethyst', type: 'misc', value: 80, weight: 0.1, color: 0xa040e0 },
+  { id: 'ruby', name: 'Ruby', type: 'misc', value: 120, weight: 0.1, color: 0xe02040 },
+  { id: 'gold_ingot', name: 'Gold Ingot', type: 'misc', value: 100, weight: 1, color: 0xe0c040 },
+  { id: 'frost_salt', name: 'Frost Salts', type: 'misc', value: 40, weight: 0.3, color: 0xa0e0ff },
+
+  // ------------------------------------------------------------------- books
+  { id: 'tome_firebolt', name: 'Spell Tome: Firebolt', type: 'book', value: 60, weight: 1, color: 0xa02020, accent: 0xd0b050, tome: 'firebolt' },
+  { id: 'tome_frost', name: 'Spell Tome: Frost Spike', type: 'book', value: 90, weight: 1, color: 0x2060a0, accent: 0xd0b050, tome: 'frostspike' },
+  { id: 'tome_lightning', name: 'Spell Tome: Chain Spark', type: 'book', value: 160, weight: 1, color: 0x6040a0, accent: 0xd0b050, tome: 'lightning' },
+  { id: 'tome_heal', name: 'Spell Tome: Mend Wounds', type: 'book', value: 60, weight: 1, color: 0xd0c040, accent: 0xffffff, tome: 'heal' },
+  { id: 'tome_stoneskin', name: 'Spell Tome: Stoneskin', type: 'book', value: 100, weight: 1, color: 0x707070, accent: 0xd0b050, tome: 'stoneskin' },
+  { id: 'tome_light', name: 'Spell Tome: Wisplight', type: 'book', value: 40, weight: 1, color: 0xe0e0a0, accent: 0xd0b050, tome: 'wisplight' },
+
+  // ------------------------------------------------------------------- quest
+  { id: 'bandit_letter', name: 'Sealed Letter', type: 'quest', value: 0, weight: 0, color: 0xe8e0c8,
+    desc: '"The Barrow stirs. When the Ember is ours, Oakvale will kneel. — V."' },
+  { id: 'barrow_key', name: 'Hollowpeak Claw Key', type: 'quest', value: 0, weight: 0, color: 0xd0b050, desc: 'A claw-shaped key of old bronze.' },
+  { id: 'heart_crystal', name: 'Vitality Crystal', type: 'quest', value: 0, weight: 0, color: 0xff4070 },
+];
+
+export const ITEMS: Record<string, ItemDef> = Object.fromEntries(I.map((i) => [i.id, i]));
+
+export function item(id: string): ItemDef {
+  const d = ITEMS[id];
+  if (!d) throw new Error(`Unknown item ${id}`);
+  return d;
+}
+
+export const TYPE_LABEL: Record<ItemType, string> = {
+  weapon: 'Weapons', armor: 'Apparel', shield: 'Apparel', potion: 'Potions', food: 'Food',
+  misc: 'Misc', ammo: 'Ammo', book: 'Books', jewelry: 'Apparel', quest: 'Quest',
+};

@@ -1,0 +1,220 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RNG, smoothstep } from '../core/math';
+import type { Terrain } from './Terrain';
+import type { Collision } from './Collision';
+import { POIS, WATER_LEVEL, WORLD_HALF } from '../data/world';
+
+interface Part {
+  geo: THREE.BufferGeometry;
+  color: number;
+  pos?: [number, number, number];
+  rot?: [number, number, number];
+  scale?: [number, number, number];
+}
+
+/** Merge primitive parts into one non-indexed, vertex-coloured geometry. */
+export function mergeParts(parts: Part[]): THREE.BufferGeometry {
+  const geos: THREE.BufferGeometry[] = [];
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  for (const p of parts) {
+    let g = p.geo.index ? p.geo.toNonIndexed() : p.geo.clone();
+    g.deleteAttribute('uv');
+    if (g.getAttribute('normal')) g.deleteAttribute('normal');
+    e.set(...(p.rot ?? [0, 0, 0]));
+    q.setFromEuler(e);
+    m.compose(new THREE.Vector3(...(p.pos ?? [0, 0, 0])), q, new THREE.Vector3(...(p.scale ?? [1, 1, 1])));
+    g.applyMatrix4(m);
+    const n = g.getAttribute('position').count;
+    const col = new Float32Array(n * 3);
+    const c = new THREE.Color(p.color);
+    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geos.push(g);
+  }
+  const out = mergeGeometries(geos, false)!;
+  out.computeVertexNormals();
+  return out;
+}
+
+const vcMat = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+
+function pineGeo(snowy: boolean): THREE.BufferGeometry {
+  const leaf = 0x2f5a32, leaf2 = 0x3a6a3a, snowC = 0xeef4ff;
+  return mergeParts([
+    { geo: new THREE.CylinderGeometry(0.18, 0.28, 2, 5), color: 0x5a3a22, pos: [0, 1, 0] },
+    { geo: new THREE.ConeGeometry(2.2, 3.2, 7), color: snowy ? snowC : leaf, pos: [0, 2.8, 0] },
+    { geo: new THREE.ConeGeometry(1.75, 2.8, 7), color: leaf2, pos: [0, 4.4, 0], rot: [0, 0.4, 0] },
+    { geo: new THREE.ConeGeometry(1.2, 2.4, 7), color: snowy ? snowC : leaf, pos: [0, 5.9, 0] },
+  ]);
+}
+
+function oakGeo(): THREE.BufferGeometry {
+  return mergeParts([
+    { geo: new THREE.CylinderGeometry(0.25, 0.4, 3, 6), color: 0x6a4428, pos: [0, 1.5, 0] },
+    { geo: new THREE.CylinderGeometry(0.12, 0.18, 1.6, 5), color: 0x6a4428, pos: [0.6, 3, 0], rot: [0, 0, -0.7] },
+    { geo: new THREE.IcosahedronGeometry(2.2, 0), color: 0x4f8a3a, pos: [0, 4.4, 0] },
+    { geo: new THREE.IcosahedronGeometry(1.6, 0), color: 0x5a9a42, pos: [1.4, 3.8, 0.6] },
+    { geo: new THREE.IcosahedronGeometry(1.5, 0), color: 0x46803a, pos: [-1.2, 3.9, -0.6] },
+  ]);
+}
+
+function birchGeo(): THREE.BufferGeometry {
+  return mergeParts([
+    { geo: new THREE.CylinderGeometry(0.14, 0.2, 4.5, 5), color: 0xe8e4d8, pos: [0, 2.25, 0] },
+    { geo: new THREE.CylinderGeometry(0.15, 0.15, 0.15, 5), color: 0x303030, pos: [0, 1.4, 0] },
+    { geo: new THREE.CylinderGeometry(0.15, 0.15, 0.12, 5), color: 0x303030, pos: [0, 2.7, 0] },
+    { geo: new THREE.IcosahedronGeometry(1.5, 0), color: 0xa0c050, pos: [0, 5, 0], scale: [1, 1.4, 1] },
+    { geo: new THREE.IcosahedronGeometry(1.0, 0), color: 0xb8d060, pos: [0.6, 4.2, 0.3] },
+  ]);
+}
+
+function deadTreeGeo(): THREE.BufferGeometry {
+  return mergeParts([
+    { geo: new THREE.CylinderGeometry(0.15, 0.3, 3.5, 5), color: 0x5a4a3a, pos: [0, 1.75, 0] },
+    { geo: new THREE.CylinderGeometry(0.06, 0.1, 1.5, 4), color: 0x5a4a3a, pos: [0.5, 3, 0], rot: [0, 0, -0.8] },
+    { geo: new THREE.CylinderGeometry(0.06, 0.1, 1.2, 4), color: 0x5a4a3a, pos: [-0.4, 2.6, 0.2], rot: [0.3, 0, 0.9] },
+  ]);
+}
+
+function rockGeo(): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(1, 0);
+  const p = g.getAttribute('position');
+  const rng = new RNG(7);
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * rng.range(0.8, 1.2), p.getY(i) * rng.range(0.6, 0.9), p.getZ(i) * rng.range(0.8, 1.2));
+  return mergeParts([{ geo: g, color: 0xffffff }]);
+}
+
+function bushGeo(): THREE.BufferGeometry {
+  return mergeParts([
+    { geo: new THREE.IcosahedronGeometry(0.8, 0), color: 0x3f7a35, pos: [0, 0.5, 0] },
+    { geo: new THREE.IcosahedronGeometry(0.6, 0), color: 0x4a8a3a, pos: [0.5, 0.4, 0.2] },
+  ]);
+}
+
+function grassGeo(): THREE.BufferGeometry {
+  const parts: Part[] = [];
+  for (let i = 0; i < 3; i++) {
+    parts.push({ geo: new THREE.ConeGeometry(0.06, 0.5, 3, 1, true), color: 0xffffff, pos: [Math.cos(i * 2.1) * 0.12, 0.25, Math.sin(i * 2.1) * 0.12], rot: [Math.cos(i * 2.1) * 0.3, 0, Math.sin(i * 2.1) * 0.3] });
+  }
+  return mergeParts(parts);
+}
+
+interface Placement { x: number; y: number; z: number; s: number; r: number; c: THREE.Color }
+
+export class Vegetation {
+  group = new THREE.Group();
+  grass!: THREE.InstancedMesh;
+
+  constructor(private terrain: Terrain, private col: Collision) {}
+
+  /** Returns false where nothing should be placed (roads, POIs, water...). */
+  private blocked(x: number, z: number, margin = 1): boolean {
+    if (this.terrain.roadDistanceAt(x, z) < 5 * margin) return true;
+    for (const p of POIS) {
+      const r = p.flatten > 0 ? p.flatten * (p.kind === 'village' ? 1.05 : 0.85) : 12;
+      if (Math.hypot(x - p.x, z - p.z) < r * margin) return true;
+    }
+    return false;
+  }
+
+  build(extraBlocked: (x: number, z: number) => boolean) {
+    const rng = new RNG(2024);
+    const T = this.terrain;
+    const pines: Placement[] = [], snowPines: Placement[] = [], oaks: Placement[] = [], birches: Placement[] = [],
+      dead: Placement[] = [], rocks: Placement[] = [], bushes: Placement[] = [], grass: Placement[] = [];
+    const step = 6.5;
+    for (let z = -WORLD_HALF + 10; z < WORLD_HALF - 10; z += step) {
+      for (let x = -WORLD_HALF + 10; x < WORLD_HALF - 10; x += step) {
+        const px = x + rng.range(-step * 0.45, step * 0.45);
+        const pz = z + rng.range(-step * 0.45, step * 0.45);
+        const h = T.heightAt(px, pz);
+        if (h < WATER_LEVEL + 0.8) continue;
+        const slope = T.slopeAt(px, pz);
+        const b = T.biomeAt(px, pz);
+        const roll = rng.next();
+        const blocked = this.blocked(px, pz) || extraBlocked(px, pz);
+        const cluster = T.noise.noise(px * 0.02, pz * 0.02) * 0.5 + 0.5;
+        // rocks anywhere, more on slopes and mountains
+        if (!blocked && roll < 0.012 + slope * 0.25 + b.snow * 0.02) {
+          rocks.push({ x: px, y: h - 0.3, z: pz, s: rng.range(0.6, 2.6), r: rng.range(0, 6.28), c: new THREE.Color().setScalar(rng.range(0.42, 0.6)) });
+          continue;
+        }
+        if (blocked || slope > 0.18) continue;
+        const tree = rng.next();
+        if (b.snow > 0.5) {
+          if (tree < 0.12 * (1 - smoothstep(110, 150, h))) snowPines.push(this.pl(px, h, pz, rng, 0.8, 1.4));
+          else if (tree < 0.14) dead.push(this.pl(px, h, pz, rng, 0.8, 1.2));
+        } else if (b.forest > 0.4) {
+          const dens = 0.42 * b.forest * (0.5 + cluster);
+          if (tree < dens) {
+            const kind = rng.next();
+            if (kind < 0.55) pines.push(this.pl(px, h, pz, rng, 0.9, 1.6));
+            else if (kind < 0.85) oaks.push(this.pl(px, h, pz, rng, 0.8, 1.3));
+            else birches.push(this.pl(px, h, pz, rng, 0.9, 1.3));
+          } else if (tree < dens + 0.1) bushes.push(this.pl(px, h, pz, rng, 0.7, 1.4));
+        } else {
+          if (tree < 0.035 * (0.3 + cluster * 1.6)) {
+            if (rng.chance(0.6)) oaks.push(this.pl(px, h, pz, rng, 0.8, 1.4));
+            else birches.push(this.pl(px, h, pz, rng, 0.9, 1.3));
+          } else if (tree < 0.06) bushes.push(this.pl(px, h, pz, rng, 0.6, 1.2));
+        }
+      }
+    }
+    // dense grass in meadows/forests
+    for (let i = 0; i < 70000 && grass.length < 26000; i++) {
+      const px = rng.range(-WORLD_HALF + 20, WORLD_HALF - 20);
+      const pz = rng.range(-WORLD_HALF + 20, WORLD_HALF - 20);
+      const b = T.biomeAt(px, pz);
+      if (b.snow > 0.3) continue;
+      const h = T.heightAt(px, pz);
+      if (h < WATER_LEVEL + 0.6 || T.roadDistanceAt(px, pz) < 3 || T.slopeAt(px, pz) > 0.2) continue;
+      const c = new THREE.Color().setRGB(0.4 + b.meadow * 0.12, 0.62 + b.meadow * 0.1, 0.25).multiplyScalar(rng.range(0.8, 1.1));
+      if (b.forest > 0.5) c.multiplyScalar(0.7);
+      grass.push({ x: px, y: h, z: pz, s: rng.range(0.7, 1.4), r: rng.range(0, 6.28), c });
+    }
+
+    this.instanced(pineGeo(false), pines, true, 0.45);
+    this.instanced(pineGeo(true), snowPines, true, 0.45);
+    this.instanced(oakGeo(), oaks, true, 0.5);
+    this.instanced(birchGeo(), birches, true, 0.3);
+    this.instanced(deadTreeGeo(), dead, true, 0.3);
+    this.instanced(rockGeo(), rocks, true, 0.9, true);
+    this.instanced(bushGeo(), bushes, false, 0);
+    this.grass = this.instanced(grassGeo(), grass, false, 0, false, false);
+    (this.grass.material as THREE.Material).side = THREE.DoubleSide;
+  }
+
+  private pl(x: number, y: number, z: number, rng: RNG, s0: number, s1: number): Placement {
+    const v = rng.range(0.85, 1.1);
+    return { x, y, z, s: rng.range(s0, s1), r: rng.range(0, 6.28), c: new THREE.Color(v, v, v) };
+  }
+
+  private instanced(geo: THREE.BufferGeometry, list: Placement[], collide: boolean, radius: number, rock = false, shadow = true): THREE.InstancedMesh {
+    const m = new THREE.InstancedMesh(geo, vcMat(), Math.max(1, list.length));
+    m.count = list.length;
+    const mat4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    list.forEach((p, i) => {
+      q.setFromAxisAngle(up, p.r);
+      const sc = rock ? new THREE.Vector3(p.s * 1.2, p.s, p.s) : new THREE.Vector3(p.s, p.s, p.s);
+      mat4.compose(new THREE.Vector3(p.x, p.y, p.z), q, sc);
+      m.setMatrixAt(i, mat4);
+      m.setColorAt(i, p.c);
+      if (collide) {
+        const r = rock ? p.s * 1.05 : radius * p.s;
+        this.col.addCircle(p.x, p.z, r, p.y - 2, p.y + (rock ? p.s * 0.8 : 8 * p.s));
+      }
+    });
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    m.castShadow = shadow;
+    m.receiveShadow = true;
+    m.computeBoundingSphere();
+    this.group.add(m);
+    return m;
+  }
+}

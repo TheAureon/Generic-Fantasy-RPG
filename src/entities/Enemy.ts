@@ -1,0 +1,500 @@
+import * as THREE from 'three';
+import { Actor } from './Actor';
+import type { Game } from '../game/Game';
+import { ENEMIES, type EnemyDef, type EnemyType } from '../data/enemies';
+import { Humanoid, Spider, Wolf } from '../render/Characters';
+import { angleDiff, clamp, dampAngle } from '../core/math';
+import type { SpawnSpec } from '../world/Structures';
+import type { ItemStack } from '../game/types';
+
+export interface HitInfo {
+  type: 'melee' | 'arrow' | 'fire' | 'frost' | 'shock';
+  power: boolean;
+  sneak: boolean;
+  fire: number;
+  from: THREE.Vector3;
+}
+
+type State = 'idle' | 'wander' | 'search' | 'chase' | 'flee' | 'return' | 'dead';
+
+let NEXT_ID = 1;
+
+export class Enemy extends Actor {
+  id = NEXT_ID++;
+  def: EnemyDef;
+  health: number;
+  maxHealth: number;
+  damage: number;
+  dead = false;
+  deadTime = 0;
+  state: State = 'idle';
+  alerted = false;
+  awareness = 0;
+  home = new THREE.Vector3();
+  leash: number;
+  stateTimer = 0;
+  attackT = -1;
+  attackHit = false;
+  cooldown = 0;
+  staggerT = 0;
+  slowT = 0;
+  burnT = 0;
+  burnDps = 0;
+  losTimer = Math.random() * 0.3;
+  canSee = false;
+  wanderTarget = new THREE.Vector3();
+  strafeDir = Math.random() < 0.5 ? -1 : 1;
+  specialCd = 6;
+  summoned = false;
+  loot: ItemStack[] = [];
+  gold = 0;
+  looted = false;
+  active = true;
+  spec: SpawnSpec;
+  rangedDraw = -1;
+  lastHitBy = 0;
+
+  constructor(game: Game, spec: SpawnSpec, level: number) {
+    super(game);
+    this.spec = spec;
+    this.def = ENEMIES[spec.type];
+    const d = this.def;
+    const scale = 1 + (level - 1) * 0.07;
+    this.maxHealth = Math.round(d.health * scale);
+    this.health = this.maxHealth;
+    this.damage = d.damage * (1 + (level - 1) * 0.045);
+    this.radius = d.radius;
+    this.leash = spec.leash ?? 55;
+    this.indoor = !!spec.indoor;
+    this.avoidWater = true;
+    this.canClimb = d.model === 'wolf' || d.model === 'spider' ? 1.3 : 1;
+    this.model = this.buildModel(d);
+    this.height = this.model.height;
+    game.scene.add(this.model.root);
+    this.place(spec);
+  }
+
+  place(spec: SpawnSpec) {
+    const y = spec.y ?? (spec.indoor ? 0 : this.game.terrain.heightAt(spec.x, spec.z));
+    this.pos.set(spec.x, y, spec.z);
+    this.home.copy(this.pos);
+    this.wanderTarget.copy(this.pos);
+    this.yaw = Math.random() * Math.PI * 2;
+  }
+
+  private buildModel(d: EnemyDef) {
+    if (d.model === 'wolf') return new Wolf(d.color, d.scale ?? 1, d.id === 'ice_wolf' ? 0xf0f4f8 : 0xa8a098);
+    if (d.model === 'spider') return new Spider(d.color, d.scale ?? 1);
+    const look = {
+      skin: 0xe0ac80, hair: 0x2a1a10, hairStyle: 1, beard: false, cloth: 0x5a2a20, pants: 0x3a3028, scale: 1, width: 1,
+      ...d.look,
+    };
+    const h = new Humanoid(look);
+    h.setWeapon(d.weapon ?? null);
+    h.setShield(d.shield ?? null);
+    h.setHelmet(d.helmet ?? null);
+    if (d.body) h.setArmor(d.body);
+    return h;
+  }
+
+  get name() { return this.def.name; }
+
+  remove() {
+    this.game.scene.remove(this.model.root);
+  }
+
+  respawn(level: number) {
+    const d = this.def;
+    const scale = 1 + (level - 1) * 0.07;
+    this.maxHealth = Math.round(d.health * scale);
+    this.health = this.maxHealth;
+    this.damage = d.damage * (1 + (level - 1) * 0.045);
+    this.dead = false;
+    this.state = 'idle';
+    this.alerted = false;
+    this.awareness = 0;
+    this.anim.dead = -1;
+    this.looted = false;
+    this.summoned = false;
+    this.place(this.spec);
+    this.model.root.visible = true;
+    this.model.root.rotation.set(0, this.yaw, 0);
+  }
+
+  staggerFor(t: number) {
+    if (this.dead) return;
+    this.staggerT = Math.max(this.staggerT, t * (1 - (this.def.poise ?? 0) * 0.6));
+    this.attackT = -1;
+    this.anim.attack = -1;
+    this.rangedDraw = -1;
+  }
+
+  takeDamage(amount: number, hit: HitInfo) {
+    if (this.dead) return 0;
+    const g = this.game;
+    const d = this.def;
+    let dmg = amount;
+    if (hit.fire) dmg += hit.fire;
+    if ((hit.type === 'fire' || hit.fire) && d.fireWeak) dmg *= 1.5;
+    if (hit.type === 'frost' && d.frost) dmg *= 0.5;
+    if (hit.type === 'fire' && d.undead) dmg *= 1.2;
+    dmg *= 1 - Math.min(0.6, d.armor / (d.armor + 120));
+    dmg = Math.max(1, dmg);
+    this.health -= dmg;
+    this.flash = 1;
+    this.lastHitBy = g.time;
+    const p = this.pos.clone().add(new THREE.Vector3(0, this.height * 0.6, 0));
+    const color = hit.sneak ? '#ff4040' : hit.type === 'fire' || hit.fire ? '#ff9040' : hit.type === 'frost' ? '#a0e0ff' : hit.type === 'shock' ? '#d0b0ff' : '#ffffff';
+    g.effects.text(p, (hit.sneak ? 'Sneak attack! ' : '') + Math.round(dmg), color, hit.power || hit.sneak);
+    if (d.undead) g.effects.burst(p, 10, 0xe0d8c0, 3, 0.4, 10, 'puffs');
+    else g.effects.blood(p, hit.power ? 16 : 9, d.model === 'spider' ? 0x80a020 : 0xa01010);
+    if (hit.type === 'melee') g.audio.play(d.undead ? 'hit' : 'hitFlesh', 0.9);
+    if (hit.fire || hit.type === 'fire') { this.burnT = 3; this.burnDps = d.fireWeak ? 4 : 2.5; }
+    if (hit.type === 'frost') this.slowT = 3;
+    // knockback
+    const dx = this.pos.x - hit.from.x, dz = this.pos.z - hit.from.z;
+    const l = Math.hypot(dx, dz) || 1;
+    const kb = (hit.power ? 6 : 2.5) * (1 - (d.poise ?? 0));
+    this.vel.x += (dx / l) * kb; this.vel.z += (dz / l) * kb;
+    if (hit.power || hit.type === 'shock') this.staggerFor(hit.power ? 0.9 : 0.4);
+    else if (Math.random() > (d.poise ?? 0) + 0.4) this.staggerFor(0.25);
+    // become alerted
+    if (!this.alerted) this.alert();
+    this.game.player.combatTimer = 5;
+    if (this.health <= 0) this.die();
+    return dmg;
+  }
+
+  alert() {
+    if (this.alerted || this.dead) return;
+    this.alerted = true;
+    this.awareness = 1;
+    this.state = 'chase';
+    if (this.def.model === 'wolf') this.game.audio.play('growl', this.volume());
+    if (this.def.boss) { this.game.audio.play('roar', 1); this.game.notify(`${this.def.name} attacks!`, 'warn'); }
+    // alert the group
+    for (const e of this.game.enemies) {
+      if (e !== this && !e.dead && e.spec.group === this.spec.group && e.distTo(this) < 40) {
+        e.alerted = true; e.awareness = 1; e.state = 'chase';
+      }
+    }
+  }
+
+  volume() {
+    const d = this.distTo(this.game.player);
+    return clamp(1 - d / 40, 0, 1);
+  }
+
+  die() {
+    const g = this.game;
+    this.dead = true;
+    this.health = 0;
+    this.state = 'dead';
+    this.deadTime = 0;
+    this.anim.dead = 0;
+    this.anim.attack = -1;
+    this.attackT = -1;
+    g.audio.play('death', this.volume());
+    this.rollLoot();
+    g.onEnemyKilled(this);
+  }
+
+  private rollLoot() {
+    this.loot = [];
+    for (const l of this.def.loot) {
+      if (Math.random() < l.chance) {
+        const q = l.min !== undefined ? Math.floor(l.min + Math.random() * ((l.max ?? l.min) - l.min + 1)) : 1;
+        this.loot.push({ id: l.id, qty: q });
+      }
+    }
+    if (this.def.weapon && Math.random() < 0.35 && !this.def.undead) this.loot.push({ id: this.def.weapon, qty: 1 });
+    if (this.def.body && Math.random() < 0.15 && !this.def.boss) this.loot.push({ id: this.def.body, qty: 1 });
+    this.gold = Math.floor(this.def.gold[0] + Math.random() * (this.def.gold[1] - this.def.gold[0] + 1));
+  }
+
+  // -------------------------------------------------------------------- AI
+  update(dt: number) {
+    const g = this.game;
+    const pl = g.player;
+    if (this.dead) {
+      this.deadTime += dt;
+      this.anim.dead = Math.min(1, this.deadTime * 0.9);
+      this.vel.x *= 0.9; this.vel.z *= 0.9;
+      if (this.deadTime < 3) this.physics(dt);
+      this.syncModel(dt);
+      return;
+    }
+    const d = this.def;
+    const distP = this.distTo(pl);
+    const sameSpace = pl.indoor === this.indoor;
+    this.staggerT = Math.max(0, this.staggerT - dt);
+    this.slowT = Math.max(0, this.slowT - dt);
+    this.cooldown -= dt;
+    this.specialCd -= dt;
+    if (this.burnT > 0) {
+      this.burnT -= dt;
+      this.health -= this.burnDps * dt;
+      if (Math.random() < dt * 12) g.effects.trail(this.pos.clone().add(new THREE.Vector3(0, this.height * 0.5, 0)), 0xff6020);
+      if (this.health <= 0) { this.die(); return; }
+    }
+    if (d.regen && this.burnT <= 0 && this.health < this.maxHealth) this.health = Math.min(this.maxHealth, this.health + d.regen * dt);
+
+    // ---- perception
+    this.losTimer -= dt;
+    if (this.losTimer <= 0) {
+      this.losTimer = 0.25 + Math.random() * 0.1;
+      this.canSee = false;
+      if (sameSpace && !pl.dead && distP < d.sight * 1.5) {
+        const ex = this.pos.x, ey = this.pos.y + this.height * 0.85, ez = this.pos.z;
+        g.col.useTerrain = !this.indoor;
+        const f = g.col.raycast(ex, ey, ez, pl.pos.x, pl.pos.y + 1.4, pl.pos.z, 0.8);
+        this.canSee = f > 0.97;
+      }
+    }
+    if (!this.alerted) {
+      if (this.canSee && sameSpace) {
+        const st = g.stats;
+        let range = d.sight;
+        if (pl.crouch) range *= 0.4 * (1 - (st.skill('sneak') - 15) * 0.004) * (st.has('shadow_step') ? 0.65 : 1) * (st.blessing === 'thief' ? 0.8 : 1);
+        if (pl.sprinting) range *= 1.4;
+        if (!this.indoor && g.sky.daylight < 0.3 && pl.wispTime <= 0) range *= 0.7;
+        const front = this.angleTo(pl.pos) < 1.3;
+        if (!front) range *= 0.55;
+        if (distP < range) {
+          const rate = (1 - distP / range) * 2.2 + 0.25;
+          this.awareness += rate * dt;
+        } else this.awareness -= dt * 0.3;
+        if (pl.combatTimer > 4 && distP < 15) this.awareness += dt * 2; // noise
+      } else this.awareness -= dt * 0.25;
+      this.awareness = clamp(this.awareness, 0, 1);
+      if (this.awareness >= 1) this.alert();
+      else if (this.awareness > 0.4 && this.state !== 'search') { this.state = 'search'; this.stateTimer = 6; }
+    }
+
+    // ---- behaviour
+    let wx = 0, wz = 0, speed = 0;
+    const toP = new THREE.Vector3(pl.pos.x - this.pos.x, 0, pl.pos.z - this.pos.z);
+    const yawToP = Math.atan2(toP.x, toP.z);
+    if (this.alerted && (!sameSpace || pl.dead)) { this.alerted = false; this.awareness = 0; this.state = 'return'; }
+    const homeDist = Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z);
+    if (this.alerted && homeDist > this.leash + 25 && distP > 12) { this.alerted = false; this.awareness = 0; this.state = 'return'; }
+    if (this.alerted && d.model === 'wolf' && this.health < this.maxHealth * 0.2 && this.state !== 'flee') { this.state = 'flee'; this.stateTimer = 4; }
+
+    if (this.staggerT > 0) {
+      this.anim.stagger = Math.min(1, this.staggerT * 2);
+      speed = 0;
+    } else {
+      this.anim.stagger = 0;
+      switch (this.state) {
+        case 'idle':
+          this.stateTimer -= dt;
+          if (this.stateTimer <= 0) {
+            this.state = 'wander';
+            const a = Math.random() * Math.PI * 2, r = Math.random() * Math.min(12, this.leash * 0.4);
+            this.wanderTarget.set(this.home.x + Math.cos(a) * r, 0, this.home.z + Math.sin(a) * r);
+            this.stateTimer = 8;
+          }
+          break;
+        case 'wander': {
+          this.stateTimer -= dt;
+          const dx = this.wanderTarget.x - this.pos.x, dz = this.wanderTarget.z - this.pos.z;
+          const l = Math.hypot(dx, dz);
+          if (l < 1 || this.stateTimer <= 0) { this.state = 'idle'; this.stateTimer = 2 + Math.random() * 5; }
+          else { wx = dx / l; wz = dz / l; speed = d.model === 'humanoid' ? 1.4 : 1.8; }
+          break;
+        }
+        case 'search': {
+          this.stateTimer -= dt;
+          this.yaw = dampAngle(this.yaw, yawToP, 2, dt);
+          if (distP > 4) { wx = toP.x / distP; wz = toP.z / distP; speed = 1.2; }
+          if (this.stateTimer <= 0 || this.awareness < 0.1) { this.state = 'idle'; this.stateTimer = 2; }
+          break;
+        }
+        case 'return': {
+          const dx = this.home.x - this.pos.x, dz = this.home.z - this.pos.z;
+          const l = Math.hypot(dx, dz);
+          this.health = Math.min(this.maxHealth, this.health + this.maxHealth * 0.1 * dt);
+          if (l < 2) { this.state = 'idle'; this.stateTimer = 3; }
+          else { wx = dx / l; wz = dz / l; speed = d.speed * 0.7; }
+          break;
+        }
+        case 'flee': {
+          this.stateTimer -= dt;
+          wx = -toP.x / distP; wz = -toP.z / distP; speed = d.speed;
+          if (this.stateTimer <= 0) this.state = 'chase';
+          break;
+        }
+        case 'chase': {
+          const r = this.chase(dt, distP, toP, yawToP);
+          wx = r.wx; wz = r.wz; speed = r.speed;
+          break;
+        }
+      }
+    }
+    if (this.slowT > 0) speed *= 0.5;
+    const accel = this.onGround ? 8 : 1;
+    this.steer(wx, wz, speed, accel, dt);
+    if (speed > 0.2 && this.state !== 'chase' && this.state !== 'search') this.yaw = dampAngle(this.yaw, Math.atan2(wx, wz), 6, dt);
+
+    // separate from other enemies and the player
+    for (const o of g.enemies) {
+      if (o === this || o.dead || !o.active || o.indoor !== this.indoor) continue;
+      const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z;
+      const rr = this.radius + o.radius;
+      const dd = dx * dx + dz * dz;
+      if (dd < rr * rr && dd > 1e-6) { const l = Math.sqrt(dd); this.pos.x += (dx / l) * (rr - l) * 0.5; this.pos.z += (dz / l) * (rr - l) * 0.5; }
+    }
+    if (sameSpace && !pl.dead) {
+      const dx = this.pos.x - pl.pos.x, dz = this.pos.z - pl.pos.z;
+      const rr = this.radius + pl.radius;
+      const dd = dx * dx + dz * dz;
+      if (dd < rr * rr && dd > 1e-6 && Math.abs(this.pos.y - pl.pos.y) < 1.5) {
+        const l = Math.sqrt(dd);
+        this.pos.x += (dx / l) * (rr - l) * 0.7; this.pos.z += (dz / l) * (rr - l) * 0.7;
+        pl.pos.x -= (dx / l) * (rr - l) * 0.3; pl.pos.z -= (dz / l) * (rr - l) * 0.3;
+      }
+    }
+    this.physics(dt);
+    if (this.attackT >= 0) this.updateAttack(dt, distP, yawToP);
+    this.syncModel(dt);
+  }
+
+  private chase(dt: number, distP: number, toP: THREE.Vector3, yawToP: number) {
+    const d = this.def;
+    let wx = 0, wz = 0, speed = 0;
+    const pl = this.game.player;
+    if (this.attackT >= 0) {
+      this.yaw = dampAngle(this.yaw, yawToP, this.attackT < 0.4 ? 8 : 1.5, dt);
+      return { wx, wz, speed: 0 };
+    }
+    this.yaw = dampAngle(this.yaw, yawToP, 8, dt);
+    if (d.ranged) {
+      const ideal = 14;
+      if (distP < 6) { wx = -toP.x / distP; wz = -toP.z / distP; speed = d.speed * 0.8; }
+      else if (distP > d.attackRange * 0.85 || !this.canSee) { wx = toP.x / distP; wz = toP.z / distP; speed = d.speed; }
+      else {
+        // strafe
+        wx = (-toP.z / distP) * this.strafeDir; wz = (toP.x / distP) * this.strafeDir; speed = 1.5;
+        if (Math.random() < dt * 0.3) this.strafeDir *= -1;
+        if (distP < ideal) { wx -= toP.x / distP * 0.5; wz -= toP.z / distP * 0.5; }
+      }
+      if (this.cooldown <= 0 && this.canSee && distP < d.attackRange) this.startAttack();
+      return { wx, wz, speed };
+    }
+    // boss specials
+    if (d.boss && this.specialCd <= 0 && distP < 9) { this.special(); return { wx, wz, speed: 0 }; }
+    const reach = d.attackRange + pl.radius;
+    if (distP > reach * 0.85) {
+      wx = toP.x / distP; wz = toP.z / distP;
+      speed = d.speed;
+      if (d.boss && distP > 10 && this.specialCd <= 0 && this.def.id === 'bandit_chief') { this.specialCd = 6; this.vel.x = wx * 16; this.vel.z = wz * 16; this.game.audio.play('roar', 0.7); }
+    } else if (this.cooldown > 0) {
+      // circle around the player while waiting
+      wx = (-toP.z / distP) * this.strafeDir; wz = (toP.x / distP) * this.strafeDir;
+      speed = d.model === 'wolf' ? 3 : 1.4;
+      if (distP < reach * 0.5) { wx -= toP.x / distP; wz -= toP.z / distP; }
+    } else {
+      this.startAttack();
+    }
+    return { wx, wz, speed };
+  }
+
+  private startAttack() {
+    this.attackT = 0;
+    this.attackHit = false;
+    this.anim.attackKind = Math.random() < 0.3 ? 2 : Math.floor(Math.random() * 2);
+    if (this.def.ranged) this.game.audio.play('bowDraw', this.volume() * 0.6);
+  }
+
+  private updateAttack(dt: number, distP: number, yawToP: number) {
+    const d = this.def;
+    const g = this.game;
+    this.attackT += dt / d.attackTime;
+    if (d.ranged) {
+      this.anim.bow = Math.min(1, this.attackT / 0.7);
+      this.anim.attack = -1;
+      if (!this.attackHit && this.attackT >= 0.75) {
+        this.attackHit = true;
+        this.fireAt(g.player);
+      }
+    } else {
+      this.anim.attack = Math.min(1, this.attackT);
+      if (!this.attackHit && this.attackT >= 0.5) {
+        this.attackHit = true;
+        const pl = g.player;
+        const reach = d.attackRange + pl.radius + 0.5;
+        const ang = Math.abs(angleDiff(this.yaw, yawToP));
+        if (distP < reach && ang < 1.0 && Math.abs(pl.pos.y - this.pos.y) < 2.5 && pl.indoor === this.indoor) {
+          const dealt = pl.takeHit(this.damage * (this.anim.attackKind === 2 ? 1.3 : 1), this, d.frost && Math.random() < 0.3 ? 'frost' : 'melee');
+          if (dealt > 0 && d.poison) pl.poisoned = Math.max(pl.poisoned, d.poison);
+          if (dealt > 0) g.audio.play(d.model === 'humanoid' ? 'hit' : 'hitFlesh', 0.7);
+        } else {
+          g.audio.play('swing', this.volume() * 0.6);
+        }
+      }
+    }
+    if (this.attackT >= 1) {
+      this.attackT = -1;
+      this.anim.attack = -1;
+      this.anim.bow = -1;
+      this.cooldown = d.cooldown * (0.7 + Math.random() * 0.6);
+    }
+  }
+
+  private fireAt(target: { pos: THREE.Vector3; vel: THREE.Vector3 }) {
+    const g = this.game;
+    const origin = this.pos.clone().add(new THREE.Vector3(Math.sin(this.yaw) * 0.6, this.height * 0.75, Math.cos(this.yaw) * 0.6));
+    const aim = target.pos.clone().add(new THREE.Vector3(0, 1.2, 0));
+    const dist = origin.distanceTo(aim);
+    const speed = 38;
+    const t = dist / speed;
+    aim.addScaledVector(target.vel, t * 0.6);
+    aim.y += 0.5 * 9.8 * 0.5 * t * t; // compensate gravity (projectiles use half gravity)
+    // inaccuracy
+    aim.x += (Math.random() - 0.5) * dist * 0.06;
+    aim.y += (Math.random() - 0.5) * dist * 0.04;
+    const dir = aim.sub(origin).normalize().multiplyScalar(speed);
+    g.projectiles.spawnArrow(origin, dir, this.damage, this, false);
+    g.audio.play('bowRelease', this.volume());
+  }
+
+  private special() {
+    const g = this.game;
+    const d = this.def;
+    const pl = g.player;
+    this.specialCd = 7 + Math.random() * 4;
+    if (d.id === 'barrow_lord') {
+      // frost nova
+      g.effects.frost(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 80);
+      g.effects.ring(this.pos, 0x9ad8ff, 60, 2);
+      g.audio.play('frost', 1);
+      if (this.distTo(pl) < 8) pl.takeHit(this.damage * 0.8, this, 'frost');
+      if (!this.summoned && this.health < this.maxHealth * 0.55) {
+        this.summoned = true;
+        g.notify('The Hollowpeak Lord summons his servants!', 'warn');
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          g.spawnEnemy({ type: i === 2 ? 'skeleton_archer' : 'skeleton', x: this.pos.x + Math.cos(a) * 4, z: this.pos.z + Math.sin(a) * 4, y: this.pos.y, indoor: this.indoor, group: this.spec.group }, true);
+        }
+      }
+    } else if (d.id === 'frostjaw' || d.id === 'frost_troll') {
+      // ground slam
+      this.attackT = 0; this.attackHit = true; this.anim.attackKind = 2;
+      g.effects.dust(this.pos.clone().add(new THREE.Vector3(0, 0.2, 0)), 0xffffff);
+      g.effects.ring(this.pos, 0xffffff, 40, 1.6);
+      g.audio.play('explode', 0.8);
+      if (this.distTo(pl) < 6 && pl.onGround) { pl.takeHit(this.damage * 0.9, this, 'melee'); pl.stagger = 0.6; }
+    } else if (d.id === 'broodmother') {
+      // web spit
+      const origin = this.pos.clone().add(new THREE.Vector3(0, 1.2, 0));
+      const dir = pl.pos.clone().add(new THREE.Vector3(0, 1, 0)).sub(origin).normalize().multiplyScalar(22);
+      g.projectiles.spawnSpell(origin, dir.normalize(), 'web', this.damage * 0.5, this);
+    } else {
+      this.specialCd = 99;
+    }
+  }
+}
+
+export function enemyType(id: string): id is EnemyType {
+  return id in ENEMIES;
+}

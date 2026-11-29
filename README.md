@@ -1,0 +1,78 @@
+# Emberlands — a low-poly fantasy RPG
+
+An open-world action RPG in the spirit of the Elder Scrolls games and Zelda, built entirely
+from code-generated low-poly geometry with **Three.js + TypeScript + Vite**. All models,
+terrain, music and sound effects are procedural. There are no asset files.
+
+## Running
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # production build in dist/
+```
+
+## Features
+
+**World**
+- Procedural 1.6 km × 1.6 km open world with three blended biomes: Brightmeadow Vale (meadows), Darkpine Forest and Eastwood (forests), and the Frostpeaks (snow mountains). It also has a lake, roads and a ring of mountains at the edge of the map.
+- Day/night cycle with a sun and moon, stars, drifting clouds, and dynamic rain and snow.
+- The walled village of **Oakvale**: an inn, a forge, an alchemist, the elder's hall, a barracks, a market and homes.
+- **11 discoverable locations**: farms with a windmill, a bandit hideout, a hunting lodge, a watchtower with a spiral stair, a lake shrine, the Warden Stones, a troll lair, a spider thicket, ancient ruins, and **Hollowpeak Barrow**, a hand-built dungeon with a locked claw door and a boss.
+
+**Character**
+- Character creation: 4 races (Human, Elf, Dwarf, Orc), each with skill bonuses, plus skin, hair style, hair colour, beard and clothing.
+- You can switch between first and third person. First person draws arms and weapons as a separate viewmodel.
+- **Three progression systems working together:**
+  - *Skill-based (TES style):* 9 skills that level up as you use them. Each skill increase also gives character XP.
+  - *Classic levels:* XP from skills, kills, quests and discoveries. Each level-up gives +10 Health, Magicka or Stamina and a perk point. There are 18 perks.
+  - *Zelda style:* 8 hidden **Vitality Crystals** each permanently raise health and stamina, alongside gear tiers (iron → steel → silverleaf → unique).
+- Warden Stone blessings: Warrior, Mage or Thief.
+
+**Combat**
+- Melee: light attacks, hold for a power attack, combos, hit-stop and screen shake.
+- Blocking, plus **timed parries** that stagger the attacker.
+- Dodge rolls with invincibility frames, and Z-targeting lock-on.
+- Bows with draw strength, arrow drop and ammo types.
+- 6 spells: Firebolt (area damage), Frost Spike (slows), Chain Spark (jumps between enemies), Mend Wounds, Stoneskin and Wisplight.
+- **Stealth:** enemies have line of sight and an awareness meter, so sneaking matters. Sneak attacks deal 3× damage, or 5× with a perk.
+- 13 enemy types, including bosses with special attacks: frost nova, summoning minions, ground slam, web spit and a charge. Enemies also have weaknesses, for example trolls and undead are weak to fire.
+
+**RPG systems**
+- 8 quests: the main questline, 5 side quests and 2 misc quests. Each has stages, compass and map markers, and rewards.
+- Branching dialogue with conditions and actions. NPCs have daily routines, and villagers go home at night.
+- Inventory and equipment: weapons, armour, shields, rings, amulets, potions, food, spell tomes, carry weight.
+- 6 merchants. Prices scale with the Speech skill, and stock restocks over time.
+- Loot from chests and corpses. Non-unique enemies respawn after a few days.
+- Compass, world map with fast travel, quest journal, waiting and sleeping, autosave, quick save (F5) and quick load (F9).
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| WASD / Mouse | Move / look |
+| Shift · Space · C | Sprint · Jump · Sneak |
+| Q or Alt | Dodge roll |
+| Left mouse | Attack (hold for power attack) / draw bow |
+| Right mouse | Block (tap right before a hit to parry) / aim |
+| F · 1–6 | Cast spell · select spell |
+| E | Interact / talk / loot |
+| Z or Middle mouse | Lock on |
+| V / Mouse wheel | First/third person · zoom |
+| Tab/I · P · K · J · M | Inventory · Magic · Skills · Quests · Map |
+| T | Wait |
+| F5 / F9 | Quick save / quick load |
+| Esc | Pause |
+
+## Code layout
+
+```
+src/
+  core/      math & noise, input, procedural audio
+  data/      items, spells, skills/perks/races, enemies, NPCs + dialogue, quests, world layout
+  world/     terrain, collision, sky/weather/water, vegetation, structures, dungeon
+  render/    materials, character rigs (humanoid/wolf/spider), item meshes, particles
+  entities/  actor physics, player, enemies (AI), NPCs, projectiles
+  game/      Game orchestrator, stats, inventory, quest log
+  ui/        HUD and all menus
+```

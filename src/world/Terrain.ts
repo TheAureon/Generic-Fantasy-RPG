@@ -1,0 +1,247 @@
+import * as THREE from 'three';
+import { Simplex2, clamp, lerp, smoothstep, hash2 } from '../core/math';
+import { CELL, LAKE, POIS, ROADS, WATER_LEVEL, WORLD_HALF } from '../data/world';
+
+export interface BiomeWeights {
+  snow: number;
+  forest: number;
+  meadow: number;
+}
+
+const N = Math.round((WORLD_HALF * 2) / CELL) + 1; // grid vertices per side
+
+/**
+ * Procedural terrain. Heights are evaluated once into a grid; all gameplay
+ * queries use the same triangle interpolation as the rendered mesh so that
+ * characters stand exactly on the visible surface.
+ */
+export class Terrain {
+  readonly noise = new Simplex2(1337);
+  readonly noise2 = new Simplex2(4242);
+  readonly heights = new Float32Array(N * N);
+  readonly roadDist = new Float32Array(N * N);
+  readonly group = new THREE.Group();
+  private flatTargets: { x: number; z: number; r: number; h: number }[] = [];
+
+  constructor() {
+    for (const p of POIS) {
+      if (p.flatten <= 0) continue;
+      const h = Math.max(3, this.rawHeight(p.x, p.z));
+      this.flatTargets.push({ x: p.x, z: p.z, r: p.flatten, h: p.id === 'oakvale' ? Math.max(h, 6) : h });
+    }
+    this.computeRoadDistances();
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        const x = -WORLD_HALF + i * CELL;
+        const z = -WORLD_HALF + j * CELL;
+        this.heights[j * N + i] = this.shapedHeight(x, z, this.roadDist[j * N + i]);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- height
+  private rawHeight(x: number, z: number): number {
+    const n = this.noise;
+    let h = 6 + n.fbm(x * 0.0022, z * 0.0022, 4) * 16 + n.fbm(x * 0.012, z * 0.012, 2) * 3;
+    // northern mountains
+    const north = smoothstep(-170, -520, z + n.noise(x * 0.004, 7.3) * 90);
+    h += north * (35 + n.ridged(x * 0.004, z * 0.004, 5) * 150);
+    // ring of mountains at the edge of the world
+    const r = Math.max(Math.abs(x), Math.abs(z)) + n.noise(x * 0.01, z * 0.01) * 30;
+    const edge = smoothstep(560, 760, r);
+    h += edge * (60 + n.ridged(x * 0.006 + 30, z * 0.006, 4) * 120);
+    // lake basin
+    const dl = Math.hypot(x - LAKE.x, z - LAKE.z) + n.noise(x * 0.02, z * 0.02) * 18;
+    const lake = 1 - smoothstep(LAKE.r * 0.45, LAKE.r, dl);
+    h = lerp(h, -7, lake);
+    return h;
+  }
+
+  private shapedHeight(x: number, z: number, roadD: number): number {
+    let h = this.rawHeight(x, z);
+    for (const f of this.flatTargets) {
+      const d = Math.hypot(x - f.x, z - f.z);
+      if (d < f.r) {
+        const t = 1 - smoothstep(f.r * 0.55, f.r, d);
+        h = lerp(h, f.h, t);
+      }
+    }
+    // gently smooth roads toward a slightly lowered surface
+    if (roadD < 6) {
+      const t = 1 - smoothstep(2.5, 6, roadD);
+      h = lerp(h, Math.max(h - 0.3, WATER_LEVEL + 0.6), t * 0.6);
+    }
+    return h;
+  }
+
+  private computeRoadDistances() {
+    const segs: number[][] = [];
+    for (const road of ROADS) {
+      for (let k = 0; k < road.length - 1; k++) {
+        segs.push([road[k][0], road[k][1], road[k + 1][0], road[k + 1][1]]);
+      }
+    }
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        // jitter roads slightly so they meander
+        const x0 = -WORLD_HALF + i * CELL;
+        const z0 = -WORLD_HALF + j * CELL;
+        const x = x0 + this.noise2.noise(x0 * 0.01, z0 * 0.01) * 8;
+        const z = z0 + this.noise2.noise(z0 * 0.01 + 50, x0 * 0.01) * 8;
+        let best = 1e9;
+        for (const s of segs) {
+          const dx = s[2] - s[0], dz = s[3] - s[1];
+          const l2 = dx * dx + dz * dz;
+          let t = ((x - s[0]) * dx + (z - s[1]) * dz) / l2;
+          t = clamp(t, 0, 1);
+          const px = s[0] + dx * t - x, pz = s[1] + dz * t - z;
+          const d = px * px + pz * pz;
+          if (d < best) best = d;
+        }
+        this.roadDist[j * N + i] = Math.sqrt(best);
+      }
+    }
+  }
+
+  /** Height of the rendered surface (triangle interpolation). */
+  heightAt(x: number, z: number): number {
+    const gx = (x + WORLD_HALF) / CELL;
+    const gz = (z + WORLD_HALF) / CELL;
+    let i = Math.floor(gx), j = Math.floor(gz);
+    i = clamp(i, 0, N - 2); j = clamp(j, 0, N - 2);
+    const fx = clamp(gx - i, 0, 1), fz = clamp(gz - j, 0, 1);
+    const H = this.heights;
+    const ha = H[j * N + i], hb = H[j * N + i + 1];
+    const hc = H[(j + 1) * N + i], hd = H[(j + 1) * N + i + 1];
+    if (fx > fz) return ha + (hb - ha) * fx + (hd - hb) * fz;
+    return ha + (hd - hc) * fx + (hc - ha) * fz;
+  }
+
+  /** Approximate surface normal (via central differences). */
+  normalAt(x: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {
+    const e = 1.0;
+    const hl = this.heightAt(x - e, z), hr = this.heightAt(x + e, z);
+    const hd = this.heightAt(x, z - e), hu = this.heightAt(x, z + e);
+    return out.set(hl - hr, 2 * e, hd - hu).normalize();
+  }
+
+  slopeAt(x: number, z: number): number {
+    const n = this.normalAt(x, z, _tmpN);
+    return 1 - n.y; // 0 flat, ~0.3 steep
+  }
+
+  roadDistanceAt(x: number, z: number): number {
+    const i = clamp(Math.round((x + WORLD_HALF) / CELL), 0, N - 1);
+    const j = clamp(Math.round((z + WORLD_HALF) / CELL), 0, N - 1);
+    return this.roadDist[j * N + i];
+  }
+
+  biomeAt(x: number, z: number): BiomeWeights {
+    const n = this.noise2;
+    const h = this.heightAt(x, z);
+    let snow = smoothstep(-200, -330, z + n.noise(x * 0.005, 3.1) * 70);
+    snow = Math.max(snow, smoothstep(70, 105, h));
+    const fv = n.fbm(x * 0.0035 + 100, z * 0.0035, 3) * 0.7 + smoothstep(110, 330, Math.abs(x)) * 0.65 - 0.3;
+    const forest = smoothstep(0, 0.22, fv) * (1 - snow);
+    const meadow = Math.max(0, 1 - snow - forest);
+    return { snow, forest, meadow };
+  }
+
+  // ------------------------------------------------------------------ mesh
+  build() {
+    const CHUNK = 25; // cells per chunk side (100 m)
+    const chunks = Math.ceil((N - 1) / CHUNK);
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    for (let cj = 0; cj < chunks; cj++) {
+      for (let ci = 0; ci < chunks; ci++) {
+        const geo = this.buildChunk(ci * CHUNK, cj * CHUNK, Math.min(CHUNK, N - 1 - ci * CHUNK), Math.min(CHUNK, N - 1 - cj * CHUNK));
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.receiveShadow = true;
+        mesh.matrixAutoUpdate = false;
+        mesh.updateMatrix();
+        this.group.add(mesh);
+      }
+    }
+    this.group.name = 'terrain';
+  }
+
+  private buildChunk(i0: number, j0: number, w: number, d: number): THREE.BufferGeometry {
+    const tris = w * d * 2;
+    const pos = new Float32Array(tris * 9);
+    const col = new Float32Array(tris * 9);
+    const H = this.heights;
+    let p = 0;
+    const c = new THREE.Color();
+    const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nrm = new THREE.Vector3();
+    const pushTri = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, ha: number, hb: number, hc: number) => {
+      v[0].set(ax, ha, az); v[1].set(bx, hb, bz); v[2].set(cx, hc, cz);
+      e1.subVectors(v[1], v[0]); e2.subVectors(v[2], v[0]);
+      nrm.crossVectors(e1, e2).normalize();
+      const mx = (ax + bx + cx) / 3, mz = (az + bz + cz) / 3, mh = (ha + hb + hc) / 3;
+      this.surfaceColor(mx, mz, mh, nrm.y, c);
+      for (let k = 0; k < 3; k++) {
+        pos[p] = v[k].x; pos[p + 1] = v[k].y; pos[p + 2] = v[k].z;
+        col[p] = c.r; col[p + 1] = c.g; col[p + 2] = c.b;
+        p += 3;
+      }
+    };
+    for (let j = j0; j < j0 + d; j++) {
+      for (let i = i0; i < i0 + w; i++) {
+        const xa = -WORLD_HALF + i * CELL, za = -WORLD_HALF + j * CELL;
+        const xb = xa + CELL, zc = za + CELL;
+        const ha = H[j * N + i], hb = H[j * N + i + 1];
+        const hc = H[(j + 1) * N + i], hd = H[(j + 1) * N + i + 1];
+        pushTri(xa, za, xa, zc, xb, zc, ha, hc, hd); // a c d
+        pushTri(xa, za, xb, zc, xb, za, ha, hd, hb); // a d b
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    return geo;
+  }
+
+  /** Colour of the ground at a point (used by mesh and map). */
+  surfaceColor(x: number, z: number, h: number, ny: number, out: THREE.Color): THREE.Color {
+    const b = this.biomeAt(x, z);
+    const jitter = (hash2(Math.floor(x * 0.5), Math.floor(z * 0.5), 9) - 0.5) * 0.06;
+    // base biome colours
+    const r = b.meadow * 0.47 + b.forest * 0.24 + b.snow * 0.9;
+    const g = b.meadow * 0.69 + b.forest * 0.45 + b.snow * 0.93;
+    const bl = b.meadow * 0.28 + b.forest * 0.2 + b.snow * 0.98;
+    out.setRGB(r + jitter, g + jitter, bl + jitter);
+    // flowers dots in meadow
+    if (b.meadow > 0.6 && hash2(Math.floor(x), Math.floor(z), 3) > 0.985) out.setRGB(0.85, 0.75, 0.3);
+    // steep slopes -> rock
+    const rock = smoothstep(0.82, 0.7, ny);
+    if (rock > 0) {
+      const rc = b.snow > 0.5 ? 0.55 : 0.48;
+      out.lerp(_rockC.setRGB(rc + jitter, rc + jitter, rc + 0.04 + jitter), rock);
+    }
+    // snow caps on high flat areas
+    if (b.snow > 0.3 && ny > 0.78) out.lerp(_snowC.setRGB(0.93, 0.95, 1.0), b.snow);
+    // roads
+    const rd = this.roadDistanceAt(x, z);
+    if (rd < 3.2 && h > WATER_LEVEL + 0.3) {
+      const t = 1 - smoothstep(2.0, 3.2, rd);
+      out.lerp(_roadC.setRGB(0.55 + jitter, 0.45 + jitter, 0.32 + jitter), t * (b.snow > 0.6 ? 0.5 : 0.9));
+    }
+    // beach / lake bed
+    if (h < WATER_LEVEL + 1.4) {
+      const t = smoothstep(WATER_LEVEL + 1.4, WATER_LEVEL + 0.2, h);
+      out.lerp(_sandC.setRGB(0.82 + jitter, 0.76 + jitter, 0.55), t);
+    }
+    if (h < WATER_LEVEL - 1.5) out.lerp(_bedC.setRGB(0.35, 0.4, 0.36), 0.6);
+    return out;
+  }
+}
+
+const _tmpN = new THREE.Vector3();
+const _rockC = new THREE.Color();
+const _snowC = new THREE.Color();
+const _roadC = new THREE.Color();
+const _sandC = new THREE.Color();
+const _bedC = new THREE.Color();

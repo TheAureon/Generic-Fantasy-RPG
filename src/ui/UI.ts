@@ -1,0 +1,697 @@
+import type { Game } from '../game/Game';
+import { HUD } from './HUD';
+import { ITEMS, item, type ItemDef, type ItemType } from '../data/items';
+import { SPELLS } from '../data/spells';
+import { PERKS, RACES, SKILL_DESC, SKILL_IDS, SKILL_NAMES, HAIR_COLORS, CLOTH_COLORS, HAIR_STYLES, type RaceId } from '../data/skills';
+import { QUESTS } from '../data/quests';
+import { POIS, WORLD_HALF } from '../data/world';
+import type { DTree, DNode } from '../data/npcs';
+import type { Container } from '../game/types';
+import * as THREE from 'three';
+
+export type Mode = 'none' | 'main' | 'create' | 'journal' | 'pause' | 'dialogue' | 'trade' | 'container' | 'death' | 'wait' | 'loading';
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
+
+export class UI {
+  root: HTMLElement;
+  hud: HUD;
+  mode: Mode = 'none';
+  private layer: HTMLElement;
+  private tab = 'items';
+  private cat = 'all';
+  private selItem: string | null = null;
+  private selQuest: string | null = null;
+  private dialogue: { name: string; title?: string; tree: DTree; node: string; npcId?: string } | null = null;
+  private tradeId: string | null = null;
+  private container: { c: Container; onTake: () => void } | null = null;
+  private mapCanvas: HTMLCanvasElement | null = null;
+  private mapBase: ImageData | null = null;
+  private creatorState: { race: RaceId; skin: number; hair: number; hairStyle: number; beard: boolean; cloth: number; name: string } | null = null;
+
+  constructor(private g: Game) {
+    this.root = document.getElementById('ui')!;
+    this.hud = new HUD(g, this.root);
+    this.layer = document.createElement('div');
+    this.root.appendChild(this.layer);
+    window.addEventListener('keydown', (e) => this.key(e));
+  }
+
+  /** whether game simulation should pause */
+  get paused() { return this.mode !== 'none' && this.mode !== 'dialogue'; }
+  get captures() { return this.mode !== 'none'; }
+
+  close() {
+    this.layer.innerHTML = '';
+    if (this.mode === 'dialogue' && this.dialogue?.npcId) this.g.endTalk();
+    this.mode = 'none';
+    this.dialogue = null;
+    this.container = null;
+    this.tradeId = null;
+    this.hud.show(true);
+    this.g.input.enabled = true;
+    this.g.input.lock();
+  }
+
+  private open(mode: Mode, html: string) {
+    this.mode = mode;
+    this.layer.innerHTML = html;
+    this.g.input.enabled = false;
+    this.g.input.unlock();
+    this.g.audio.play('click');
+  }
+
+  private key(e: KeyboardEvent) {
+    if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+    const g = this.g;
+    if (this.mode === 'none') {
+      if (!g.started || g.player.dead) return;
+      if (e.code === 'Escape') { this.openPause(); e.preventDefault(); }
+      else if (e.code === 'Tab' || e.code === 'KeyI') this.openJournal('items');
+      else if (e.code === 'KeyJ') this.openJournal('quests');
+      else if (e.code === 'KeyM') this.openJournal('map');
+      else if (e.code === 'KeyK') this.openJournal('skills');
+      else if (e.code === 'KeyP') this.openJournal('magic');
+      else if (e.code === 'KeyT') this.openWait();
+      return;
+    }
+    if (this.mode === 'journal' && ['Escape', 'Tab', 'KeyI'].includes(e.code)) { this.close(); return; }
+    if (this.mode === 'journal' && (e.code === 'KeyJ' || e.code === 'KeyM' || e.code === 'KeyK' || e.code === 'KeyP')) {
+      const t = { KeyJ: 'quests', KeyM: 'map', KeyK: 'skills', KeyP: 'magic' }[e.code]!;
+      if (this.tab === t) this.close(); else this.openJournal(t);
+      return;
+    }
+    if (this.mode === 'pause' && e.code === 'Escape') { this.close(); return; }
+    if ((this.mode === 'trade' || this.mode === 'wait') && (e.code === 'Escape' || e.code === 'Tab')) { this.close(); return; }
+    if (this.mode === 'container') {
+      if (e.code === 'Escape' || e.code === 'Tab' || e.code === 'KeyE') this.close();
+      if (e.code === 'KeyR') this.takeAll();
+      return;
+    }
+    if (this.mode === 'dialogue') {
+      const n = parseInt(e.key, 10);
+      if (n >= 1 && n <= 9) this.chooseOption(n - 1);
+      if (e.code === 'Escape') this.close();
+    }
+  }
+
+  // ---------------------------------------------------------------- loading
+  loading(text: string) {
+    this.mode = 'loading';
+    this.layer.innerHTML = `<div class="loading"><h1 class="cinzel">The Emberlands</h1><p>${text}</p></div>`;
+  }
+
+  // ------------------------------------------------------------- main menu
+  openMain() {
+    this.hud.show(false);
+    const has = this.g.saveExists();
+    this.open('main', `
+      <div class="mainmenu">
+        <div class="title"><small>A Tale of the</small>Emberlands</div>
+        <div class="menu">
+          ${has ? '<button class="btn" data-a="continue">Continue</button>' : ''}
+          <button class="btn" data-a="new">New Game</button>
+          <button class="btn" data-a="controls">Controls</button>
+          <button class="btn" data-a="settings">Settings</button>
+        </div>
+        <div class="foot">Click to begin · Best with headphones</div>
+      </div>`);
+    this.bind({
+      continue: () => { this.g.audio.init(); this.g.loadGame(); },
+      new: () => { this.g.audio.init(); this.openCreator(); },
+      controls: () => this.openControls(() => this.openMain()),
+      settings: () => this.openSettings(() => this.openMain()),
+    });
+  }
+
+  private bind(actions: Record<string, (el: HTMLElement) => void>) {
+    this.layer.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => {
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); const f = actions[b.dataset.a!]; if (f) { this.g.audio.play('click'); f(b); } });
+    });
+  }
+
+  // --------------------------------------------------------------- creator
+  openCreator() {
+    this.hud.show(false);
+    if (!this.creatorState) {
+      this.creatorState = { race: 'human', skin: RACES.human.skinTones[1], hair: HAIR_COLORS[1], hairStyle: 1, beard: false, cloth: CLOTH_COLORS[0], name: 'Wanderer' };
+    }
+    this.g.beginCreator();
+    this.renderCreator();
+  }
+
+  private renderCreator() {
+    const s = this.creatorState!;
+    const race = RACES[s.race];
+    const bon = Object.entries(race.skills).map(([k, v]) => `${SKILL_NAMES[k as keyof typeof SKILL_NAMES]} +${v}`).join(', ');
+    const attrs = [race.health ? `Health +${race.health}` : '', race.magicka ? `Magicka +${race.magicka}` : '', race.stamina ? `Stamina +${race.stamina}` : ''].filter(Boolean).join(', ');
+    this.open('create', `
+      <div class="creator panel">
+        <h2>Who are you, traveller?</h2>
+        <div class="row"><label>Name</label><input type="text" id="cname" maxlength="20" value="${esc(s.name)}"></div>
+        <div class="row"><label>Race</label><div class="opts">${Object.values(RACES).map((r) => `<div class="opt ${r.id === s.race ? 'sel' : ''}" data-a="race" data-v="${r.id}">${r.name}</div>`).join('')}</div>
+          <div class="desc">${race.desc}</div><div class="bonus">${bon}${attrs ? ' · ' + attrs : ''}</div></div>
+        <div class="row"><label>Skin</label><div class="opts">${race.skinTones.map((c) => `<div class="swatch ${c === s.skin ? 'sel' : ''}" style="background:${hex(c)}" data-a="skin" data-v="${c}"></div>`).join('')}</div></div>
+        <div class="row"><label>Hair Style</label><div class="opts">${HAIR_STYLES.map((h, i) => `<div class="opt ${i === s.hairStyle ? 'sel' : ''}" data-a="hs" data-v="${i}">${h}</div>`).join('')}
+          <div class="opt ${s.beard ? 'sel' : ''}" data-a="beard">Beard</div></div></div>
+        <div class="row"><label>Hair Colour</label><div class="opts">${HAIR_COLORS.map((c) => `<div class="swatch ${c === s.hair ? 'sel' : ''}" style="background:${hex(c)}" data-a="hair" data-v="${c}"></div>`).join('')}</div></div>
+        <div class="row"><label>Clothing</label><div class="opts">${CLOTH_COLORS.map((c) => `<div class="swatch ${c === s.cloth ? 'sel' : ''}" style="background:${hex(c)}" data-a="cloth" data-v="${c}"></div>`).join('')}</div></div>
+        <div class="row" style="display:flex;gap:10px;margin-top:20px">
+          <button class="btn small" data-a="back">Back</button>
+          <button class="btn small" data-a="rand">Randomise</button>
+          <button class="btn small" data-a="go" style="margin-left:auto;color:var(--gold)">Begin Your Journey ›</button>
+        </div>
+        <div class="hint">Drag with the mouse to rotate.</div>
+      </div>`);
+    const nameIn = this.layer.querySelector<HTMLInputElement>('#cname')!;
+    nameIn.addEventListener('input', () => { s.name = nameIn.value; });
+    const upd = () => { this.g.updateCreatorPreview(s); this.renderCreator(); };
+    this.bind({
+      race: (b) => { s.race = b.dataset.v as RaceId; s.skin = RACES[s.race].skinTones[1]; upd(); },
+      skin: (b) => { s.skin = +b.dataset.v!; upd(); },
+      hs: (b) => { s.hairStyle = +b.dataset.v!; upd(); },
+      beard: () => { s.beard = !s.beard; upd(); },
+      hair: (b) => { s.hair = +b.dataset.v!; upd(); },
+      cloth: (b) => { s.cloth = +b.dataset.v!; upd(); },
+      back: () => this.openMain(),
+      rand: () => {
+        const ids = Object.keys(RACES) as RaceId[];
+        s.race = ids[Math.floor(Math.random() * ids.length)];
+        const r = RACES[s.race];
+        s.skin = r.skinTones[Math.floor(Math.random() * r.skinTones.length)];
+        s.hair = HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)];
+        s.hairStyle = Math.floor(Math.random() * HAIR_STYLES.length);
+        s.beard = Math.random() < 0.4;
+        s.cloth = CLOTH_COLORS[Math.floor(Math.random() * CLOTH_COLORS.length)];
+        upd();
+      },
+      go: () => { s.name = (s.name || 'Wanderer').trim().slice(0, 20) || 'Wanderer'; this.g.newGame(s); },
+    });
+    this.g.updateCreatorPreview(s);
+  }
+
+  // ---------------------------------------------------------------- pause
+  openPause() {
+    this.hud.show(false);
+    this.open('pause', `
+      <div class="overlay"><div class="panel" style="width:340px">
+        <h2>Paused</h2>
+        <button class="btn" data-a="resume">Resume</button>
+        <button class="btn" data-a="save">Save Game</button>
+        <button class="btn" data-a="load" ${this.g.saveExists() ? '' : 'disabled'}>Load Game</button>
+        <button class="btn" data-a="journal">Journal</button>
+        <button class="btn" data-a="settings">Settings</button>
+        <button class="btn" data-a="controls">Controls</button>
+        <button class="btn" data-a="quit">Main Menu</button>
+      </div></div>`);
+    this.bind({
+      resume: () => this.close(),
+      save: () => { this.g.saveGame(); this.close(); },
+      load: () => { this.close(); this.g.loadGame(); },
+      journal: () => this.openJournal('items'),
+      settings: () => this.openSettings(() => this.openPause()),
+      controls: () => this.openControls(() => this.openPause()),
+      quit: () => { this.g.saveGame(true); this.g.toMainMenu(); },
+    });
+  }
+
+  openControls(back: () => void) {
+    const rows = [
+      ['W A S D', 'Move'], ['Mouse', 'Look'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['C / Ctrl', 'Sneak'], ['Q / Alt', 'Dodge roll'],
+      ['LMB', 'Attack (hold: power attack) / draw bow'], ['RMB', 'Block (tap just before a hit to parry) / aim'], ['F', 'Cast selected spell'],
+      ['1–6', 'Select spell'], ['E', 'Interact / talk / loot'], ['Z / MMB', 'Lock on to target'], ['V / Wheel', 'Toggle first / third person, zoom'],
+      ['Tab / I', 'Inventory'], ['P', 'Magic'], ['K', 'Skills & perks'], ['J', 'Quest journal'], ['M', 'Map (click to fast travel)'],
+      ['T', 'Wait'], ['F5 / F9', 'Quick save / quick load'], ['R', 'Take all (when looting)'], ['Esc', 'Pause'],
+    ];
+    this.open(this.mode === 'main' ? 'main' : 'pause', `
+      <div class="overlay"><div class="panel" style="width:min(760px,92vw)">
+        <h2>Controls</h2>
+        <div class="controls">${rows.map(([k, v]) => `<div><kbd>${k}</kbd>${v}</div>`).join('')}</div>
+        <p class="hint">Tip: sneak attacks deal triple damage. Trolls fear fire. Undead are weak to fire too.</p>
+        <button class="btn small" data-a="back">Back</button>
+      </div></div>`);
+    this.bind({ back });
+  }
+
+  openSettings(back: () => void) {
+    const s = this.g.settings;
+    this.open(this.mode === 'main' ? 'main' : 'pause', `
+      <div class="overlay"><div class="panel" style="width:min(560px,92vw)">
+        <h2>Settings</h2>
+        <div class="setting">Mouse sensitivity <input type="range" min="0.2" max="3" step="0.05" value="${s.sensitivity}" data-s="sensitivity"></div>
+        <div class="setting">Field of view <input type="range" min="55" max="100" step="1" value="${s.fov}" data-s="fov"></div>
+        <div class="setting">Master volume <input type="range" min="0" max="1" step="0.05" value="${s.volume}" data-s="volume"></div>
+        <div class="setting">Music volume <input type="range" min="0" max="1" step="0.05" value="${s.music}" data-s="music"></div>
+        <div class="setting">View distance <input type="range" min="150" max="600" step="10" value="${s.viewDistance}" data-s="viewDistance"></div>
+        <div class="setting">Shadows <input type="checkbox" ${s.shadows ? 'checked' : ''} data-c="shadows"></div>
+        <div class="setting">Invert mouse Y <input type="checkbox" ${s.invertY ? 'checked' : ''} data-c="invertY"></div>
+        <div class="setting">Render scale <input type="range" min="0.5" max="1" step="0.05" value="${s.pixelRatio}" data-s="pixelRatio"></div>
+        <button class="btn small" data-a="back">Back</button>
+      </div></div>`);
+    this.layer.querySelectorAll<HTMLInputElement>('input[data-s]').forEach((inp) => {
+      inp.addEventListener('input', () => { (s as unknown as Record<string, number>)[inp.dataset.s!] = parseFloat(inp.value); this.g.applySettings(); });
+    });
+    this.layer.querySelectorAll<HTMLInputElement>('input[data-c]').forEach((inp) => {
+      inp.addEventListener('change', () => { (s as unknown as Record<string, boolean>)[inp.dataset.c!] = inp.checked; this.g.applySettings(); });
+    });
+    this.bind({ back });
+  }
+
+  // --------------------------------------------------------------- journal
+  openJournal(tab: string) {
+    this.tab = tab;
+    this.hud.show(false);
+    const tabs: [string, string][] = [['items', 'Inventory'], ['magic', 'Magic'], ['skills', 'Skills'], ['quests', 'Quests'], ['map', 'Map'], ['char', 'Character']];
+    this.open('journal', `
+      <div class="overlay"><div class="panel journal">
+        <div class="tabs">${tabs.map(([id, n]) => `<div class="tab ${id === tab ? 'sel' : ''}" data-a="tab" data-v="${id}">${n}</div>`).join('')}
+          <div style="margin-left:auto;padding:12px 20px" class="gold cinzel">${this.g.inv.gold} gold</div></div>
+        <div class="tabbody" id="tb"></div>
+        <div class="foothelp" id="fh"></div>
+      </div></div>`);
+    this.bind({ tab: (b) => this.openJournal(b.dataset.v!) });
+    this.renderTab();
+  }
+
+  refresh() {
+    if (this.mode === 'journal') this.openJournal(this.tab);
+    else if (this.mode === 'trade' && this.tradeId) this.openTrade(this.tradeId);
+    else if (this.mode === 'container' && this.container) this.renderContainer();
+  }
+
+  private renderTab() {
+    const tb = this.layer.querySelector<HTMLElement>('#tb')!;
+    const fh = this.layer.querySelector<HTMLElement>('#fh')!;
+    switch (this.tab) {
+      case 'items': this.renderItems(tb, fh); break;
+      case 'magic': this.renderMagic(tb, fh); break;
+      case 'skills': this.renderSkills(tb, fh); break;
+      case 'quests': this.renderQuests(tb, fh); break;
+      case 'map': this.renderMap(tb, fh); break;
+      case 'char': this.renderChar(tb, fh); break;
+    }
+  }
+
+  private itemCat(d: ItemDef): string {
+    if (d.type === 'weapon') return 'weapons';
+    if (d.type === 'armor' || d.type === 'shield' || d.type === 'jewelry') return 'apparel';
+    if (d.type === 'potion' || d.type === 'food') return 'consumables';
+    if (d.type === 'book') return 'books';
+    return 'misc';
+  }
+
+  private itemStats(d: ItemDef): string {
+    const st = this.g.stats;
+    let h = '';
+    if (d.weapon) {
+      const w = d.weapon;
+      h += `<div class="stat">Damage <b>${w.damage}${w.fire ? ` (+${w.fire} fire)` : ''}</b></div>`;
+      h += `<div class="stat">Speed <b>${w.speed.toFixed(2)}</b></div>`;
+      if (w.kind !== 'bow') h += `<div class="stat">Reach <b>${w.reach.toFixed(1)} m</b></div>`;
+      h += `<div class="stat">Type <b>${w.twoHanded ? 'Two-handed' : 'One-handed'} ${w.kind}</b></div>`;
+      h += `<div class="stat">Skill <b>${SKILL_NAMES[w.skill]} (${st.skill(w.skill)})</b></div>`;
+      const cur = this.g.inv.equipped.weapon ? item(this.g.inv.equipped.weapon).weapon : null;
+      if (cur && this.g.inv.equipped.weapon !== d.id) {
+        const diff = w.damage - cur.damage;
+        h += `<div class="stat">vs equipped <b style="color:${diff >= 0 ? '#8f8' : '#f88'}">${diff >= 0 ? '+' : ''}${diff}</b></div>`;
+      }
+    }
+    if (d.armor) h += `<div class="stat">Armour <b>${d.armor.rating}</b></div><div class="stat">Slot <b>${d.armor.slot === 'head' ? 'Head' : 'Body'}</b></div><div class="stat">Weight class <b>${d.armor.heavy ? 'Heavy' : 'Light'}</b></div>`;
+    if (d.shield) h += `<div class="stat">Armour <b>${d.shield.rating}</b></div><div class="stat">Blocks <b>${Math.round(d.shield.block * 100)}%</b></div>`;
+    if (d.jewelry) {
+      const j = d.jewelry;
+      if (j.health) h += `<div class="stat">Health <b>+${j.health}</b></div>`;
+      if (j.magicka) h += `<div class="stat">Magicka <b>+${j.magicka}</b></div>`;
+      if (j.stamina) h += `<div class="stat">Stamina <b>+${j.stamina}</b></div>`;
+      if (j.armor) h += `<div class="stat">Armour <b>+${j.armor}</b></div>`;
+    }
+    if (d.effect) {
+      const e = d.effect;
+      if (e.health) h += `<div class="stat">Restores health <b>${e.health}${e.duration ? ` over ${e.duration}s` : ''}</b></div>`;
+      if (e.magicka) h += `<div class="stat">Restores magicka <b>${e.magicka}${e.duration ? ` over ${e.duration}s` : ''}</b></div>`;
+      if (e.stamina) h += `<div class="stat">Restores stamina <b>${e.stamina}${e.duration ? ` over ${e.duration}s` : ''}</b></div>`;
+    }
+    if (d.tome) h += `<div class="stat">Teaches <b>${SPELLS[d.tome].name}</b></div><div class="d">${SPELLS[d.tome].desc}</div>`;
+    if (d.ammoDamage) h += `<div class="stat">Bonus damage <b>+${d.ammoDamage}</b></div>`;
+    h += `<div class="stat">Weight <b>${d.weight}</b></div><div class="stat">Value <b>${d.value}</b></div>`;
+    if (d.desc) h += `<div class="d">${d.desc}</div>`;
+    return h;
+  }
+
+  private renderItems(tb: HTMLElement, fh: HTMLElement) {
+    const inv = this.g.inv;
+    const cats = [['all', 'All'], ['weapons', 'Weapons'], ['apparel', 'Apparel'], ['consumables', 'Potions & Food'], ['books', 'Books'], ['misc', 'Misc']];
+    const list = inv.items.filter((s) => this.cat === 'all' || this.itemCat(item(s.id)) === this.cat)
+      .sort((a, b) => item(a.id).type.localeCompare(item(b.id).type) || item(a.id).name.localeCompare(item(b.id).name));
+    const sel = this.selItem && inv.count(this.selItem) ? item(this.selItem) : list[0] ? item(list[0].id) : null;
+    tb.innerHTML = `
+      <div class="col list">
+        <div class="cats">${cats.map(([id, n]) => `<div class="cat ${id === this.cat ? 'sel' : ''}" data-a="cat" data-v="${id}">${n}</div>`).join('')}</div>
+        ${list.length ? list.map((s) => {
+          const d = item(s.id);
+          return `<div class="irow ${inv.isEquipped(s.id) ? 'eq' : ''}" data-a="use" data-v="${s.id}" data-r="${s.id}"><span>${d.name}</span><span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></div>`;
+        }).join('') : '<div class="hint">Nothing here.</div>'}
+      </div>
+      <div class="col detail">${sel ? `<h3>${sel.name}</h3>${this.itemStats(sel)}` : ''}
+        <div style="margin-top:18px" class="stat">Carry weight <b style="color:${this.g.player.overEncumbered ? '#f88' : ''}">${Math.round(inv.weight)} / ${Math.round(this.g.player.carryMax)}</b></div>
+        <div class="stat">Armour rating <b>${this.g.stats.armorRating}</b></div>
+      </div>`;
+    fh.innerHTML = '<span>Click: use / equip</span><span>Right-click: drop</span><span>Tab: close</span>';
+    tb.querySelectorAll<HTMLElement>('[data-a=cat]').forEach((b) => b.addEventListener('click', () => { this.cat = b.dataset.v!; this.renderTab(); }));
+    tb.querySelectorAll<HTMLElement>('[data-a=use]').forEach((b) => {
+      b.addEventListener('mouseenter', () => {
+        this.selItem = b.dataset.v!;
+        const d = item(this.selItem);
+        const det = tb.querySelector<HTMLElement>('.detail')!;
+        det.innerHTML = `<h3>${d.name}</h3>${this.itemStats(d)}<div style="margin-top:18px" class="stat">Carry weight <b>${Math.round(inv.weight)} / ${Math.round(this.g.player.carryMax)}</b></div><div class="stat">Armour rating <b>${this.g.stats.armorRating}</b></div>`;
+      });
+      b.addEventListener('click', () => { this.g.useItem(b.dataset.v!); this.selItem = b.dataset.v!; this.openJournal('items'); });
+      b.addEventListener('contextmenu', (e) => { e.preventDefault(); this.g.dropItem(b.dataset.v!); this.openJournal('items'); });
+    });
+  }
+
+  private renderMagic(tb: HTMLElement, fh: HTMLElement) {
+    const st = this.g.stats;
+    const sel = st.activeSpell;
+    tb.innerHTML = `
+      <div class="col list">
+        ${st.spells.length ? st.spells.map((id, i) => {
+          const s = SPELLS[id];
+          return `<div class="irow ${id === sel ? 'eq' : ''}" data-v="${id}"><span>${i + 1}. ${s.name}</span><span class="q">${s.cost} magicka</span></div>`;
+        }).join('') : '<div class="hint">You know no spells. Read spell tomes to learn them.</div>'}
+      </div>
+      <div class="col detail">${sel ? `<h3>${SPELLS[sel].name}</h3>
+        <div class="stat">School <b>${SPELLS[sel].school === 'destruction' ? 'Destruction' : 'Restoration'}</b></div>
+        <div class="stat">Cost <b>${SPELLS[sel].cost}</b></div>
+        ${SPELLS[sel].damage ? `<div class="stat">Damage <b>${SPELLS[sel].damage}</b></div>` : ''}
+        <div class="d">${SPELLS[sel].desc}</div>` : ''}
+        <div class="stat" style="margin-top:16px">Magicka <b>${Math.round(st.magicka)} / ${st.maxMagicka}</b></div>
+      </div>`;
+    fh.innerHTML = '<span>Click: set active spell</span><span>F: cast in game</span><span>1–6: quick select</span>';
+    tb.querySelectorAll<HTMLElement>('.irow').forEach((b) => b.addEventListener('click', () => { st.activeSpell = b.dataset.v as typeof st.activeSpell; this.openJournal('magic'); }));
+  }
+
+  private renderSkills(tb: HTMLElement, fh: HTMLElement) {
+    const st = this.g.stats;
+    const lvl = st.attrPoints > 0 ? `<div class="levelup"><span class="cinzel" style="color:var(--gold)">Level up!</span> Choose an attribute (${st.attrPoints}):
+      <button class="btn small" data-at="health">Health +10</button><button class="btn small" data-at="magicka">Magicka +10</button><button class="btn small" data-at="stamina">Stamina +10</button></div>` : '';
+    tb.innerHTML = `<div class="col" style="flex:1">
+      ${lvl}
+      <div style="display:flex;justify-content:space-between;margin-bottom:8px" class="cinzel"><span>Level ${st.level}</span><span>Perk points: <b style="color:var(--gold)">${st.perkPoints}</b></span></div>
+      <div class="bar" style="height:6px;margin-bottom:12px"><div class="fill" style="width:${(st.xp / st.xpToNext) * 100}%;background:linear-gradient(#e8d080,#8a7440)"></div></div>
+      <div class="skillgrid">${SKILL_IDS.map((s) => `
+        <div class="skill" title="${SKILL_DESC[s]}"><div class="sn"><span>${SKILL_NAMES[s]}</span><b>${st.skill(s)}</b></div>
+          <div class="bar"><div class="fill" style="width:${st.skillProgress(s) * 100}%"></div></div>
+          ${PERKS.filter((p) => p.skill === s).map((p) => {
+            const c = st.has(p.id) ? 'have' : st.canTakePerk(p.id) ? 'can' : 'lock';
+            return `<div class="perk ${c}" data-p="${p.id}" title="${p.desc}">${st.has(p.id) ? '◆' : '◇'} ${p.name} <span style="float:right;opacity:.7">${p.req}</span><div style="font-size:12px;opacity:.75">${p.desc}</div></div>`;
+          }).join('')}
+        </div>`).join('')}</div></div>`;
+    fh.innerHTML = '<span>Skills improve as you use them. Every skill increase grants character XP.</span><span>Click a green perk to unlock it.</span>';
+    tb.querySelectorAll<HTMLElement>('[data-at]').forEach((b) => b.addEventListener('click', () => {
+      st.chooseAttribute(b.dataset.at as 'health' | 'magicka' | 'stamina');
+      this.g.audio.play('skill');
+      this.openJournal('skills');
+    }));
+    tb.querySelectorAll<HTMLElement>('.perk.can').forEach((b) => b.addEventListener('click', () => {
+      if (st.takePerk(b.dataset.p as never)) { this.g.audio.play('levelup', 0.6); this.g.notify(`Perk unlocked: ${PERKS.find((p) => p.id === b.dataset.p)!.name}`, 'level'); }
+      this.openJournal('skills');
+    }));
+  }
+
+  private renderQuests(tb: HTMLElement, fh: HTMLElement) {
+    const q = this.g.quests;
+    const list = q.list();
+    const sel = this.selQuest && q.state[this.selQuest] ? this.selQuest : list.find(([, s]) => !s.done)?.[0] ?? list[0]?.[0];
+    const kindLbl = { main: 'MAIN', side: 'SIDE', misc: 'MISC' };
+    let detail = '';
+    if (sel) {
+      const def = QUESTS[sel];
+      const s = q.state[sel];
+      const stages = Object.keys(def.stages).map(Number).filter((n) => n <= s.stage && n !== 100).sort((a, b) => a - b);
+      detail = `<h3>${def.name}</h3><div class="d">${def.summary}</div>
+        ${stages.map((n) => `<div class="obj ${n < s.stage || s.done ? 'past' : ''}">◇ ${def.stages[n].text}${sel === 'wolves' && n === 10 ? ` (${Math.min(5, s.count)}/5)` : ''}${sel === 'crystals' ? ` (${this.g.stats.crystals}/8)` : ''}</div>`).join('')}
+        ${s.done ? `<div class="obj" style="color:var(--gold)">✓ ${def.stages[100]?.text ?? 'Completed'}</div>` : `<button class="btn small" style="margin-top:12px" data-track="${sel}">${q.tracked === sel ? 'Tracking' : 'Track quest'}</button>`}`;
+    }
+    tb.innerHTML = `<div class="col list">${list.length ? list.map(([id, s]) => `<div class="quest ${s.done ? 'done' : ''} ${id === sel ? 'sel' : ''}" data-q="${id}"><span class="kind">${kindLbl[QUESTS[id].kind]}</span>${QUESTS[id].name}</div>`).join('') : '<div class="hint">No quests yet. Talk to the people of Oakvale.</div>'}</div>
+      <div class="col detail">${detail}</div>`;
+    fh.innerHTML = '<span>The tracked quest is shown on your compass with a gold marker.</span>';
+    tb.querySelectorAll<HTMLElement>('[data-q]').forEach((b) => b.addEventListener('click', () => { this.selQuest = b.dataset.q!; this.openJournal('quests'); }));
+    tb.querySelectorAll<HTMLElement>('[data-track]').forEach((b) => b.addEventListener('click', () => { q.tracked = b.dataset.track!; this.openJournal('quests'); }));
+  }
+
+  private buildMapBase(size: number) {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d')!;
+    const img = ctx.createImageData(size, size);
+    const T = this.g.terrain;
+    const col = new THREE.Color();
+    for (let j = 0; j < size; j++) {
+      for (let i = 0; i < size; i++) {
+        const x = -WORLD_HALF + ((i + 0.5) / size) * WORLD_HALF * 2;
+        const z = -WORLD_HALF + ((j + 0.5) / size) * WORLD_HALF * 2;
+        const h = T.heightAt(x, z);
+        if (h < 0) col.setRGB(0.18, 0.35, 0.55).multiplyScalar(1 + h / 30);
+        else {
+          const n = T.normalAt(x, z);
+          T.surfaceColor(x, z, h, n.y, col);
+          const shade = 0.75 + (n.x - n.z) * 0.6;
+          col.multiplyScalar(Math.max(0.4, Math.min(1.3, shade)));
+        }
+        const k = (j * size + i) * 4;
+        img.data[k] = col.r * 255; img.data[k + 1] = col.g * 255; img.data[k + 2] = col.b * 255; img.data[k + 3] = 255;
+      }
+    }
+    this.mapBase = img;
+  }
+
+  private renderMap(tb: HTMLElement, fh: HTMLElement) {
+    const size = 512;
+    if (!this.mapBase) this.buildMapBase(size);
+    tb.innerHTML = `<div class="mapwrap"><canvas width="${size}" height="${size}" style="width:min(64vh,100%);height:auto"></canvas>
+      <div class="maplegend">◆ you · ▼ quest · discovered places can be clicked to fast travel</div></div>`;
+    const cv = tb.querySelector('canvas')!;
+    this.mapCanvas = cv;
+    const ctx = cv.getContext('2d')!;
+    ctx.putImageData(this.mapBase!, 0, 0);
+    const toMap = (x: number, z: number) => [((x + WORLD_HALF) / (WORLD_HALF * 2)) * size, ((z + WORLD_HALF) / (WORLD_HALF * 2)) * size];
+    const g = this.g;
+    ctx.font = '13px Cinzel, serif';
+    ctx.textAlign = 'center';
+    for (const p of POIS) {
+      if (!g.discovered.has(p.id)) continue;
+      const [mx, my] = toMap(p.x, p.z);
+      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(mx, my, 5, 0, 7); ctx.fill();
+      ctx.fillStyle = '#f2ead8'; ctx.beginPath(); ctx.arc(mx, my, 3.5, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText(p.name, mx, my - 9);
+      ctx.fillStyle = '#f2ead8'; ctx.fillText(p.name, mx, my - 9);
+    }
+    for (const [id, s] of Object.entries(g.quests.state)) {
+      if (s.done) continue;
+      let m = QUESTS[id].stages[s.stage]?.marker?.(g);
+      if (!m) continue;
+      if (m.x > 1500) { const b = POIS.find((x) => x.id === 'barrow')!; m = new THREE.Vector3(b.x, 0, b.z); }
+      const [mx, my] = toMap(m.x, m.z);
+      ctx.fillStyle = id === g.quests.tracked ? '#ffd860' : '#b09040';
+      ctx.beginPath(); ctx.moveTo(mx - 7, my - 12); ctx.lineTo(mx + 7, my - 12); ctx.lineTo(mx, my); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+    const pp = g.player.indoor ? (() => { const b = POIS.find((x) => x.id === 'barrow')!; return new THREE.Vector3(b.x, 0, b.z); })() : g.player.pos;
+    const [px, py] = toMap(pp.x, pp.z);
+    const yaw = g.player.camYaw + Math.PI;
+    ctx.save(); ctx.translate(px, py); ctx.rotate(-yaw + Math.PI);
+    ctx.fillStyle = '#ff4040'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(6, 7); ctx.lineTo(0, 3); ctx.lineTo(-6, 7); ctx.closePath(); ctx.stroke(); ctx.fill();
+    ctx.restore();
+    fh.innerHTML = '<span>Click a discovered location to fast travel.</span><span>M: close</span>';
+    cv.addEventListener('click', (e) => {
+      const r = cv.getBoundingClientRect();
+      const mx = ((e.clientX - r.left) / r.width) * size, my = ((e.clientY - r.top) / r.height) * size;
+      let best: typeof POIS[number] | null = null, bd = 14;
+      for (const p of POIS) {
+        if (!g.discovered.has(p.id)) continue;
+        const [x, y] = toMap(p.x, p.z);
+        const d = Math.hypot(x - mx, y - my);
+        if (d < bd) { bd = d; best = p; }
+      }
+      if (best) g.fastTravel(best.id);
+    });
+  }
+
+  private renderChar(tb: HTMLElement, fh: HTMLElement) {
+    const g = this.g;
+    const st = g.stats;
+    const w = g.inv.equipped.weapon ? item(g.inv.equipped.weapon) : null;
+    const dmg = w?.weapon ? Math.round(w.weapon.damage * (1 + (st.skill(w.weapon.skill) - 15) * 0.012)) : 4;
+    tb.innerHTML = `<div class="col" style="flex:1">
+        <h3 class="cinzel" style="font-size:26px;margin:0">${esc(st.name)}</h3>
+        <div class="d">${RACES[st.race].name} · Level ${st.level}</div>
+        <div class="stat">Health <b>${Math.round(st.health)} / ${st.maxHealth}</b></div>
+        <div class="stat">Magicka <b>${Math.round(st.magicka)} / ${st.maxMagicka}</b></div>
+        <div class="stat">Stamina <b>${Math.round(st.stamina)} / ${st.maxStamina}</b></div>
+        <div class="stat">Armour rating <b>${st.armorRating}</b></div>
+        <div class="stat">Weapon damage <b>${dmg}</b></div>
+        <div class="stat">Experience <b>${st.xp} / ${st.xpToNext}</b></div>
+        <div class="stat">Vitality Crystals <b>${st.crystals} / 8</b></div>
+        <div class="stat">Blessing <b>${st.blessing ? st.blessing[0].toUpperCase() + st.blessing.slice(1) : 'None'}</b></div>
+      </div>
+      <div class="col detail">
+        <div class="stat">Gold <b>${g.inv.gold}</b></div>
+        <div class="stat">Enemies slain <b>${st.kills}</b></div>
+        <div class="stat">Places discovered <b>${g.discovered.size} / ${POIS.length}</b></div>
+        <div class="stat">Quests completed <b>${Object.values(g.quests.state).filter((s) => s.done).length}</b></div>
+        <div class="stat">Days passed <b>${g.day}</b></div>
+        <div class="stat">Perks <b>${st.perks.size}</b></div>
+        <div class="d" style="margin-top:16px">${RACES[st.race].desc}</div>
+      </div>`;
+    fh.innerHTML = '';
+  }
+
+  // -------------------------------------------------------------- dialogue
+  openDialogue(name: string, title: string | undefined, tree: DTree, npcId?: string) {
+    this.hud.show(false);
+    this.dialogue = { name, title, tree, node: 'start', npcId };
+    this.renderDialogue();
+  }
+
+  private currentOptions() {
+    const d = this.dialogue!;
+    const node: DNode = d.tree[d.node];
+    return node.options.filter((o) => !o.if || o.if(this.g));
+  }
+
+  private renderDialogue() {
+    const d = this.dialogue!;
+    const node = d.tree[d.node];
+    const text = typeof node.text === 'function' ? node.text(this.g) : node.text;
+    const opts = this.currentOptions();
+    this.open('dialogue', `
+      <div class="dialogue panel">
+        <div class="who">${d.name}${d.title ? `<small>${d.title}</small>` : ''}</div>
+        <div class="text">${text}</div>
+        ${opts.map((o, i) => `<div class="opt" data-i="${i}"><span class="n">${i + 1}</span>${typeof o.text === 'function' ? o.text(this.g) : o.text}</div>`).join('')}
+      </div>`);
+    this.layer.querySelectorAll<HTMLElement>('.opt').forEach((b) => b.addEventListener('click', () => this.chooseOption(+b.dataset.i!)));
+  }
+
+  private chooseOption(i: number) {
+    if (!this.dialogue) return;
+    const o = this.currentOptions()[i];
+    if (!o) return;
+    this.g.audio.play('click');
+    const wasMode = this.mode;
+    const d = this.dialogue;
+    if (o.end) { this.close(); o.do?.(this.g); return; }
+    o.do?.(this.g);
+    if (this.mode !== wasMode || this.dialogue !== d) return;
+    if (o.next) { d.node = o.next; this.renderDialogue(); }
+  }
+
+  // ----------------------------------------------------------------- trade
+  openTrade(id: string) {
+    this.tradeId = id;
+    const g = this.g;
+    const m = g.merchants[id];
+    const npc = g.npcs.find((n) => n.def.id === id)!;
+    const buys = npc.def.merchant!.buys;
+    const sell = g.inv.items.filter((s) => buys.includes(item(s.id).type) && item(s.id).type !== 'quest' && item(s.id).value > 0);
+    this.hud.show(false);
+    this.open('trade', `
+      <div class="overlay"><div class="panel trade">
+        <h2>Trading with ${npc.def.name}</h2>
+        <div class="cols">
+          <div><h3><span>${npc.def.name}'s wares</span><span class="gold">${m.gold} gold</span></h3>
+            ${m.stock.filter((s) => s.qty > 0).map((s) => {
+              const p = g.buyPrice(s.id);
+              return `<div class="irow ${p > g.inv.gold ? 'cant' : ''}" data-buy="${s.id}"><span>${item(s.id).name} <span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></span><span class="price">${p}</span></div>`;
+            }).join('') || '<div class="hint">Sold out.</div>'}
+          </div>
+          <div><h3><span>Your goods</span><span class="gold">${g.inv.gold} gold</span></h3>
+            ${sell.map((s) => {
+              const p = g.sellPrice(s.id);
+              return `<div class="irow ${g.inv.isEquipped(s.id) ? 'eq' : ''} ${p > m.gold ? 'cant' : ''}" data-sell="${s.id}"><span>${item(s.id).name} <span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></span><span class="price">${p}</span></div>`;
+            }).join('') || '<div class="hint">Nothing this merchant wants.</div>'}
+          </div>
+        </div>
+        <div id="tdet" class="detail" style="border:none;padding:10px 0 0;min-height:60px"></div>
+        <button class="btn small" data-a="close">Done</button>
+      </div></div>`);
+    const det = this.layer.querySelector<HTMLElement>('#tdet')!;
+    this.layer.querySelectorAll<HTMLElement>('[data-buy],[data-sell]').forEach((b) => {
+      const id2 = b.dataset.buy ?? b.dataset.sell!;
+      b.addEventListener('mouseenter', () => { const d = item(id2); det.innerHTML = `<b>${d.name}</b> — ${this.itemStats(d).replace(/<div class="stat">/g, '<span style="margin-right:14px">').replace(/<\/div>/g, '</span>')}`; });
+    });
+    this.layer.querySelectorAll<HTMLElement>('[data-buy]').forEach((b) => b.addEventListener('click', () => { g.buy(id, b.dataset.buy!); this.openTrade(id); }));
+    this.layer.querySelectorAll<HTMLElement>('[data-sell]').forEach((b) => b.addEventListener('click', () => { g.sell(id, b.dataset.sell!); this.openTrade(id); }));
+    this.bind({ close: () => this.close() });
+  }
+
+  // ------------------------------------------------------------- container
+  openContainer(c: Container, onTake: () => void) {
+    this.container = { c, onTake };
+    this.hud.show(false);
+    this.renderContainer();
+  }
+
+  private renderContainer() {
+    const { c } = this.container!;
+    this.open('container', `
+      <div class="overlay clear"><div class="panel" style="width:min(460px,92vw);margin-left:40vw">
+        <h2>${c.name}</h2>
+        ${c.gold > 0 ? `<div class="irow" data-take="__gold"><span class="gold">Gold</span><span class="q">${c.gold}</span></div>` : ''}
+        ${c.items.map((s, i) => `<div class="irow" data-take="${i}"><span>${item(s.id).name}</span><span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></div>`).join('')}
+        ${!c.items.length && c.gold <= 0 ? '<div class="hint">Empty.</div>' : ''}
+        <div style="display:flex;gap:10px;margin-top:14px"><button class="btn small" data-a="all">Take All [R]</button><button class="btn small" data-a="close">Close [E]</button></div>
+      </div></div>`);
+    this.layer.querySelectorAll<HTMLElement>('[data-take]').forEach((b) => b.addEventListener('click', () => {
+      const k = b.dataset.take!;
+      if (k === '__gold') { this.g.giveGold(c.gold); c.gold = 0; }
+      else { const s = c.items[+k]; this.g.giveItem(s.id, s.qty); c.items.splice(+k, 1); }
+      this.container!.onTake();
+      this.renderContainer();
+    }));
+    this.bind({ all: () => this.takeAll(), close: () => this.close() });
+  }
+
+  private takeAll() {
+    if (!this.container) return;
+    const { c, onTake } = this.container;
+    if (c.gold > 0) { this.g.giveGold(c.gold); c.gold = 0; }
+    for (const s of c.items) this.g.giveItem(s.id, s.qty);
+    c.items = [];
+    onTake();
+    this.close();
+  }
+
+  // ------------------------------------------------------------ death/wait
+  openDeath() {
+    this.hud.show(false);
+    this.open('death', `<div class="death"><h1 class="cinzel">You Have Fallen</h1>
+      <button class="btn" data-a="load" ${this.g.saveExists() ? '' : 'disabled'}>Load Last Save</button>
+      <button class="btn" data-a="respawn">Awaken in Oakvale (lose 10% gold)</button>
+      <button class="btn" data-a="menu">Main Menu</button></div>`);
+    this.bind({
+      load: () => { this.close(); this.g.loadGame(); },
+      respawn: () => { this.close(); this.g.respawnPlayer(); },
+      menu: () => this.g.toMainMenu(),
+    });
+  }
+
+  openWait() {
+    if (this.g.player.combatTimer > 0) { this.g.notify('You cannot wait with enemies nearby.', 'warn'); return; }
+    this.hud.show(false);
+    let hours = 1;
+    this.open('wait', `<div class="overlay"><div class="panel" style="width:360px;text-align:center">
+      <h2>Wait</h2><div class="cinzel" style="font-size:30px" id="wh">1 hour</div>
+      <input type="range" min="1" max="24" value="1" id="wr" style="width:100%;accent-color:var(--gold);margin:14px 0">
+      <div style="display:flex;gap:10px;justify-content:center"><button class="btn small" data-a="wait">Wait</button><button class="btn small" data-a="close">Cancel</button></div>
+      <p class="hint">Waiting does not restore health unless you sleep in a bed.</p></div></div>`);
+    const r = this.layer.querySelector<HTMLInputElement>('#wr')!;
+    r.addEventListener('input', () => { hours = +r.value; this.layer.querySelector('#wh')!.textContent = `${hours} hour${hours > 1 ? 's' : ''}`; });
+    this.bind({ wait: () => { this.close(); this.g.passTime(hours, false); }, close: () => this.close() });
+  }
+}
+
+export const ITEM_TYPES = Object.keys(ITEMS) as unknown as ItemType[];

@@ -1,0 +1,840 @@
+import * as THREE from 'three';
+import { Builder } from './Builder';
+import type { Terrain } from './Terrain';
+import type { Collision } from './Collision';
+import { RNG } from '../core/math';
+import { ROADS } from '../data/world';
+import type { EnemyType } from '../data/enemies';
+import type { ItemStack } from '../game/types';
+import { coneGeo, mat, mesh, boxGeo, sphereGeo } from '../render/Materials';
+
+export interface ChestSpec { id: string; name: string; x: number; y: number; z: number; rot: number; items: ItemStack[]; gold: number; indoor?: boolean }
+export interface SpawnSpec { type: EnemyType; x: number; z: number; y?: number; unique?: string; indoor?: boolean; leash?: number; night?: boolean; group?: string }
+export interface PickupSpec { id: string; item: string; qty: number; x: number; y: number; z: number; indoor?: boolean }
+export interface DoorSpec { id: string; name: string; verb: string; x: number; y: number; z: number; indoor?: boolean }
+export interface LightSpec { x: number; y: number; z: number; color: number; intensity: number; dist: number; flicker: boolean; night: boolean; indoor?: boolean }
+export interface Spot { x: number; z: number; rot: number }
+
+const WOOD = 0x7a5232, DARKWOOD = 0x4a3220, STONE = 0x8a8a88, DSTONE = 0x6a6a6c, PLASTER = 0xe8dcc0, THATCH = 0xb89a50;
+const ROOF_RED = 0x8a3a2a, ROOF_BLUE = 0x3a4a6a, ROOF_GREEN = 0x3a5a3a;
+
+export class Structures {
+  group = new THREE.Group();
+  b: Builder;
+  chests: ChestSpec[] = [];
+  spawns: SpawnSpec[] = [];
+  pickups: PickupSpec[] = [];
+  doors: DoorSpec[] = [];
+  lights: LightSpec[] = [];
+  spots: Record<string, Spot> = {};
+  /** random wander points for villagers */
+  villagePoints: THREE.Vector3[] = [];
+  flames: THREE.Mesh[] = [];
+  windmill: THREE.Group | null = null;
+  stonePositions: Record<string, THREE.Vector3> = {};
+  private rng = new RNG(77);
+
+  constructor(private terrain: Terrain, col: Collision) {
+    this.b = new Builder(col);
+  }
+
+  h(x: number, z: number) { return this.terrain.heightAt(x, z); }
+
+  build() {
+    this.village();
+    this.farms();
+    this.banditCamp();
+    this.hunterLodge();
+    this.barrowEntrance();
+    this.watchtower();
+    this.lakeShrine();
+    this.wardenStones();
+    this.trollLair();
+    this.spiderGrove();
+    this.oldRuins();
+    this.roadside();
+    this.wildlife();
+    this.group.add(this.b.build());
+  }
+
+  blocked = (x: number, z: number) => {
+    for (const f of this.b.footprints) {
+      const dx = x - f.x, dz = z - f.z;
+      if (dx * dx + dz * dz < f.r * f.r) return true;
+    }
+    return false;
+  };
+
+  // ------------------------------------------------------------- primitives
+  /** Simple rotated-roof house (roof ridge along X/width). */
+  cottage(x: number, z: number, rot: number, w: number, d: number, roof = THATCH, wall = PLASTER, floors = 1) {
+    const b = this.b;
+    const c = Math.cos(rot), s = Math.sin(rot);
+    let lo = 1e9, hi = -1e9;
+    for (const [lx, lz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]]) {
+      const hh = this.h(x + lx * c + lz * s, z - lx * s + lz * c);
+      lo = Math.min(lo, hh); hi = Math.max(hi, hh);
+    }
+    const base = hi + 0.25;
+    b.push(x, base, z, rot);
+    const fh = base - lo + 1.5;
+    b.box(0, -fh / 2 + 0.25, 0, w + 0.5, fh, d + 0.5, DSTONE);
+    const H = 3 * floors;
+    b.box(0, 0.25 + H / 2, 0, w, H, d, wall, 'solid');
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(sx * w / 2, 0.25 + H / 2, sz * d / 2, 0.3, H, 0.3, DARKWOOD);
+    for (let f = 0; f <= floors; f++) {
+      const yy = 0.25 + f * 3;
+      b.box(0, yy, d / 2 + 0.02, w + 0.1, 0.22, 0.12, DARKWOOD);
+      b.box(0, yy, -d / 2 - 0.02, w + 0.1, 0.22, 0.12, DARKWOOD);
+      b.box(w / 2 + 0.02, yy, 0, 0.12, 0.22, d + 0.1, DARKWOOD);
+      b.box(-w / 2 - 0.02, yy, 0, 0.12, 0.22, d + 0.1, DARKWOOD);
+    }
+    b.box(0, 1.35, d / 2 + 0.06, 1.2, 2.2, 0.1, DARKWOOD);
+    b.box(0, 2.55, d / 2 + 0.08, 1.5, 0.2, 0.14, WOOD);
+    for (let f = 0; f < floors; f++) {
+      const wy = 0.25 + f * 3 + 1.7;
+      for (const wx of [-w / 4 - 0.5, w / 4 + 0.5]) if (Math.abs(wx) < w / 2 - 0.4) b.box(wx, wy, d / 2 + 0.04, 0.8, 0.8, 0.06, 0xffd890, false, 0, true);
+      b.box(w / 2 + 0.04, wy, 0, 0.06, 0.8, 0.8, 0xffd890, false, 0, true);
+      b.box(-w / 2 - 0.04, wy, 0, 0.06, 0.8, 0.8, 0xffd890, false, 0, true);
+    }
+    const ry = 0.25 + H;
+    // ridge along X: prism len = w, width = d
+    b.roof(0, ry - 0.1, 0, w + 1.0, d + 1.4, Math.min(w, d) * 0.5 + 0.6, roof);
+    b.box(w / 2 - 1, ry + 1.8, -d / 4, 0.8, 2.4, 0.8, DSTONE);
+    b.pop();
+    b.footprint(x, z, Math.max(w, d) * 0.75 + 2);
+    return { base, top: base + H, front: new THREE.Vector3(x + (d / 2 + 1.5) * s, base, z + (d / 2 + 1.5) * c) };
+  }
+
+  fence(x0: number, z0: number, x1: number, z1: number, color = WOOD) {
+    const b = this.b;
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const n = Math.max(1, Math.round(len / 2.4));
+    const rot = Math.atan2(x1 - x0, z1 - z0);
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+      const y = this.h(x, z);
+      b.push(x, y, z, rot);
+      b.box(0, 0.6, 0, 0.15, 1.2, 0.15, color);
+      if (i < n) {
+        const seg = len / n;
+        b.box(0, 0.85, seg / 2, 0.08, 0.12, seg, color);
+        b.box(0, 0.45, seg / 2, 0.08, 0.12, seg, color);
+      }
+      b.pop();
+    }
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    this.b.col.addBox(cx, cz, 0.3, len, rot, this.h(cx, cz) - 2, this.h(cx, cz) + 1.2);
+  }
+
+  barrel(x: number, z: number) {
+    const y = this.h(x, z);
+    this.b.push(x, y, z, 0);
+    this.b.cyl(0, 0.55, 0, 0.4, 0.4, 1.1, WOOD, 8, true);
+    this.b.cyl(0, 0.3, 0, 0.42, 0.42, 0.08, 0x555555, 8);
+    this.b.cyl(0, 0.8, 0, 0.42, 0.42, 0.08, 0x555555, 8);
+    this.b.pop();
+  }
+
+  crate(x: number, z: number, s = 1, rot = 0) {
+    const y = this.h(x, z);
+    this.b.push(x, y, z, rot);
+    this.b.box(0, 0.45 * s, 0, 0.9 * s, 0.9 * s, 0.9 * s, 0x9a7040, 'walk');
+    this.b.box(0, 0.45 * s, 0.46 * s, 0.95 * s, 0.12, 0.02, DARKWOOD);
+    this.b.pop();
+  }
+
+  campfire(x: number, z: number, lightIntensity = 3) {
+    const y = this.h(x, z);
+    const b = this.b;
+    b.push(x, y, z, 0);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      b.rock(Math.cos(a) * 0.8, 0.1, Math.sin(a) * 0.8, 0.22, 0x5a5a5a, false);
+    }
+    for (let i = 0; i < 3; i++) b.add(boxGeo(0.12, 0.12, 1.2), DARKWOOD, 0, 0.12, 0, 0, i * 1.05, 0.2);
+    b.pop();
+    this.b.col.addCircle(x, z, 0.8, y - 1, y + 0.5);
+    this.flame(x, y + 0.1, z, 1);
+    this.lights.push({ x, y: y + 1.2, z, color: 0xff8030, intensity: lightIntensity, dist: 16, flicker: true, night: false });
+  }
+
+  flame(x: number, y: number, z: number, s: number) {
+    const f1 = mesh(coneGeo(0.35 * s, 1.0 * s, 5), mat(0xff7020, { emissive: 0xff5010 }), x, y + 0.45 * s, z, false);
+    const f2 = mesh(coneGeo(0.2 * s, 0.7 * s, 5), mat(0xffd040, { emissive: 0xffc020 }), x, y + 0.35 * s, z, false);
+    f1.userData.base = s; f2.userData.base = s * 0.8;
+    this.group.add(f1, f2);
+    this.flames.push(f1, f2);
+  }
+
+  lamp(x: number, z: number) {
+    const y = this.h(x, z);
+    this.b.push(x, y, z, 0);
+    this.b.box(0, 1.5, 0, 0.15, 3, 0.15, DARKWOOD);
+    this.b.box(0.35, 2.9, 0, 0.8, 0.1, 0.1, DARKWOOD);
+    this.b.box(0.65, 2.55, 0, 0.3, 0.4, 0.3, 0xffd070, false, 0, true);
+    this.b.pop();
+    this.b.col.addCircle(x, z, 0.2, y, y + 3);
+    this.lights.push({ x: x + 0.65, y: y + 2.5, z, color: 0xffc070, intensity: 2.2, dist: 14, flicker: false, night: true });
+  }
+
+  tent(x: number, z: number, rot: number, color = 0x8a6a4a) {
+    const y = this.h(x, z);
+    const b = this.b;
+    b.push(x, y, z, rot);
+    b.roof(0, 0, 0, 3.6, 3.2, 2.2, color);
+    b.box(0, 1.1, 1.8, 0.1, 2.2, 0.1, DARKWOOD);
+    b.box(0, 1.1, -1.8, 0.1, 2.2, 0.1, DARKWOOD);
+    b.box(0, 0.05, 0, 2.2, 0.1, 3, 0x6a5a3a);
+    b.pop();
+    this.b.col.addBox(x, z, 3.6, 3.2, rot, y - 1, y + 2.2);
+  }
+
+  palisade(cx: number, cz: number, r: number, gaps: number[], gapHalf = 0.09, height = 3.6) {
+    const n = Math.round((Math.PI * 2 * r) / 0.9);
+    const b = this.b;
+    let segStart: number | null = null;
+    const isGap = (a: number) => gaps.some((g) => Math.abs(Math.atan2(Math.sin(a - g), Math.cos(a - g))) < gapHalf);
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+      const gap = isGap(a);
+      if (!gap && i < n) {
+        const y = this.h(x, z);
+        const hh = height + ((i * 7) % 5) * 0.12;
+        b.add(new THREE.CylinderGeometry(0.22, 0.26, hh + 1.5, 5), 0x6a4a2e, x, y + hh / 2 - 0.75, z);
+        b.add(new THREE.ConeGeometry(0.22, 0.5, 5), 0x6a4a2e, x, y + hh + 0.25, z);
+        if (segStart === null) segStart = a;
+      }
+      if ((gap || i === n) && segStart !== null) {
+        // collision boxes along arc in ~4m chunks
+        const a0 = segStart, a1 = a;
+        const steps = Math.max(1, Math.ceil(((a1 - a0) * r) / 4));
+        for (let k = 0; k < steps; k++) {
+          const t0 = a0 + ((a1 - a0) * k) / steps, t1 = a0 + ((a1 - a0) * (k + 1)) / steps;
+          const x0 = cx + Math.cos(t0) * r, z0 = cz + Math.sin(t0) * r;
+          const x1 = cx + Math.cos(t1) * r, z1 = cz + Math.sin(t1) * r;
+          const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+          const len = Math.hypot(x1 - x0, z1 - z0) + 0.3;
+          const my = this.h(mx, mz);
+          this.b.col.addBox(mx, mz, 0.6, len, Math.atan2(x1 - x0, z1 - z0), my - 3, my + height + 0.5);
+        }
+        segStart = null;
+      }
+      if (gap && i < n) {
+        // gate posts at gap edges
+        const prevGap = isGap(((i - 1) / n) * Math.PI * 2), nextGap = isGap(((i + 1) / n) * Math.PI * 2);
+        if (!prevGap || !nextGap) {
+          const y = this.h(x, z);
+          b.add(new THREE.BoxGeometry(0.6, height + 2.5, 0.6), DARKWOOD, x, y + (height + 2.5) / 2 - 0.5, z);
+          b.add(new THREE.BoxGeometry(0.4, 0.4, 0.4), 0xd0b050, x, y + height + 2.2, z, 0, 0.7, 0, true);
+        }
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------- POIs
+  private village() {
+    const VX = 0, VZ = 150;
+    const vy = this.h(VX, VZ);
+    const b = this.b;
+    const polar = (ang: number, r: number) => ({ x: VX + Math.cos(ang) * r, z: VZ + Math.sin(ang) * r });
+    const face = (x: number, z: number) => Math.atan2(VX - x, VZ - z);
+    const deg = Math.PI / 180;
+
+    // well in the square
+    b.push(VX, vy, VZ, 0);
+    b.cyl(0, 0.5, 0, 1.3, 1.4, 1.0, STONE, 10, true);
+    b.cyl(0, 1.02, 0, 1.0, 1.0, 0.06, 0x2a4a6a, 10);
+    b.box(-1.2, 1.8, 0, 0.18, 2.6, 0.18, DARKWOOD);
+    b.box(1.2, 1.8, 0, 0.18, 2.6, 0.18, DARKWOOD);
+    b.roof(0, 3.0, 0, 3.0, 2.2, 1.0, ROOF_RED);
+    b.pop();
+
+    // buildings: [name, angleDeg, radius, w, d, roof, floors]
+    const inn = polar(22 * deg, 30);
+    const innR = face(inn.x, inn.z);
+    const innInfo = this.cottage(inn.x, inn.z, innR, 13, 9, ROOF_RED, PLASTER, 2);
+    this.doors.push({ id: 'inn_bed', name: 'The Sleeping Boar Inn', verb: 'Rent a Room', x: innInfo.front.x, y: innInfo.base, z: innInfo.front.z });
+    this.sign(innInfo.front.x, innInfo.front.z, innR, 0xa03020);
+    this.spots.rolf = { x: innInfo.front.x + Math.cos(innR) * 3, z: innInfo.front.z - Math.sin(innR) * 3, rot: innR };
+    // inn tables
+    for (const off of [-4.5, 4.5]) {
+      const tx = innInfo.front.x + Math.cos(innR) * off + Math.sin(innR) * 2.5;
+      const tz = innInfo.front.z - Math.sin(innR) * off + Math.cos(innR) * 2.5;
+      const ty = this.h(tx, tz);
+      b.push(tx, ty, tz, innR);
+      b.box(0, 0.75, 0, 1.8, 0.1, 1.0, WOOD, 'solid');
+      b.box(0, 0.37, 0, 0.2, 0.74, 0.2, DARKWOOD);
+      b.box(0, 0.45, 0.9, 1.8, 0.08, 0.35, WOOD);
+      b.box(0, 0.45, -0.9, 1.8, 0.08, 0.35, WOOD);
+      b.pop();
+    }
+
+    const smith = polar(112 * deg, 31);
+    const smR = face(smith.x, smith.z);
+    this.forge(smith.x, smith.z, smR);
+
+    const alch = polar(165 * deg, 30);
+    const alR = face(alch.x, alch.z);
+    const alInfo = this.cottage(alch.x, alch.z, alR, 7, 6, ROOF_GREEN, 0xd8d0b0);
+    this.sign(alInfo.front.x, alInfo.front.z, alR, 0x3a8a4a);
+    this.spots.ilsa = { x: alInfo.front.x + Math.sin(alR) * 1.5, z: alInfo.front.z + Math.cos(alR) * 1.5, rot: alR };
+    // herb garden
+    for (let i = 0; i < 6; i++) {
+      const gx = alch.x + Math.cos(alR + Math.PI / 2) * (5 + (i % 3) * 0.9), gz = alch.z - Math.sin(alR + Math.PI / 2) * (5 + (i % 3) * 0.9) + Math.floor(i / 3) * 1.1;
+      const gy = this.h(gx, gz);
+      b.add(new THREE.IcosahedronGeometry(0.35, 0), [0x6a9a3a, 0x8a5aa0, 0xd0c040][i % 3], gx, gy + 0.3, gz);
+    }
+
+    const elder = polar(238 * deg, 33);
+    const elR = face(elder.x, elder.z);
+    const elInfo = this.cottage(elder.x, elder.z, elR, 14, 8, ROOF_BLUE, PLASTER, 1);
+    this.spots.maren = { x: elInfo.front.x + Math.sin(elR) * 1.5, z: elInfo.front.z + Math.cos(elR) * 1.5, rot: elR };
+    // banners
+    for (const off of [-3, 3]) {
+      const bx = elInfo.front.x + Math.cos(elR) * off, bz = elInfo.front.z - Math.sin(elR) * off;
+      const by = this.h(bx, bz);
+      b.push(bx, by, bz, elR);
+      b.box(0, 2.2, 0, 0.12, 4.4, 0.12, DARKWOOD);
+      b.box(0, 3.3, 0.08, 0.8, 1.6, 0.04, 0x2a4a8a);
+      b.box(0, 3.4, 0.11, 0.3, 0.3, 0.02, 0xd0b050);
+      b.pop();
+    }
+
+    const barracks = polar(-51 * deg, 32);
+    const baR = face(barracks.x, barracks.z);
+    const baInfo = this.cottage(barracks.x, barracks.z, baR, 10, 7, DSTONE, 0xb8b0a0);
+    this.spots.holt = { x: baInfo.front.x + Math.sin(baR) * 2, z: baInfo.front.z + Math.cos(baR) * 2, rot: baR };
+    // training dummies
+    for (let i = 0; i < 2; i++) {
+      const dx = baInfo.front.x + Math.cos(baR) * (5 + i * 2.5) + Math.sin(baR) * 3;
+      const dz = baInfo.front.z - Math.sin(baR) * (5 + i * 2.5) + Math.cos(baR) * 3;
+      const dy = this.h(dx, dz);
+      b.push(dx, dy, dz, baR);
+      b.box(0, 0.9, 0, 0.15, 1.8, 0.15, DARKWOOD);
+      b.box(0, 1.35, 0, 0.9, 0.12, 0.12, DARKWOOD);
+      b.cyl(0, 1.35, 0, 0.3, 0.3, 0.8, THATCH, 6, true);
+      b.add(new THREE.IcosahedronGeometry(0.2, 0), THATCH, 0, 1.95, 0);
+      b.pop();
+    }
+
+    // residential houses
+    const homes: [number, number, number, number, number][] = [
+      [48, 34, 8, 6, ROOF_RED], [72, 52, 7, 6, THATCH], [130, 52, 8, 6, THATCH], [195, 52, 7, 6, ROOF_RED],
+      [262, 55, 8, 6, THATCH], [215, 34, 7, 5, THATCH], [-20, 55, 8, 6, ROOF_RED], [8, 55, 7, 6, THATCH],
+      [-75, 50, 7, 6, ROOF_BLUE], [150, 50, 7, 5, THATCH],
+    ];
+    const homeFronts: THREE.Vector3[] = [];
+    for (const [a, r, w, d, roof] of homes) {
+      const p = polar(a * deg, r);
+      if (this.terrain.roadDistanceAt(p.x, p.z) < 8) continue;
+      const info = this.cottage(p.x, p.z, face(p.x, p.z), w, d, roof);
+      homeFronts.push(info.front);
+    }
+    // market stalls
+    const stalls = [[60, 13], [95, 14], [-30, 13]];
+    const stallColors = [0xa03030, 0x3060a0, 0xd0a030];
+    stalls.forEach(([a, r], i) => {
+      const p = polar(a * deg, r);
+      const y = this.h(p.x, p.z);
+      b.push(p.x, y, p.z, face(p.x, p.z));
+      b.box(0, 0.5, 0, 2.6, 1.0, 1.2, WOOD, 'solid');
+      for (const sx of [-1.2, 1.2]) b.box(sx, 1.4, -0.5, 0.12, 2.8, 0.12, DARKWOOD);
+      for (const sx of [-1.2, 1.2]) b.box(sx, 1.2, 0.5, 0.12, 2.4, 0.12, DARKWOOD);
+      b.box(0, 2.65, 0, 2.9, 0.08, 1.6, stallColors[i], false, 0);
+      for (let k = 0; k < 4; k++) b.add(new THREE.IcosahedronGeometry(0.15, 0), [0xd04020, 0xe0c040, 0x60a040, 0xa06030][k], -0.9 + k * 0.6, 1.1, 0.1);
+      b.pop();
+    });
+    this.spots.merchant = { ...polar(95 * deg, 11.5), rot: 0 };
+    this.spots.merchant.rot = face(this.spots.merchant.x, this.spots.merchant.z) + Math.PI;
+
+    // lamps along the roads
+    for (const a of [0, 45, 100, 150, 200, 255, 300]) { const p = polar(a * deg, 18); this.lamp(p.x, p.z); }
+    for (const a of [80, 260, 330, 190]) { const p = polar(a * deg, 46); if (this.terrain.roadDistanceAt(p.x, p.z) > 3) this.lamp(p.x, p.z); }
+    // props
+    for (let i = 0; i < 14; i++) {
+      const a = this.rng.range(0, Math.PI * 2), r = this.rng.range(20, 58);
+      const p = polar(a, r);
+      if (this.terrain.roadDistanceAt(p.x, p.z) < 4 || this.blocked(p.x, p.z)) continue;
+      if (i % 2) this.barrel(p.x, p.z); else this.crate(p.x, p.z, this.rng.range(0.8, 1.1), this.rng.range(0, 3));
+    }
+
+    // palisade with road gaps
+    const gaps: number[] = [];
+    for (const road of ROADS) {
+      for (let k = 0; k < road.length - 1; k++) {
+        const [x0, z0] = road[k], [x1, z1] = road[k + 1];
+        const d0 = Math.hypot(x0 - VX, z0 - VZ), d1 = Math.hypot(x1 - VX, z1 - VZ);
+        const R = 70;
+        if ((d0 - R) * (d1 - R) < 0) {
+          const t = (R - d0) / (d1 - d0);
+          gaps.push(Math.atan2(z0 + (z1 - z0) * t - VZ, x0 + (x1 - x0) * t - VX));
+        }
+      }
+    }
+    this.palisade(VX, VZ, 70, gaps, 0.075);
+    // gate guards
+    gaps.forEach((g, i) => {
+      const p = polar(g + 0.1, 66);
+      this.spots[`guard${i}`] = { x: p.x, z: p.z, rot: face(p.x, p.z) + Math.PI };
+    });
+    // wander points for villagers
+    for (let i = 0; i < 24; i++) {
+      const p = polar(this.rng.range(0, Math.PI * 2), this.rng.range(6, 55));
+      if (!this.blocked(p.x, p.z)) this.villagePoints.push(new THREE.Vector3(p.x, 0, p.z));
+    }
+    homeFronts.forEach((f) => this.villagePoints.push(f.clone()));
+    this.spots.villageCenter = { x: VX, z: VZ, rot: 0 };
+  }
+
+  sign(x: number, z: number, rot: number, color: number) {
+    const sx = x + Math.cos(rot) * 2.2, sz = z - Math.sin(rot) * 2.2;
+    const y = this.h(sx, sz);
+    this.b.push(sx, y, sz, rot);
+    this.b.box(0, 1.4, 0, 0.14, 2.8, 0.14, DARKWOOD);
+    this.b.box(0.55, 2.6, 0, 1.0, 0.1, 0.1, DARKWOOD);
+    this.b.box(0.6, 2.2, 0, 0.8, 0.6, 0.06, color);
+    this.b.pop();
+  }
+
+  forge(x: number, z: number, rot: number) {
+    const b = this.b;
+    const y = this.h(x, z) + 0.15;
+    b.push(x, y, z, rot);
+    b.box(0, 0.05, 0, 10, 0.3, 8, DSTONE, 'walk');
+    for (const sx of [-4.6, 4.6]) for (const sz of [-3.6, 3.6]) b.box(sx, 1.8, sz, 0.35, 3.6, 0.35, DARKWOOD, 'solid');
+    b.roof(0, 3.6, 0, 11, 9, 2.2, DSTONE);
+    // back wall
+    b.box(0, 1.8, -3.8, 9.2, 3.6, 0.3, STONE, 'solid');
+    // forge
+    b.box(-2.6, 0.9, -2.6, 2.4, 1.6, 2.0, STONE, 'solid');
+    b.box(-2.6, 1.72, -2.4, 1.6, 0.06, 1.2, 0xff6020, false, 0, true);
+    b.box(-2.6, 3.8, -3.0, 1.0, 4.4, 1.0, STONE);
+    // anvil
+    b.box(1, 0.45, 0, 0.5, 0.7, 0.5, DSTONE, 'solid');
+    b.box(1, 0.9, 0, 1.0, 0.25, 0.4, 0x404048);
+    // weapon rack
+    b.box(3.6, 1.2, -3.4, 1.8, 0.1, 0.3, WOOD);
+    for (let i = 0; i < 4; i++) b.box(3.0 + i * 0.4, 1.2, -3.3, 0.06, 1.6, 0.04, 0xb0b4b8);
+    b.pop();
+    const fx = x + (-2.6 * Math.cos(rot) + -2.4 * Math.sin(rot)), fz = z - (-2.6 * Math.sin(rot)) + -2.4 * Math.cos(rot);
+    this.flame(fx, y + 1.7, fz, 0.6);
+    this.lights.push({ x: fx, y: y + 2.4, z: fz, color: 0xff7030, intensity: 3, dist: 14, flicker: true, night: false });
+    this.spots.greta = { x: x + Math.sin(rot) * 1 + Math.cos(rot) * 1, z: z + Math.cos(rot) * 1 - Math.sin(rot) * 1, rot: rot };
+    b.footprint(x, z, 8);
+  }
+
+  private farms() {
+    const FX = -120, FZ = 255;
+    const b = this.b;
+    const fh = this.cottage(FX + 12, FZ - 14, Math.PI * 0.85, 9, 7, THATCH, 0xd8c8a0);
+    this.spots.tilda = { x: fh.front.x, z: fh.front.z, rot: Math.PI * 0.85 };
+    // barn
+    const bx = FX - 16, bz = FZ - 12, by = this.h(bx, bz);
+    b.push(bx, by, bz, 0.3);
+    b.box(0, 2.25, 0, 9, 4.5, 12, 0x8a2a20, 'solid');
+    b.box(0, -0.5, 0, 9.4, 1.5, 12.4, DSTONE);
+    b.roof(0, 4.4, 0, 9.8, 12.8, 3.4, 0x4a3a2a);
+    b.box(0, 1.6, 6.05, 3.4, 3.2, 0.1, DARKWOOD);
+    b.box(0, 1.6, 6.1, 3.4, 0.15, 0.05, 0xe0e0d0);
+    b.pop();
+    b.footprint(bx, bz, 9);
+    // windmill
+    const wx = FX + 30, wz = FZ + 18, wy = this.h(wx, wz);
+    b.push(wx, wy, wz, 0);
+    b.cyl(0, 4, 0, 1.8, 2.6, 8, 0xd8d0c0, 8, true);
+    b.cone(0, 9.2, 0, 2.4, 2.6, THATCH, 8);
+    b.pop();
+    b.footprint(wx, wz, 5);
+    const blades = new THREE.Group();
+    blades.position.set(wx, wy + 7, wz + 2.7);
+    const bm = mat(0xe8e0d0), fm = mat(DARKWOOD);
+    for (let i = 0; i < 4; i++) {
+      const arm = new THREE.Group();
+      arm.rotation.z = (i * Math.PI) / 2;
+      arm.add(mesh(boxGeo(0.18, 5.5, 0.12), fm, 0, 2.75, 0));
+      arm.add(mesh(boxGeo(1.1, 4.2, 0.05), bm, 0.6, 3.2, 0));
+      blades.add(arm);
+    }
+    blades.add(mesh(sphereGeo(0.4, 0), fm));
+    this.group.add(blades);
+    this.windmill = blades;
+    // fields
+    for (let f = 0; f < 3; f++) {
+      const ox = FX - 20 + f * 18, oz = FZ + 14;
+      for (let row = 0; row < 6; row++) {
+        for (let k = 0; k < 7; k++) {
+          const cx = ox + k * 2, cz = oz + row * 2;
+          const cy = this.h(cx, cz);
+          b.add(new THREE.BoxGeometry(1.6, 0.25, 0.8), 0x6a4a2a, cx, cy + 0.05, cz);
+          const crop = [0xd0b040, 0x5a9a3a, 0x8ab040][f];
+          b.add(new THREE.ConeGeometry(0.35, 0.9, 4), crop, cx - 0.4, cy + 0.6, cz);
+          b.add(new THREE.ConeGeometry(0.3, 0.8, 4), crop, cx + 0.4, cy + 0.55, cz);
+        }
+      }
+    }
+    this.fence(FX - 24, FZ + 10, FX + 30, FZ + 10);
+    this.fence(FX - 24, FZ + 28, FX + 30, FZ + 28);
+    this.fence(FX - 24, FZ + 10, FX - 24, FZ + 28);
+    // scarecrow
+    const sx = FX + 4, sz = FZ + 20, sy = this.h(sx, sz);
+    b.push(sx, sy, sz, 0);
+    b.box(0, 1.2, 0, 0.12, 2.4, 0.12, DARKWOOD);
+    b.box(0, 1.8, 0, 1.8, 0.1, 0.1, DARKWOOD);
+    b.box(0, 1.6, 0, 0.5, 0.7, 0.3, 0x5a6a8a);
+    b.add(new THREE.IcosahedronGeometry(0.22, 0), THATCH, 0, 2.3, 0);
+    b.cone(0, 2.6, 0, 0.35, 0.4, 0x6a4a2a);
+    b.pop();
+    this.spots.jory = { x: FX, z: FZ + 8, rot: 0 };
+    this.pickups.push({ id: 'farm_apples', item: 'apple', qty: 3, x: FX + 8, y: this.h(FX + 8, FZ - 6) + 0.05, z: FZ - 6 });
+    this.barrel(FX + 6, FZ - 8);
+    this.crate(FX + 7, FZ - 10);
+    // wolves harass the farms
+    this.spawns.push({ type: 'wolf', x: FX - 70, z: FZ + 60, group: 'farmwolves', leash: 60 });
+    this.spawns.push({ type: 'wolf', x: FX - 66, z: FZ + 64, group: 'farmwolves', leash: 60 });
+    this.spawns.push({ type: 'wolf', x: FX - 74, z: FZ + 56, group: 'farmwolves', leash: 60 });
+    this.spawns.push({ type: 'wolf', x: FX + 70, z: FZ + 90, group: 'farmwolves', leash: 60 });
+    this.spawns.push({ type: 'wolf', x: FX + 74, z: FZ + 94, group: 'farmwolves', leash: 60 });
+  }
+
+  private banditCamp() {
+    const CX = -360, CZ = 30;
+    const b = this.b;
+    this.campfire(CX, CZ, 3.5);
+    const tents = [[0.3, 9], [1.5, 9], [2.6, 10], [3.8, 9.5], [5.0, 10]];
+    tents.forEach(([a, r], i) => this.tent(CX + Math.cos(a) * r, CZ + Math.sin(a) * r, -a + Math.PI / 2, i === 4 ? 0x7a2a20 : 0x8a6a4a));
+    this.palisade(CX, CZ, 24, [0.15, Math.PI + 0.3], 0.18, 3.2);
+    // lookout platform (walkable)
+    const lx = CX + 14, lz = CZ - 12, ly = this.h(lx, lz);
+    b.push(lx, ly, lz, 0.4);
+    for (const sx of [-1.4, 1.4]) for (const sz of [-1.4, 1.4]) b.box(sx, 2.5, sz, 0.3, 5, 0.3, DARKWOOD);
+    b.box(0, 5.0, 0, 3.4, 0.25, 3.4, WOOD, 'walk');
+    b.box(0, 5.6, 1.7, 3.4, 0.8, 0.12, WOOD, 'solid');
+    b.box(0, 5.6, -1.7, 3.4, 0.8, 0.12, WOOD, 'solid');
+    b.box(1.7, 5.6, 0, 0.12, 0.8, 3.4, WOOD, 'solid');
+    // ramp (walkable)
+    for (let i = 0; i < 10; i++) b.box(-2.0 - (9 - i) * 0.5, 0.5 * i + 0.25, 0, 0.6, 0.25, 1.2, WOOD, 'walk');
+    b.pop();
+    for (let i = 0; i < 6; i++) {
+      const a = this.rng.range(0, Math.PI * 2), r = this.rng.range(3, 16);
+      const x = CX + Math.cos(a) * r, z = CZ + Math.sin(a) * r;
+      if (this.blocked(x, z) || Math.hypot(x - CX, z - CZ) < 3) continue;
+      if (i % 2) this.crate(x, z, 1, a); else this.barrel(x, z);
+    }
+    // chief's chest inside the red tent
+    const ta = 5.0, tr = 10;
+    const tx = CX + Math.cos(ta) * tr, tz = CZ + Math.sin(ta) * tr;
+    this.chests.push({ id: 'bandit_chest', name: "Varek's Strongbox", x: tx, y: this.h(tx, tz), z: tz, rot: -ta,
+      items: [{ id: 'steel_sword', qty: 1 }, { id: 'potion_health', qty: 2 }, { id: 'steel_arrow', qty: 12 }, { id: 'gold_ingot', qty: 1 }], gold: 75 });
+    this.pickups.push({ id: 'crystal_bandit', item: 'heart_crystal', qty: 1, x: CX + Math.cos(2.6) * 10, y: this.h(CX + Math.cos(2.6) * 10, CZ + Math.sin(2.6) * 10) + 0.1, z: CZ + Math.sin(2.6) * 10 });
+    b.footprint(CX, CZ, 28);
+    const S = (type: EnemyType, dx: number, dz: number, extra: Partial<SpawnSpec> = {}) =>
+      this.spawns.push({ type, x: CX + dx, z: CZ + dz, group: 'bandits', leash: 45, ...extra });
+    S('bandit', 4, 3); S('bandit', -5, 2); S('bandit', 2, -6); S('bandit', -14, 18);
+    S('bandit_archer', 14, -12, { y: ly + 5.2 }); S('bandit_archer', -10, -8);
+    S('bandit_chief', 4, -2, { unique: 'varek' });
+    // road ambush
+    this.spawns.push({ type: 'bandit', x: -200, z: 85, group: 'roadbandits', leash: 40 });
+    this.spawns.push({ type: 'bandit_archer', x: -206, z: 92, group: 'roadbandits', leash: 40 });
+  }
+
+  private hunterLodge() {
+    const HX = 70, HZ = -200;
+    const info = this.cottage(HX + 6, HZ - 5, -0.6, 6, 5, 0x5a4a3a, 0x8a6a4a);
+    this.campfire(HX - 2, HZ + 3, 2.5);
+    this.spots.bram = { x: HX - 3, z: HZ + 6, rot: 2.5 };
+    // drying racks
+    const b = this.b;
+    for (const off of [-4, -7]) {
+      const x = HX + off, z = HZ - 2, y = this.h(x, z);
+      b.push(x, y, z, 0.3);
+      b.box(-1, 1, 0, 0.1, 2, 0.1, DARKWOOD); b.box(1, 1, 0, 0.1, 2, 0.1, DARKWOOD);
+      b.box(0, 1.9, 0, 2.2, 0.08, 0.08, DARKWOOD);
+      b.box(-0.4, 1.4, 0, 0.6, 0.9, 0.05, 0x8a7a6a); b.box(0.45, 1.45, 0, 0.6, 0.8, 0.05, 0x6a6a6a);
+      b.pop();
+    }
+    this.pickups.push({ id: 'lodge_venison', item: 'venison', qty: 2, x: HX - 1, y: this.h(HX - 1, HZ + 1) + 0.05, z: HZ + 1 });
+    this.pickups.push({ id: 'lodge_arrows', item: 'iron_arrow', qty: 10, x: info.front.x, y: info.base, z: info.front.z });
+    // wolves & ice wolves nearby
+    this.spawns.push({ type: 'wolf', x: HX + 50, z: HZ - 30, group: 'lodgewolves' });
+    this.spawns.push({ type: 'wolf', x: HX + 54, z: HZ - 26, group: 'lodgewolves' });
+    this.spawns.push({ type: 'ice_wolf', x: HX - 40, z: HZ - 90, group: 'icewolves' });
+    this.spawns.push({ type: 'ice_wolf', x: HX - 44, z: HZ - 86, group: 'icewolves' });
+  }
+
+  private barrowEntrance() {
+    const BX = 140, BZ = -430;
+    const y = this.h(BX, BZ);
+    const b = this.b;
+    b.push(BX, y, BZ, 0);
+    // massive stone arch facing south (+z)
+    b.box(-3.2, 3, 0, 1.6, 6, 1.6, DSTONE, 'solid');
+    b.box(3.2, 3, 0, 1.6, 6, 1.6, DSTONE, 'solid');
+    b.box(0, 6.6, 0, 8.4, 1.4, 2.0, DSTONE);
+    b.box(0, 7.6, 0, 5, 0.8, 1.6, STONE);
+    b.box(0, 2.6, -1.2, 4.8, 5.2, 0.4, 0x1a1a1e, 'solid'); // dark doorway
+    b.box(0, 2.0, -0.95, 2.6, 3.6, 0.1, 0x4a3a2a); // door
+    for (let i = 0; i < 4; i++) b.box(0, 0.1 + i * 0.2 - 0.6, 1.8 + i * 0.9, 6 - i * 0.2, 0.4, 1.0, STONE, 'walk');
+    // mound behind
+    b.add(new THREE.IcosahedronGeometry(12, 1), 0x7a7a70, 0, 0, -12, 0, 0, 0, false, [1.4, 0.8, 1.2]);
+    this.b.col.addCircle(BX, BZ - 12, 15, y - 5, y + 10);
+    // claw symbol
+    b.box(0, 5.4, 1.01, 1.2, 0.8, 0.05, 0xd0b050);
+    // braziers
+    for (const sx of [-5, 5]) {
+      b.cyl(sx, 0.6, 2.5, 0.4, 0.5, 1.2, DSTONE, 6, true);
+    }
+    b.pop();
+    for (const sx of [-5, 5]) {
+      this.flame(BX + sx, y + 1.2, BZ + 2.5, 0.5);
+      this.lights.push({ x: BX + sx, y: y + 2, z: BZ + 2.5, color: 0x60a0ff, intensity: 2, dist: 12, flicker: true, night: false });
+    }
+    for (let i = 0; i < 10; i++) {
+      const a = this.rng.range(0, Math.PI * 2), r = this.rng.range(8, 22);
+      const x = BX + Math.cos(a) * r, z = BZ + Math.sin(a) * r;
+      if (z < BZ - 4) continue;
+      b.rock(x, this.h(x, z), z, this.rng.range(0.5, 1.5));
+    }
+    this.doors.push({ id: 'barrow_enter', name: 'Hollowpeak Barrow', verb: 'Enter', x: BX, y, z: BZ + 0.4 });
+    b.footprint(BX, BZ, 22);
+    this.spawns.push({ type: 'skeleton', x: BX - 6, z: BZ + 10, group: 'barrowgate', night: false });
+    this.spawns.push({ type: 'skeleton_archer', x: BX + 6, z: BZ + 12, group: 'barrowgate' });
+    this.spawns.push({ type: 'ice_wolf', x: BX + 40, z: BZ + 50, group: 'barrowwolves' });
+  }
+
+  private watchtower() {
+    const TX = 360, TZ = -70;
+    const y = this.h(TX, TZ);
+    const b = this.b;
+    const R = 3.6, H = 14;
+    b.push(TX, y, TZ, 0);
+    b.cyl(0, H / 2 - 1, 0, R, R + 0.4, H + 2, STONE, 10, true);
+    // crenellations
+    for (let i = 0; i < 10; i++) {
+      if (i === 3 || i === 7) continue;
+      const a = (i / 10) * Math.PI * 2;
+      b.box(Math.cos(a) * (R - 0.3), H + 0.6, Math.sin(a) * (R - 0.3), 1.2, 1.2, 0.6, DSTONE, 'solid', -a + Math.PI / 2);
+    }
+    b.cyl(0, H - 0.1, 0, R + 0.2, R + 0.2, 0.3, DSTONE, 10);
+    b.pop();
+    // walkable top
+    this.b.col.addBox(TX, TZ, R * 2.4, R * 2.4, 0, y + H - 1, y + H, true);
+    // spiral stair around outside
+    const steps = 30;
+    for (let i = 0; i < steps; i++) {
+      const a = -1.3 * Math.PI + ((i + 1) / steps) * Math.PI * 1.9;
+      const sr = R + 1.1;
+      const sx = TX + Math.cos(a) * sr, sz = TZ + Math.sin(a) * sr;
+      const sy = y + (i + 1) * (H / steps);
+      b.push(sx, sy, sz, -a);
+      b.box(0, -0.2, 0, 1.9, 0.4, 1.5, DSTONE, 'walk');
+      b.pop();
+      // fill support under each step
+      b.push(sx, y, sz, -a);
+      b.box(0, (sy - y) / 2 - 0.4, 0.0, 1.6, Math.max(0.2, sy - y - 0.4), 1.0, STONE);
+      b.pop();
+    }
+    this.chests.push({ id: 'tower_chest', name: 'Old Footlocker', x: TX + 1, y: y + H, z: TZ - 1, rot: 0.4,
+      items: [{ id: 'long_bow', qty: 1 }, { id: 'steel_arrow', qty: 20 }, { id: 'potion_stamina', qty: 1 }, { id: 'ring_warding', qty: 1 }], gold: 40 });
+    this.pickups.push({ id: 'crystal_tower', item: 'heart_crystal', qty: 1, x: TX - 1.2, y: y + H, z: TZ + 0.5 });
+    b.footprint(TX, TZ, 10);
+    this.spawns.push({ type: 'bandit_archer', x: TX - 0.5, z: TZ + 1, y: y + H, group: 'tower', leash: 5 });
+    this.spawns.push({ type: 'bandit', x: TX + 9, z: TZ + 8, group: 'tower' });
+    this.spawns.push({ type: 'bandit', x: TX - 8, z: TZ + 9, group: 'tower' });
+  }
+
+  private lakeShrine() {
+    const SX = 300, SZ = 340;
+    const y = this.h(SX, SZ);
+    const b = this.b;
+    b.push(SX, y, SZ, 0);
+    b.cyl(0, 0.1, 0, 6, 6.5, 0.6, 0xc8c8c0, 12, false);
+    this.b.col.addBox(SX, SZ, 8.4, 8.4, 0, y - 1, y + 0.4, true);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const broken = i === 2 || i === 5;
+      b.cyl(Math.cos(a) * 5, 2.4, Math.sin(a) * 5, 0.4, 0.45, broken ? 2.6 : 4.8, 0xd8d8d0, 8, true);
+      if (!broken) b.box(Math.cos(a) * 5, 4.9, Math.sin(a) * 5, 1.1, 0.3, 1.1, 0xd8d8d0);
+    }
+    b.box(0, 0.9, 0, 1.6, 1.2, 1.0, 0xc8c8c0, 'walk');
+    b.box(0, 1.55, 0, 1.0, 0.1, 0.6, 0x60a0d0, false, 0, true);
+    b.pop();
+    this.lights.push({ x: SX, y: y + 2.5, z: SZ, color: 0x80c0ff, intensity: 1.8, dist: 12, flicker: false, night: true });
+    this.pickups.push({ id: 'silver_ring', item: 'silver_ring', qty: 1, x: SX, y: y + 1.62, z: SZ });
+    this.pickups.push({ id: 'shrine_tome', item: 'tome_heal', qty: 1, x: SX + 3, y: y + 0.4, z: SZ - 2 });
+    b.footprint(SX, SZ, 10);
+    this.spawns.push({ type: 'skeleton', x: SX + 6, z: SZ + 5, group: 'shrine', leash: 25 });
+    this.spawns.push({ type: 'skeleton', x: SX - 6, z: SZ + 4, group: 'shrine', leash: 25 });
+    this.spawns.push({ type: 'skeleton_archer', x: SX - 2, z: SZ - 8, group: 'shrine', leash: 25 });
+    // island crystal in the lake
+    const IX = 262, IZ = 212;
+    const iy = this.h(IX, IZ);
+    const top = 0.3;
+    b.push(IX, iy, IZ, 0);
+    b.cyl(0, (top - iy) / 2, 0, 2.4, 3.4, top - iy, 0x7a7a72, 7);
+    b.add(new THREE.IcosahedronGeometry(1.2, 0), 0x8a8a80, 1.2, top - iy, 0.6, 0.3, 0.5, 0);
+    b.pop();
+    this.b.col.addBox(IX, IZ, 4.2, 4.2, 0, iy - 2, top, true);
+    this.pickups.push({ id: 'crystal_lake', item: 'heart_crystal', qty: 1, x: IX, y: top, z: IZ });
+  }
+
+  private wardenStones() {
+    const WX = -150, WZ = -110;
+    const y = this.h(WX, WZ);
+    const b = this.b;
+    const names = ['warrior', 'mage', 'thief'];
+    const glow = [0xff5030, 0x4080ff, 0x40d070];
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 - Math.PI / 2;
+      const x = WX + Math.cos(a) * 7, z = WZ + Math.sin(a) * 7;
+      const sy = this.h(x, z);
+      b.push(x, sy, z, -a + Math.PI / 2);
+      b.box(0, 2.6, 0, 1.6, 5.4, 0.9, 0x7a7a80, 'solid');
+      b.box(0, 3.6, -0.46, 0.7, 0.9, 0.05, glow[i], false, 0, true);
+      b.box(0, 0.2, 0, 2.6, 0.4, 1.8, DSTONE);
+      b.pop();
+      this.stonePositions[names[i]] = new THREE.Vector3(x - Math.cos(a) * 1.4, sy, z - Math.sin(a) * 1.4);
+    }
+    b.push(WX, y, WZ, 0);
+    b.cyl(0, 0.15, 0, 2.5, 2.8, 0.3, DSTONE, 8);
+    b.pop();
+    this.pickups.push({ id: 'crystal_stones', item: 'heart_crystal', qty: 1, x: WX, y: y + 0.4, z: WZ });
+    b.footprint(WX, WZ, 12);
+  }
+
+  private trollLair() {
+    const LX = -240, LZ = -470;
+    const y = this.h(LX, LZ);
+    const b = this.b;
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 1.6 + Math.PI * 0.9;
+      const r = 14 + (i % 3);
+      const x = LX + Math.cos(a) * r, z = LZ + Math.sin(a) * r;
+      b.rock(x, this.h(x, z) + 1, z, 2.2 + (i % 4) * 0.6, 0x8a9098);
+    }
+    for (let i = 0; i < 12; i++) {
+      const x = LX + this.rng.range(-8, 8), z = LZ + this.rng.range(-8, 8);
+      b.add(new THREE.BoxGeometry(0.12, 0.12, 0.9), 0xe8e0c8, x, this.h(x, z) + 0.06, z, 0, this.rng.range(0, 3), 0);
+    }
+    b.add(new THREE.IcosahedronGeometry(0.25, 0), 0xe8e0c8, LX + 2, y + 0.2, LZ + 1);
+    this.chests.push({ id: 'troll_chest', name: 'Frozen Chest', x: LX - 4, y: this.h(LX - 4, LZ - 6), z: LZ - 6, rot: 0.5,
+      items: [{ id: 'steel_shield', qty: 1 }, { id: 'potion_health', qty: 2 }, { id: 'tome_frost', qty: 1 }, { id: 'ruby', qty: 1 }], gold: 120 });
+    this.pickups.push({ id: 'crystal_troll', item: 'heart_crystal', qty: 1, x: LX + 3, y: this.h(LX + 3, LZ - 8) + 0.1, z: LZ - 8 });
+    this.spawns.push({ type: 'frostjaw', x: LX, z: LZ, unique: 'frostjaw', group: 'troll', leash: 35 });
+    this.spawns.push({ type: 'frost_troll', x: -80, z: -380, group: 'troll2', leash: 50 });
+    this.spawns.push({ type: 'ice_wolf', x: LX + 40, z: LZ + 60, group: 'trollwolves' });
+    this.spawns.push({ type: 'ice_wolf', x: LX + 44, z: LZ + 56, group: 'trollwolves' });
+    b.footprint(LX, LZ, 20);
+  }
+
+  private spiderGrove() {
+    const GX = 430, GZ = 120;
+    const b = this.b;
+    // webs: transparent planes between trees
+    const webM = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+    for (let i = 0; i < 10; i++) {
+      const a = this.rng.range(0, Math.PI * 2), r = this.rng.range(4, 16);
+      const x = GX + Math.cos(a) * r, z = GZ + Math.sin(a) * r;
+      const w = new THREE.Mesh(new THREE.CircleGeometry(this.rng.range(1.5, 3), 6), webM);
+      w.position.set(x, this.h(x, z) + this.rng.range(1.5, 4), z);
+      w.rotation.y = this.rng.range(0, 3);
+      this.group.add(w);
+      b.add(new THREE.IcosahedronGeometry(0.5, 0), 0xe8e8d8, x + 1, this.h(x + 1, z) + 0.3, z, 0, 0, 0, false, [1, 1.3, 1]);
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const x = GX + Math.cos(a) * 18, z = GZ + Math.sin(a) * 18;
+      const y = this.h(x, z);
+      b.add(new THREE.CylinderGeometry(0.35, 0.6, 9, 5), 0x3a2a20, x, y + 4.5, z);
+      b.add(new THREE.IcosahedronGeometry(3, 0), 0x2a3a2a, x, y + 9, z);
+      this.b.col.addCircle(x, z, 0.6, y - 1, y + 9);
+    }
+    this.chests.push({ id: 'grove_chest', name: 'Webbed Chest', x: GX + 2, y: this.h(GX + 2, GZ - 3), z: GZ - 3, rot: 1,
+      items: [{ id: 'silverleaf_sword', qty: 1 }, { id: 'potion_health_minor', qty: 3 }, { id: 'amethyst', qty: 1 }], gold: 55 });
+    this.pickups.push({ id: 'crystal_grove', item: 'heart_crystal', qty: 1, x: GX - 3, y: this.h(GX - 3, GZ + 2) + 0.1, z: GZ + 2 });
+    this.spawns.push({ type: 'broodmother', x: GX, z: GZ, unique: 'broodmother', group: 'grove', leash: 30 });
+    this.spawns.push({ type: 'spider', x: GX + 8, z: GZ + 6, group: 'grove', leash: 30 });
+    this.spawns.push({ type: 'spider', x: GX - 9, z: GZ + 4, group: 'grove', leash: 30 });
+    this.spawns.push({ type: 'spider', x: GX + 3, z: GZ - 10, group: 'grove', leash: 30 });
+    this.spawns.push({ type: 'spider', x: 300, z: 40, group: 'forestspiders' });
+    this.spawns.push({ type: 'wolf', x: 250, z: -10, group: 'eastwolves' });
+    this.spawns.push({ type: 'wolf', x: 254, z: -6, group: 'eastwolves' });
+    b.footprint(GX, GZ, 20);
+  }
+
+  private oldRuins() {
+    const RX = -420, RZ = 330;
+    const b = this.b;
+    const y = this.h(RX, RZ);
+    b.push(RX, y, RZ, 0.2);
+    b.box(0, 0.1, 0, 22, 0.4, 18, DSTONE, 'walk');
+    // broken walls
+    const walls: [number, number, number, number, number, number][] = [
+      [-10, 0, 0.8, 4.5, 18, 0], [10, -4, 0.8, 3, 10, 0], [0, -8.6, 22, 5, 0.8, 0], [-4, 8.6, 12, 2.2, 0.8, 0], [7, 8.6, 6, 3.5, 0.8, 0],
+    ];
+    for (const [x, z, w, h, d] of walls) b.box(x, h / 2, z, w, h, d, STONE, 'solid');
+    for (let i = 0; i < 4; i++) {
+      const x = -6 + i * 4;
+      b.cyl(x, i % 2 ? 1.4 : 3.2, 0, 0.5, 0.55, i % 2 ? 2.8 : 6.4, 0xb0b0a8, 8, true);
+    }
+    b.box(4, 0.6, 3, 2.4, 0.8, 1.4, DSTONE, 'walk');
+    b.pop();
+    this.chests.push({ id: 'ruins_chest', name: 'Ancient Coffer', x: RX + 4, y: y + 1.0, z: RZ + 3, rot: 0.2,
+      items: [{ id: 'tome_lightning', qty: 1 }, { id: 'potion_magicka', qty: 2 }, { id: 'amethyst', qty: 1 }, { id: 'mage_robe', qty: 1 }], gold: 65 });
+    this.pickups.push({ id: 'crystal_ruins', item: 'heart_crystal', qty: 1, x: RX - 6, y: y + 0.35, z: RZ - 5 });
+    this.spawns.push({ type: 'skeleton', x: RX + 3, z: RZ - 3, group: 'ruins', leash: 30 });
+    this.spawns.push({ type: 'skeleton', x: RX - 4, z: RZ + 4, group: 'ruins', leash: 30 });
+    this.spawns.push({ type: 'skeleton_archer', x: RX + 6, z: RZ + 6, group: 'ruins', leash: 30 });
+    this.spawns.push({ type: 'wight', x: RX, z: RZ, group: 'ruins', leash: 30 });
+    b.footprint(RX, RZ, 18);
+  }
+
+  /** Milestones, shrines and wayside props along roads. */
+  private roadside() {
+    const b = this.b;
+    // signpost at crossroads (20,40)
+    const sy = this.h(24, 42);
+    b.push(24, sy, 42, 0);
+    b.box(0, 1.6, 0, 0.18, 3.2, 0.18, DARKWOOD);
+    b.box(0.7, 2.6, 0, 1.4, 0.3, 0.06, WOOD, false, 0.4);
+    b.box(-0.7, 2.2, 0, 1.4, 0.3, 0.06, WOOD, false, -0.6);
+    b.box(0.6, 1.8, 0, 1.2, 0.3, 0.06, WOOD, false, 2.2);
+    b.pop();
+    // waystones every so often
+    let k = 0;
+    for (const road of ROADS) {
+      for (let i = 1; i < road.length - 1; i++) {
+        if ((k++ % 2) !== 0) continue;
+        const [x, z] = road[i];
+        const px = x + 4, pz = z + 1;
+        if (Math.hypot(px, pz - 150) < 75) continue;
+        const py = this.h(px, pz);
+        b.push(px, py, pz, k);
+        b.box(0, 0.7, 0, 0.6, 1.4, 0.4, 0x9a9a90, 'solid');
+        b.box(0, 1.1, 0.21, 0.3, 0.3, 0.02, 0x4080c0, false, 0, true);
+        b.pop();
+      }
+    }
+    // travellers' pickups
+    this.pickups.push({ id: 'road_potion', item: 'potion_health_minor', qty: 1, x: 6, y: this.h(6, 360) + 0.05, z: 360 });
+    this.pickups.push({ id: 'road_tome', item: 'tome_firebolt', qty: 1, x: 45, y: this.h(45, -90) + 0.05, z: -90 });
+  }
+
+  /** Free-roaming wildlife spread across the world. */
+  private wildlife() {
+    const packs: [number, number, EnemyType][] = [
+      [-260, 180, 'wolf'], [180, 420, 'wolf'], [-500, -150, 'wolf'], [500, -250, 'ice_wolf'],
+      [-420, -320, 'ice_wolf'], [380, 480, 'wolf'], [-560, 120, 'spider'], [520, 300, 'spider'],
+    ];
+    packs.forEach(([x, z, t], i) => {
+      this.spawns.push({ type: t, x, z, group: `pack${i}` });
+      this.spawns.push({ type: t, x: x + 4, z: z + 3, group: `pack${i}` });
+    });
+    // night-time skeletons wandering near ruins / barrow road
+    this.spawns.push({ type: 'skeleton', x: 100, z: -300, night: true, group: 'nightskel1' });
+    this.spawns.push({ type: 'skeleton', x: -300, z: 260, night: true, group: 'nightskel2' });
+    this.spawns.push({ type: 'skeleton', x: 200, z: 160, night: true, group: 'nightskel3' });
+  }
+}
