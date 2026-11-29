@@ -269,7 +269,6 @@ export class UI {
         <div class="setting">Graphics quality <select data-q="1" class="interactive">${(['low', 'medium', 'high'] as const).map((q) => `<option value="${q}" ${s.quality === q ? 'selected' : ''}>${q[0].toUpperCase() + q.slice(1)}</option>`).join('')}</select></div>
         <div class="setting">Shadows <input type="checkbox" ${s.shadows ? 'checked' : ''} data-c="shadows"></div>
         <div class="setting">Invert mouse Y <input type="checkbox" ${s.invertY ? 'checked' : ''} data-c="invertY"></div>
-        <div class="setting">Render scale <input type="range" min="0.5" max="1" step="0.05" value="${s.pixelRatio}" data-s="pixelRatio"></div>
         <button class="btn small" data-a="back">Back</button>
       </div></div>`);
     this.layer.querySelectorAll<HTMLInputElement>('input[data-s]').forEach((inp) => {

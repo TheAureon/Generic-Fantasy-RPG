@@ -44,7 +44,6 @@ export interface Settings {
   viewDistance: number;
   shadows: boolean;
   invertY: boolean;
-  pixelRatio: number;
   quality: Quality;
 }
 
@@ -89,7 +88,7 @@ export class Game implements Notifier {
   indoor = false;
   started = false;
   regionName = '';
-  settings: Settings = { sensitivity: 1, fov: 70, volume: 0.7, music: 0.45, viewDistance: 760, shadows: true, invertY: false, pixelRatio: 1, quality: 'medium' };
+  settings: Settings = { sensitivity: 1, fov: 70, volume: 0.7, music: 0.45, viewDistance: 760, shadows: true, invertY: false, quality: 'medium' };
   post!: PostFX;
   private clock = new THREE.Clock();
   private lightPool: THREE.PointLight[] = [];
@@ -111,6 +110,10 @@ export class Game implements Notifier {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = this.settings.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // The sun's shadow map is redrawn once per frame in render(). Left on automatic,
+    // three.js redraws it for every scene render, which on High (ambient occlusion
+    // renders the world a second time) meant drawing it twice a frame.
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.autoClear = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
@@ -737,11 +740,20 @@ export class Game implements Notifier {
   // ================================================================== loop
   private loop = () => {
     requestAnimationFrame(this.loop);
-    const dt = Math.min(0.05, this.clock.getDelta());
-    this.time += dt;
-    setWorldTime(this.time);
-    if (this.started && !this.ui.paused) this.update(dt);
-    else this.idle(dt);
+    // Below 20 fps a frame covers more than 0.05 s. The game used to cut such frames
+    // to 0.05 s, so the whole world ran in slow motion on slower computers. Now the
+    // time is split into steps of at most 0.05 s, so play runs at real speed and
+    // physics stays as stable as before. (Very long hitches are still capped.)
+    const total = Math.min(0.15, this.clock.getDelta());
+    const steps = Math.max(1, Math.ceil(total / 0.05 - 1e-6));
+    const dt = total / steps;
+    for (let i = 0; i < steps; i++) {
+      if (i > 0) this.input.endFrame(); // key presses and mouse moves count once
+      this.time += dt;
+      setWorldTime(this.time);
+      if (this.started && !this.ui.paused) this.update(dt);
+      else this.idle(dt);
+    }
     this.render();
     this.input.endFrame();
   };
@@ -914,7 +926,7 @@ export class Game implements Notifier {
       fog.far = this.settings.viewDistance * 0.62 * (1 - dense * 0.45) * (this.weather.snow ? 1 - wf * 0.3 : 1);
       this.scene.background = this.sky.horizon;
     }
-    // grass is costly, only show it when close-ish: rely on fog
+    if (!indoor) this.vegetation.update(this.camera.position, fog.far);
     // flames
     const t = this.time;
     for (const f of [...this.structures.flames, ...this.dungeon.flames]) {
@@ -949,6 +961,7 @@ export class Game implements Notifier {
 
   private render() {
     const r = this.renderer;
+    r.shadowMap.needsUpdate = true;
     const fp = this.started && this.player?.view === 'first' && !this.player.dead && !this.ui.paused;
     if (this.post && this.settings.quality !== 'low') {
       const night = 1 - (this.sky?.daylight ?? 1);
@@ -966,9 +979,11 @@ export class Game implements Notifier {
 
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * this.settings.pixelRatio);
+    // Always the screen's full native resolution: no render scale, no cap.
+    const pr = window.devicePixelRatio || 1;
+    this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
-    this.post?.setSize(w, h, Math.min(window.devicePixelRatio, 2) * this.settings.pixelRatio);
+    this.post?.setSize(w, h, pr);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
