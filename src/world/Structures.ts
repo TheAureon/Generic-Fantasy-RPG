@@ -190,7 +190,7 @@ export class Structures {
   tent(x: number, z: number, rot: number, color = 0x8a6a4a) {
     const y = this.h(x, z);
     const b = this.b;
-    if (color === 0x8a6a4a && b.model('tent', x, y, z, 2.6, rot, 'solid')) return;
+    if (color === 0x8a6a4a && b.model('tent', x, y, z, 2.6, rot, 'solid', { colorRed: 0x9a7a52, wood: 0x5a4030 })) return;
     b.push(x, y, z, rot);
     b.roof(0, 0, 0, 3.6, 3.2, 2.2, color);
     b.box(0, 1.1, 1.8, 0.1, 2.2, 0.1, DARKWOOD);

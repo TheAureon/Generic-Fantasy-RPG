@@ -99,8 +99,8 @@ export class Builder {
   }
 
   /** Merge a library model (keeps its own colours). Returns false if unavailable. */
-  model(name: ModelName, lx: number, ly: number, lz: number, height: number, ry = 0, collide: false | 'solid' | 'walk' | 'circle' = false): boolean {
-    const geo = staticGeometry(name, height);
+  model(name: ModelName, lx: number, ly: number, lz: number, height: number, ry = 0, collide: false | 'solid' | 'walk' | 'circle' = false, colors?: Record<string, number>): boolean {
+    const geo = staticGeometry(name, height, colors);
     if (!geo) return false;
     this.add(geo, -1, lx, ly, lz, 0, ry, 0);
     if (collide) {
