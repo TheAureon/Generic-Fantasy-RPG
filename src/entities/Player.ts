@@ -333,7 +333,13 @@ export class Player extends Actor {
       this.wispTime -= dt;
       this.wisp.intensity = Math.min(1, this.wispTime) * 30;
       this.wisp.position.set(this.pos.x + Math.sin(g.time * 1.3) * 0.8, this.pos.y + 2.6 + Math.sin(g.time * 2) * 0.2, this.pos.z + Math.cos(g.time * 1.3) * 0.8);
+    } else if (this.indoor) {
+      // carried lantern glow in dark places
+      this.wisp.intensity = 4;
+      this.wisp.color.setHex(0xffb070);
+      this.wisp.position.set(this.pos.x - Math.sin(this.yaw) * 0.6, this.pos.y + 2.6, this.pos.z - Math.cos(this.yaw) * 0.6);
     } else this.wisp.intensity = 0;
+    if (this.wispTime > 0) this.wisp.color.setHex(0xc0e8ff);
 
     this.anim.block = this.blocking;
     this.anim.crouch = this.crouch;
@@ -746,7 +752,7 @@ export class Player extends Actor {
     L.rotation.set(0.15, 0, 0);
     this.vmShield.visible = !!this.inv.equipped.shield;
     this.vmGlow.visible = !!this.casting || (this.stats.activeSpell !== null && !this.inv.equipped.shield && !this.hasBow);
-    this.vmGlow.scale.setScalar(this.casting ? 1.5 + this.casting.t : 0.7 + Math.sin(t * 6) * 0.1);
+    this.vmGlow.scale.setScalar(this.casting ? 1.2 + this.casting.t : 0.45 + Math.sin(t * 6) * 0.06);
     L.visible = !!this.inv.equipped.shield || this.vmGlow.visible || this.hasBow;
     if (this.attack) {
       const p = this.attack.t;

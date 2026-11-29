@@ -20,6 +20,14 @@ npm run build      # production build in dist/
 - The walled village of **Oakvale**: an inn, a forge, an alchemist, the elder's hall, a barracks, a market and homes.
 - **11 discoverable locations**: farms with a windmill, a bandit hideout, a hunting lodge, a watchtower with a spiral stair, a lake shrine, the Warden Stones, a troll lair, a spider thicket, ancient ruins, and **Hollowpeak Barrow**, a hand-built dungeon with a locked claw door and a boss.
 
+**Graphics**
+- Post-processing: multisampled HDR rendering, bloom (fires, windows, spells, the sun), ACES tone mapping, a colour grade with split toning and a vignette, and GTAO ambient occlusion on the High preset.
+- Sky shader with a sun disc, halo and dusk horizon glow. Clouds pick up colour from the horizon, so they turn pink at sunset.
+- Water shader that reads the terrain heightmap: shallow-to-deep colour, animated shoreline foam, waves and sun sparkles.
+- Wind-animated grass, trees and bushes. Terrain has baked cavity shading, rock layers, dry and lush grass patches, and rock faces on the snowy mountains.
+- Torch-lit dungeon, plus a carried lantern glow indoors.
+- Graphics quality setting (Low / Medium / High) in Settings.
+
 **Character**
 - Character creation: 4 races (Human, Elf, Dwarf, Orc), each with skill bonuses, plus skin, hair style, hair colour, beard and clothing.
 - You can switch between first and third person. First person draws arms and weapons as a separate viewmodel.

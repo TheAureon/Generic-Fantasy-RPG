@@ -27,6 +27,8 @@ import { buildItemMesh } from '../render/ItemMeshes';
 import { Humanoid } from '../render/Characters';
 import { boxGeo, mat, mesh } from '../render/Materials';
 import { clamp } from '../core/math';
+import { PostFX, type Quality } from '../render/PostFX';
+import { setWorldTime } from '../render/Wind';
 
 const SAVE_KEY = 'emberlands_save_v1';
 const SETTINGS_KEY = 'emberlands_settings_v1';
@@ -41,6 +43,7 @@ export interface Settings {
   shadows: boolean;
   invertY: boolean;
   pixelRatio: number;
+  quality: Quality;
 }
 
 interface PickupObj { id: string; item: string; qty: number; mesh: THREE.Object3D; it: Interactable; light?: LightSpec & { off?: boolean } }
@@ -84,7 +87,8 @@ export class Game implements Notifier {
   indoor = false;
   started = false;
   regionName = '';
-  settings: Settings = { sensitivity: 1, fov: 70, volume: 0.7, music: 0.45, viewDistance: 560, shadows: true, invertY: false, pixelRatio: 1 };
+  settings: Settings = { sensitivity: 1, fov: 70, volume: 0.7, music: 0.45, viewDistance: 760, shadows: true, invertY: false, pixelRatio: 1, quality: 'medium' };
+  post!: PostFX;
   private clock = new THREE.Clock();
   private lightPool: THREE.PointLight[] = [];
   private allLights: (LightSpec & { off?: boolean })[] = [];
@@ -106,7 +110,9 @@ export class Game implements Notifier {
     this.renderer.shadowMap.enabled = this.settings.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.autoClear = false;
-    this.camera = new THREE.PerspectiveCamera(this.settings.fov, 1, 0.08, 1300);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.92;
+    this.camera = new THREE.PerspectiveCamera(this.settings.fov, 1, 0.1, 1500);
     this.scene.fog = new THREE.Fog(0xa8c4e0, 60, this.settings.viewDistance);
     this.input = new Input(canvas);
     this.quests = new QuestLog(this);
@@ -144,7 +150,7 @@ export class Game implements Notifier {
     this.scene.add(this.terrain.group);
     this.sky = new Sky(this.scene);
     this.weather = new Weather(this.scene);
-    this.water = new Water(this.scene, 900);
+    this.water = new Water(this.scene, 900, this.terrain.heightTexture(), WORLD_HALF);
     this.ui.loading('Building Oakvale...');
     await frame();
     this.structures = new Structures(this.terrain, this.col);
@@ -170,6 +176,8 @@ export class Game implements Notifier {
     this.ui.loading('Waking the villagers...');
     await frame();
     this.player = new Player(this);
+    this.post = new PostFX(this.renderer, this.scene, this.camera, this.player.viewScene, this.settings.quality);
+    this.resize();
     this.buildWorldObjects();
     this.spawnSpecs = [...this.structures.spawns, ...this.dungeon.spawns];
     this.clock.start();
@@ -713,6 +721,7 @@ export class Game implements Notifier {
     requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, this.clock.getDelta());
     this.time += dt;
+    setWorldTime(this.time);
     if (this.started && !this.ui.paused) this.update(dt);
     else this.idle(dt);
     this.render();
@@ -726,7 +735,7 @@ export class Game implements Notifier {
       const cx = 0, cz = 150;
       this.camera.position.set(cx + Math.cos(a) * 110, this.terrain.heightAt(cx, cz) + 45, cz + Math.sin(a) * 110);
       this.camera.lookAt(cx, this.terrain.heightAt(cx, cz) + 5, cz);
-      this.hours = 17.2;
+      this.hours = 16.2;
       this.updateWorld(dt, this.camera.position);
     } else if (this.ui.mode === 'create' && this.preview) {
       const p = this.preview.root.position;
@@ -868,7 +877,7 @@ export class Game implements Notifier {
     const snow = indoor ? 0 : this.terrain.biomeAt(center.x, center.z).snow;
     this.weather.update(dt, dt * TIME_SCALE, this.camera.position, snow, indoor || !this.started);
     this.sky.update(this.hours, this.camera.position, dt, this.started ? this.weather.intensity : 0, indoor);
-    this.water.update(this.time, center);
+    this.water.update(this.time, center, this.sky.daylight);
     // fog
     const fog = this.scene.fog as THREE.Fog;
     if (indoor) {
@@ -877,8 +886,8 @@ export class Game implements Notifier {
       this.scene.background = fog.color;
     } else {
       fog.color.copy(this.sky.fogColor);
-      const wf = this.weather.intensity;
-      fog.near = 40 * (1 - wf * 0.6);
+      const wf = this.started ? this.weather.intensity : 0;
+      fog.near = 150 * (1 - wf * 0.75);
       fog.far = this.settings.viewDistance * (1 - wf * 0.45) * (this.weather.snow ? 1 - wf * 0.3 : 1);
       this.scene.background = this.sky.horizon;
     }
@@ -911,15 +920,22 @@ export class Game implements Notifier {
       L.color.setHex(s.color);
       L.distance = s.dist;
       const dayDim = indoor ? 1 : 0.35 + (1 - this.sky.daylight) * 0.9;
-      L.intensity = s.intensity * dayDim * (s.flicker ? 0.85 + Math.sin(t * 17 + i) * 0.08 + Math.sin(t * 29 + i * 3) * 0.07 : 1) * 4;
+      L.intensity = s.intensity * dayDim * (s.flicker ? 0.85 + Math.sin(t * 17 + i) * 0.08 + Math.sin(t * 29 + i * 3) * 0.07 : 1) * (indoor ? 12 : 9);
     });
   }
 
   private render() {
     const r = this.renderer;
+    const fp = this.started && this.player?.view === 'first' && !this.player.dead && !this.ui.paused;
+    if (this.post && this.settings.quality !== 'low') {
+      const night = 1 - (this.sky?.daylight ?? 1);
+      this.post.setBloom(this.indoor ? 0.7 : 0.35 + night * 0.45);
+      this.post.render(fp);
+      return;
+    }
     r.clear();
     r.render(this.scene, this.camera);
-    if (this.started && this.player.view === 'first' && !this.ui.paused) {
+    if (fp) {
       r.clearDepth();
       r.render(this.player.viewScene, this.camera);
     }
@@ -929,6 +945,7 @@ export class Game implements Notifier {
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * this.settings.pixelRatio);
     this.renderer.setSize(w, h, false);
+    this.post?.setSize(w, h, Math.min(window.devicePixelRatio, 2) * this.settings.pixelRatio);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -938,6 +955,8 @@ export class Game implements Notifier {
     this.audio.setVolume(s.volume);
     this.audio.setMusic(s.music);
     this.renderer.shadowMap.enabled = s.shadows;
+    this.post.setQuality(s.quality);
+    this.sky.setShadowQuality(s.quality === 'high' ? 4096 : 2048);
     this.sky.sun.castShadow = s.shadows;
     this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
     this.resize();

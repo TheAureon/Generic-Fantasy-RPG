@@ -243,7 +243,8 @@ export class UI {
         <div class="setting">Field of view <input type="range" min="55" max="100" step="1" value="${s.fov}" data-s="fov"></div>
         <div class="setting">Master volume <input type="range" min="0" max="1" step="0.05" value="${s.volume}" data-s="volume"></div>
         <div class="setting">Music volume <input type="range" min="0" max="1" step="0.05" value="${s.music}" data-s="music"></div>
-        <div class="setting">View distance <input type="range" min="150" max="600" step="10" value="${s.viewDistance}" data-s="viewDistance"></div>
+        <div class="setting">View distance <input type="range" min="250" max="1000" step="10" value="${s.viewDistance}" data-s="viewDistance"></div>
+        <div class="setting">Graphics quality <select data-q="1" class="interactive">${(['low', 'medium', 'high'] as const).map((q) => `<option value="${q}" ${s.quality === q ? 'selected' : ''}>${q[0].toUpperCase() + q.slice(1)}</option>`).join('')}</select></div>
         <div class="setting">Shadows <input type="checkbox" ${s.shadows ? 'checked' : ''} data-c="shadows"></div>
         <div class="setting">Invert mouse Y <input type="checkbox" ${s.invertY ? 'checked' : ''} data-c="invertY"></div>
         <div class="setting">Render scale <input type="range" min="0.5" max="1" step="0.05" value="${s.pixelRatio}" data-s="pixelRatio"></div>
@@ -251,6 +252,9 @@ export class UI {
       </div></div>`);
     this.layer.querySelectorAll<HTMLInputElement>('input[data-s]').forEach((inp) => {
       inp.addEventListener('input', () => { (s as unknown as Record<string, number>)[inp.dataset.s!] = parseFloat(inp.value); this.g.applySettings(); });
+    });
+    this.layer.querySelector<HTMLSelectElement>('select[data-q]')?.addEventListener('change', (e) => {
+      s.quality = (e.target as HTMLSelectElement).value as typeof s.quality; this.g.applySettings();
     });
     this.layer.querySelectorAll<HTMLInputElement>('input[data-c]').forEach((inp) => {
       inp.addEventListener('change', () => { (s as unknown as Record<string, boolean>)[inp.dataset.c!] = inp.checked; this.g.applySettings(); });

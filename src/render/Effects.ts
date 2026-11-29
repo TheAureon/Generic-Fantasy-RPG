@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { roundTexture } from '../world/Sky';
 
 class ParticlePool {
   points: THREE.Points;
@@ -22,7 +23,7 @@ class ParticlePool {
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
     this.points = new THREE.Points(g, new THREE.PointsMaterial({
-      size, vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false,
+      size, vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false, map: roundTexture(), alphaTest: 0.02,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     }));
     this.points.frustumCulled = false;

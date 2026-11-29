@@ -4,6 +4,7 @@ import { RNG, smoothstep } from '../core/math';
 import type { Terrain } from './Terrain';
 import type { Collision } from './Collision';
 import { POIS, WATER_LEVEL, WORLD_HALF } from '../data/world';
+import { addWind } from '../render/Wind';
 
 interface Part {
   geo: THREE.BufferGeometry;
@@ -99,7 +100,15 @@ function grassGeo(): THREE.BufferGeometry {
   for (let i = 0; i < 3; i++) {
     parts.push({ geo: new THREE.ConeGeometry(0.06, 0.5, 3, 1, true), color: 0xffffff, pos: [Math.cos(i * 2.1) * 0.12, 0.25, Math.sin(i * 2.1) * 0.12], rot: [Math.cos(i * 2.1) * 0.3, 0, Math.sin(i * 2.1) * 0.3] });
   }
-  return mergeParts(parts);
+  const g = mergeParts(parts);
+  // darker at the root, lighter at the tip
+  const pos = g.getAttribute('position'), col = g.getAttribute('color');
+  for (let i = 0; i < pos.count; i++) {
+    const t = Math.max(0, Math.min(1, pos.getY(i) / 0.5));
+    const k = 0.45 + 0.65 * t;
+    col.setXYZ(i, col.getX(i) * k, col.getY(i) * k, col.getZ(i) * k * 0.9);
+  }
+  return g;
 }
 
 interface Placement { x: number; y: number; z: number; s: number; r: number; c: THREE.Color }
@@ -176,14 +185,15 @@ export class Vegetation {
       grass.push({ x: px, y: h, z: pz, s: rng.range(0.7, 1.4), r: rng.range(0, 6.28), c });
     }
 
-    this.instanced(pineGeo(false), pines, true, 0.45);
-    this.instanced(pineGeo(true), snowPines, true, 0.45);
-    this.instanced(oakGeo(), oaks, true, 0.5);
-    this.instanced(birchGeo(), birches, true, 0.3);
+    addWind(this.instanced(pineGeo(false), pines, true, 0.45).material as THREE.Material, 0.018, 2);
+    addWind(this.instanced(pineGeo(true), snowPines, true, 0.45).material as THREE.Material, 0.015, 2);
+    addWind(this.instanced(oakGeo(), oaks, true, 0.5).material as THREE.Material, 0.025, 2.5);
+    addWind(this.instanced(birchGeo(), birches, true, 0.3).material as THREE.Material, 0.035, 2);
     this.instanced(deadTreeGeo(), dead, true, 0.3);
     this.instanced(rockGeo(), rocks, true, 0.9, true);
-    this.instanced(bushGeo(), bushes, false, 0);
+    addWind(this.instanced(bushGeo(), bushes, false, 0).material as THREE.Material, 0.06, 0.2);
     this.grass = this.instanced(grassGeo(), grass, false, 0, false, false);
+    addWind(this.grass.material as THREE.Material, 0.35, 0);
     (this.grass.material as THREE.Material).side = THREE.DoubleSide;
   }
 

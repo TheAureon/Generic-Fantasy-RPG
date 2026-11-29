@@ -147,6 +147,17 @@ export class Terrain {
     return { snow, forest, meadow };
   }
 
+  /** Height grid as a half-float texture (for the water shader). */
+  heightTexture(): THREE.DataTexture {
+    const data = new Uint16Array(N * N);
+    for (let i = 0; i < N * N; i++) data[i] = THREE.DataUtils.toHalfFloat(this.heights[i]);
+    const t = new THREE.DataTexture(data, N, N, THREE.RedFormat, THREE.HalfFloatType);
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    return t;
+  }
+
   // ------------------------------------------------------------------ mesh
   build() {
     const CHUNK = 25; // cells per chunk side (100 m)
@@ -180,6 +191,10 @@ export class Terrain {
       nrm.crossVectors(e1, e2).normalize();
       const mx = (ax + bx + cx) / 3, mz = (az + bz + cz) / 3, mh = (ha + hb + hc) / 3;
       this.surfaceColor(mx, mz, mh, nrm.y, c);
+      // cheap ambient occlusion: darken concave faces, brighten ridges
+      const ring = (this.heightAt(mx + 6, mz) + this.heightAt(mx - 6, mz) + this.heightAt(mx, mz + 6) + this.heightAt(mx, mz - 6)) * 0.25;
+      const cav = Math.max(-0.16, Math.min(0.12, (mh - ring) * 0.035));
+      c.multiplyScalar(1 + cav);
       for (let k = 0; k < 3; k++) {
         pos[p] = v[k].x; pos[p + 1] = v[k].y; pos[p + 2] = v[k].z;
         col[p] = c.r; col[p + 1] = c.g; col[p + 2] = c.b;
@@ -209,20 +224,29 @@ export class Terrain {
     const b = this.biomeAt(x, z);
     const jitter = (hash2(Math.floor(x * 0.5), Math.floor(z * 0.5), 9) - 0.5) * 0.06;
     // base biome colours
-    const r = b.meadow * 0.47 + b.forest * 0.24 + b.snow * 0.9;
-    const g = b.meadow * 0.69 + b.forest * 0.45 + b.snow * 0.93;
-    const bl = b.meadow * 0.28 + b.forest * 0.2 + b.snow * 0.98;
+    const r = b.meadow * 0.34 + b.forest * 0.2 + b.snow * 0.84;
+    const g = b.meadow * 0.58 + b.forest * 0.4 + b.snow * 0.87;
+    const bl = b.meadow * 0.2 + b.forest * 0.17 + b.snow * 0.93;
     out.setRGB(r + jitter, g + jitter, bl + jitter);
+    // large patches of dry/lush grass for variety
+    const patch = this.noise2.fbm(x * 0.012 + 40, z * 0.012, 2);
+    if (b.snow < 0.5) {
+      if (patch > 0.15) out.lerp(_dryC.setRGB(0.55, 0.6, 0.27), Math.min(0.45, (patch - 0.15) * 1.5) * (b.meadow + b.forest * 0.4));
+      else if (patch < -0.2) out.lerp(_lushC.setRGB(0.3, 0.58, 0.26), Math.min(0.4, (-0.2 - patch) * 1.5));
+    }
+    // altitude: rocky grey-green towards the foothills
+    if (h > 40 && b.snow < 0.6) out.lerp(_hillC.setRGB(0.48, 0.52, 0.42), Math.min(0.5, (h - 40) / 80));
     // flowers dots in meadow
     if (b.meadow > 0.6 && hash2(Math.floor(x), Math.floor(z), 3) > 0.985) out.setRGB(0.85, 0.75, 0.3);
     // steep slopes -> rock
     const rock = smoothstep(0.82, 0.7, ny);
     if (rock > 0) {
-      const rc = b.snow > 0.5 ? 0.55 : 0.48;
-      out.lerp(_rockC.setRGB(rc + jitter, rc + jitter, rc + 0.04 + jitter), rock);
+      const rc = b.snow > 0.5 ? 0.42 : 0.46;
+      const strata = Math.sin(h * 0.9 + this.noise.noise(x * 0.05, z * 0.05) * 2) * 0.04;
+      out.lerp(_rockC.setRGB(rc + jitter + strata, rc + jitter + strata, rc + 0.06 + jitter + strata), rock);
     }
     // snow caps on high flat areas
-    if (b.snow > 0.3 && ny > 0.78) out.lerp(_snowC.setRGB(0.93, 0.95, 1.0), b.snow);
+    if (b.snow > 0.3 && ny > 0.8) out.lerp(_snowC.setRGB(0.88, 0.91, 0.97), b.snow * smoothstep(0.8, 0.9, ny));
     // roads
     const rd = this.roadDistanceAt(x, z);
     if (rd < 3.2 && h > WATER_LEVEL + 0.3) {
@@ -245,3 +269,6 @@ const _snowC = new THREE.Color();
 const _roadC = new THREE.Color();
 const _sandC = new THREE.Color();
 const _bedC = new THREE.Color();
+const _dryC = new THREE.Color();
+const _lushC = new THREE.Color();
+const _hillC = new THREE.Color();

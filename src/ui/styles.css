@@ -205,3 +205,4 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; letter-spacing: 0.0
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin: 10px 0; font-size: 17px; }
 .setting input[type=range] { width: 220px; accent-color: var(--gold); }
 .hint { color: var(--ink-dim); font-size: 14px; font-style: italic; }
+.setting select { background: rgba(0,0,0,0.5); color: var(--ink); border: 1px solid var(--line); font-family: 'Cinzel'; padding: 4px 8px; }
