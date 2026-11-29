@@ -43,7 +43,6 @@ export interface Settings {
   viewDistance: number;
   shadows: boolean;
   invertY: boolean;
-  pixelRatio: number;
   quality: Quality;
 }
 
@@ -88,7 +87,7 @@ export class Game implements Notifier {
   indoor = false;
   started = false;
   regionName = '';
-  settings: Settings = { sensitivity: 1, fov: 70, volume: 0.7, music: 0.45, viewDistance: 760, shadows: true, invertY: false, pixelRatio: 1, quality: 'medium' };
+  settings: Settings = { sensitivity: 1, fov: 70, volume: 0.7, music: 0.45, viewDistance: 760, shadows: true, invertY: false, quality: 'medium' };
   post!: PostFX;
   private clock = new THREE.Clock();
   private lightPool: THREE.PointLight[] = [];
@@ -969,9 +968,11 @@ export class Game implements Notifier {
 
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * this.settings.pixelRatio);
+    // Always the screen's full native resolution: no render scale, no cap.
+    const pr = window.devicePixelRatio || 1;
+    this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
-    this.post?.setSize(w, h, Math.min(window.devicePixelRatio, 2) * this.settings.pixelRatio);
+    this.post?.setSize(w, h, pr);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
