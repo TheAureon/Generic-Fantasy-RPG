@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 
@@ -38,6 +37,43 @@ const GradeShader = {
     }`,
 };
 
+/**
+ * Tone mapping + sRGB output (what OutputPass does) and the colour grade in one
+ * full-screen pass. They used to be two passes, so every frame wrote and re-read
+ * an extra screen-sized HDR image; at Retina resolution that is a lot of memory
+ * traffic for a laptop GPU. The maths is the same, in the same order.
+ */
+function finalMaterial(renderer: THREE.WebGLRenderer): THREE.RawShaderMaterial {
+  const defines: Record<string, string> = {};
+  if (THREE.ColorManagement.getTransfer(renderer.outputColorSpace) === THREE.SRGBTransfer) defines.SRGB_TRANSFER = '';
+  if (renderer.toneMapping === THREE.ACESFilmicToneMapping) defines.ACES_FILMIC_TONE_MAPPING = '';
+  const uniforms = THREE.UniformsUtils.clone(GradeShader.uniforms) as Record<string, THREE.IUniform>;
+  uniforms.toneMappingExposure = { value: renderer.toneMappingExposure };
+  const grade = GradeShader.fragmentShader;
+  return new THREE.RawShaderMaterial({
+    name: 'FinalShader',
+    defines,
+    uniforms,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: `precision highp float;
+      uniform mat4 modelViewMatrix; uniform mat4 projectionMatrix;
+      attribute vec3 position; attribute vec2 uv; varying vec2 vUv;
+      void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `precision highp float;
+      #include <tonemapping_pars_fragment>
+      #include <colorspace_pars_fragment>
+      ${grade
+        .replace('vec4 c = texture2D(tDiffuse, vUv);', `vec4 c = texture2D(tDiffuse, vUv);
+      #ifdef ACES_FILMIC_TONE_MAPPING
+        c.rgb = ACESFilmicToneMapping(c.rgb);
+      #endif
+      #ifdef SRGB_TRANSFER
+        c = sRGBTransferOETF(c);
+      #endif`)}`,
+  });
+}
+
 export class PostFX {
   composer: EffectComposer;
   private main: RenderPass;
@@ -45,7 +81,6 @@ export class PostFX {
   private bloom: UnrealBloomPass;
   private ao: GTAOPass;
   grade: ShaderPass;
-  private output: OutputPass;
   quality: Quality;
 
   constructor(private renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, viewScene: THREE.Scene, quality: Quality) {
@@ -63,13 +98,11 @@ export class PostFX {
     this.view.clear = false;
     this.view.clearDepth = true;
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.4, 0.5, 0.9);
-    this.grade = new ShaderPass(GradeShader);
-    this.output = new OutputPass();
+    this.grade = new ShaderPass(finalMaterial(renderer));
     this.composer.addPass(this.main);
     this.composer.addPass(this.ao);
     this.composer.addPass(this.view);
     this.composer.addPass(this.bloom);
-    this.composer.addPass(this.output);
     this.composer.addPass(this.grade);
     this.setQuality(quality);
   }
@@ -92,6 +125,7 @@ export class PostFX {
 
   render(showView: boolean) {
     this.view.enabled = showView;
+    this.grade.uniforms.toneMappingExposure.value = this.renderer.toneMappingExposure;
     this.composer.render();
   }
 }

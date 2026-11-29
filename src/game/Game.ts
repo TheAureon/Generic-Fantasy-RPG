@@ -110,6 +110,10 @@ export class Game implements Notifier {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = this.settings.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // The sun's shadow map is redrawn once per frame in render(). Left on automatic,
+    // three.js redraws it for every scene render, which on High (ambient occlusion
+    // renders the world a second time) meant drawing it twice a frame.
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.autoClear = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
@@ -731,11 +735,20 @@ export class Game implements Notifier {
   // ================================================================== loop
   private loop = () => {
     requestAnimationFrame(this.loop);
-    const dt = Math.min(0.05, this.clock.getDelta());
-    this.time += dt;
-    setWorldTime(this.time);
-    if (this.started && !this.ui.paused) this.update(dt);
-    else this.idle(dt);
+    // Below 20 fps a frame covers more than 0.05 s. The game used to cut such frames
+    // to 0.05 s, so the whole world ran in slow motion on slower computers. Now the
+    // time is split into steps of at most 0.05 s, so play runs at real speed and
+    // physics stays as stable as before. (Very long hitches are still capped.)
+    const total = Math.min(0.15, this.clock.getDelta());
+    const steps = Math.max(1, Math.ceil(total / 0.05 - 1e-6));
+    const dt = total / steps;
+    for (let i = 0; i < steps; i++) {
+      if (i > 0) this.input.endFrame(); // key presses and mouse moves count once
+      this.time += dt;
+      setWorldTime(this.time);
+      if (this.started && !this.ui.paused) this.update(dt);
+      else this.idle(dt);
+    }
     this.render();
     this.input.endFrame();
   };
@@ -903,7 +916,7 @@ export class Game implements Notifier {
       fog.far = this.settings.viewDistance * (1 - wf * 0.45) * (this.weather.snow ? 1 - wf * 0.3 : 1);
       this.scene.background = this.sky.horizon;
     }
-    // grass is costly, only show it when close-ish: rely on fog
+    if (!indoor) this.vegetation.update(this.camera.position, fog.far);
     // flames
     const t = this.time;
     for (const f of [...this.structures.flames, ...this.dungeon.flames]) {
@@ -938,6 +951,7 @@ export class Game implements Notifier {
 
   private render() {
     const r = this.renderer;
+    r.shadowMap.needsUpdate = true;
     const fp = this.started && this.player?.view === 'first' && !this.player.dead && !this.ui.paused;
     if (this.post && this.settings.quality !== 'low') {
       const night = 1 - (this.sky?.daylight ?? 1);

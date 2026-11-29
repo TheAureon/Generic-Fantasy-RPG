@@ -270,6 +270,21 @@ export class GLBCharacter implements CharModel {
     this.root.add(this.inner);
     this.height = spec.height * scale;
     this.inner.updateMatrixWorld(true);
+    // Animated meshes used to skip view culling (their real shape moves with the
+    // animation), so every character within 180-200 m was drawn every frame, even
+    // behind the camera, and again into the sun's shadow map. Give each one a
+    // generous sphere instead: centred on the body and as wide as the character is
+    // tall, so swings, dodges and lying dead always stay inside it.
+    const sphere = new THREE.Sphere(new THREE.Vector3(0, this.height / 2, 0), this.height * 1.1);
+    const inv = new THREE.Matrix4();
+    this.inner.traverse((o) => {
+      const sk = o as THREE.SkinnedMesh;
+      if ((o as THREE.Mesh).isMesh) o.frustumCulled = true; // rigid parts: their own bounds are exact
+      if (!sk.isSkinnedMesh) return;
+      inv.copy(sk.matrixWorld).invert();
+      sk.boundingSphere = sphere.clone().applyMatrix4(inv);
+      sk.frustumCulled = true;
+    });
     this.attach(this.rightHand, spec.rightHand ?? 'Wrist.R');
     this.attach(this.leftHand, spec.leftHand ?? 'Wrist.L');
     this.attach(this.headSlot, spec.head ?? 'Head');
