@@ -14,7 +14,7 @@ import { Player } from '../entities/Player';
 import { Enemy } from '../entities/Enemy';
 import { NPC } from '../entities/NPC';
 import { Stats } from './Stats';
-import { Inventory } from './Inventory';
+import { Inventory, HOTBAR_SIZE } from './Inventory';
 import { QuestLog, type Reward } from './Quests';
 import { UI } from '../ui/UI';
 import { NPCS, RUMOURS, type DTree } from '../data/npcs';
@@ -122,7 +122,7 @@ export class Game implements Notifier {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.autoClear = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.92;
+    this.renderer.toneMappingExposure = 0.88;
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, 1, 0.1, 1500);
     this.scene.fog = new THREE.Fog(0xa8c4e0, 60, this.settings.viewDistance);
     this.input = new Input(canvas);
@@ -409,7 +409,7 @@ export class Game implements Notifier {
     st.look = { skin: s.skin, hair: s.hair, hairStyle: s.hairStyle, beard: s.beard, cloth: s.cloth, body: s.body ?? 'm' };
     st.applyRace(s.race);
     this.inv.items = [];
-    this.inv.hotbar = new Array(8).fill(null);
+    this.inv.hotbar = new Array(HOTBAR_SIZE).fill(null);
     this.inv.gold = 25;
     this.inv.add('iron_sword');
     this.inv.add('hunting_bow');
@@ -423,7 +423,7 @@ export class Game implements Notifier {
     if (s.race === 'orc') this.inv.add('iron_warhammer');
     this.inv.equipped = { weapon: s.race === 'orc' ? 'iron_warhammer' : 'iron_sword', shield: s.race === 'dwarf' ? 'wooden_shield' : null, head: null, body: s.race === 'elf' ? 'mage_robe' : 'cloth_tunic', amulet: null, ring: null, ammo: 'iron_arrow' };
     this.inv.stowedShield = null;
-    this.inv.hotbar = [this.inv.equipped.weapon, null, 'hunting_bow', 'potion_health_minor', 'bread', 'apple', null, null];
+    this.inv.hotbar = [this.inv.equipped.weapon, null, 'hunting_bow', 'potion_health_minor', 'bread'];
     this.hours = 8.5;
     this.day = 1;
     if (this.preview) { this.scene.remove(this.preview.root); this.preview = null; }
@@ -556,8 +556,9 @@ export class Game implements Notifier {
       if (st.spells.includes(d.tome)) { this.notify(`You already know ${SPELLS[d.tome].name}.`, 'warn'); return; }
       st.spells.push(d.tome);
       if (!st.activeSpell) st.activeSpell = d.tome;
+      const at = st.addToSpellbar(d.tome);
       this.inv.remove(id, 1);
-      this.notify(`Learned spell: ${SPELLS[d.tome].name} (key ${st.spells.length})`, 'level');
+      this.notify(`Learned spell: ${SPELLS[d.tome].name}${at >= 0 ? ` (key ${(at + 6) % 10})` : ' (assign it a key in Magic)'}`, 'level');
       this.audio.play('levelup', 0.6);
       return;
     }
@@ -886,7 +887,7 @@ export class Game implements Notifier {
       if (i > 0) this.input.endFrame(); // key presses and mouse moves count once
       this.time += dt;
       setWorldTime(this.time);
-      if (this.started && !this.ui.paused) this.update(this.player?.wheel ? dt * 0.25 : dt);
+      if (this.started && !this.ui.paused) this.update(dt);
       else this.idle(dt);
     }
     this.render();
@@ -1100,7 +1101,7 @@ export class Game implements Notifier {
     const fp = this.started && this.player?.view === 'first' && !this.player.dead && !this.ui.paused;
     if (this.post && this.settings.quality !== 'low') {
       const night = 1 - (this.sky?.daylight ?? 1);
-      this.post.setBloom(this.indoor ? 0.7 : 0.35 + night * 0.45);
+      this.post.setBloom(this.indoor ? 0.45 : 0.2 + night * 0.3);
       this.post.render(fp);
       return;
     }

@@ -159,7 +159,7 @@ export class Sky {
     const dayI = lerp(0.35, 2.0, this.daylight) * (1 - weather * 0.5);
     this.sun.intensity = indoor ? 0 : dayI;
     const warm = smoothstep(0.35, 0.0, Math.abs(sunUp));
-    this.sun.color.setRGB(1, lerp(1, 0.72, warm), lerp(0.95, 0.5, warm));
+    this.sun.color.setRGB(1, lerp(0.98, 0.8, warm), lerp(0.94, 0.62, warm));
     if (this.daylight < 0.3) this.sun.color.lerp(_moonC, 1 - this.daylight / 0.3);
     this.hemi.intensity = indoor ? 0.45 : lerp(0.55, 0.58, this.daylight) * (1 - weather * 0.25);
     this.hemi.color.copy(this.zenith).lerp(_white, 0.55);

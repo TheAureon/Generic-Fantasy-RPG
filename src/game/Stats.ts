@@ -56,6 +56,8 @@ export class Stats {
   blessing: Blessing = null;
   spells: SpellId[] = [];
   activeSpell: SpellId | null = null;
+  /** spell keys 6,7,8,9,0 */
+  spellbar: (SpellId | null)[] = [null, null, null, null, null];
   buffs: Buff[] = [];
   equip: EquipBonus = { armor: 0, health: 0, magicka: 0, stamina: 0, magickaRegen: 0, heavy: false };
   kills = 0;
@@ -78,7 +80,23 @@ export class Stats {
     if (r === 'elf') { this.spells = ['firebolt', 'heal']; }
     else this.spells = ['heal'];
     this.activeSpell = this.spells[0];
+    this.spellbar = [null, null, null, null, null];
+    this.spells.forEach((id) => this.addToSpellbar(id));
     this.fullRestore();
+  }
+
+  /** Put a spell on the spell bar (slot 0..4 = keys 6..0); without a slot, the first free one. */
+  addToSpellbar(id: SpellId, slot?: number): number {
+    if (slot === undefined) {
+      const have = this.spellbar.indexOf(id);
+      if (have >= 0) return have;
+      slot = this.spellbar.indexOf(null);
+      if (slot < 0) return -1;
+    }
+    const prev = this.spellbar.indexOf(id);
+    if (prev >= 0) this.spellbar[prev] = null;
+    this.spellbar[slot] = id;
+    return slot;
   }
 
   get maxHealth() { return this.baseHealth + this.crystals * 15 + this.equip.health; }
@@ -195,12 +213,16 @@ export class Stats {
       baseHealth: this.baseHealth, baseMagicka: this.baseMagicka, baseStamina: this.baseStamina,
       health: this.health, magicka: this.magicka, stamina: this.stamina,
       skills: this.skills, perks: [...this.perks], perkPoints: this.perkPoints, attrPoints: this.attrPoints,
-      crystals: this.crystals, blessing: this.blessing, spells: this.spells, activeSpell: this.activeSpell, kills: this.kills,
+      crystals: this.crystals, blessing: this.blessing, spells: this.spells, activeSpell: this.activeSpell, spellbar: [...this.spellbar], kills: this.kills,
     };
   }
 
   load(d: ReturnType<Stats['serialize']>) {
     Object.assign(this, { ...d, perks: new Set(d.perks) });
     this.buffs = [];
+    const bar = (d as { spellbar?: (SpellId | null)[] }).spellbar;
+    this.spellbar = [null, null, null, null, null];
+    if (bar) bar.slice(0, 5).forEach((id, i) => { if (id && this.spells.includes(id)) this.spellbar[i] = id; });
+    else this.spells.forEach((id) => this.addToSpellbar(id));
   }
 }

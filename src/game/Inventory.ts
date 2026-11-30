@@ -3,7 +3,7 @@ import type { ItemStack } from './types';
 
 export type Slot = 'weapon' | 'shield' | 'head' | 'body' | 'amulet' | 'ring' | 'ammo';
 
-export const HOTBAR_SIZE = 8;
+export const HOTBAR_SIZE = 5;
 /** hotbar slots 0..2 are reserved for one melee weapon, one staff and one bow */
 export type WeaponCat = 'melee' | 'staff' | 'bow';
 export const WEAPON_SLOTS: Record<WeaponCat, number> = { melee: 0, staff: 1, bow: 2 };
@@ -24,7 +24,7 @@ export class Inventory {
   stowedShield: string | null = null;
 
   /** Put an item on the hotbar. Weapons go to their category slot (replacing
-   *  any other weapon of that kind); other usable items go to `slot` (3..7) or the first free one. */
+   *  any other weapon of that kind); other usable items go to `slot` (3..4) or the first free one. */
   assignHotbar(id: string, slot?: number): number {
     const cat = weaponCat(id);
     let target: number;
@@ -150,7 +150,7 @@ export class Inventory {
       // older saves: build a bar from what the player carries
       for (const s of this.items) { const c = weaponCat(s.id); if (c && !this.hotbar[WEAPON_SLOTS[c]]) this.hotbar[WEAPON_SLOTS[c]] = s.id; }
       if (this.equipped.weapon) this.hotbar[WEAPON_SLOTS[weaponCat(this.equipped.weapon)!]] = this.equipped.weapon;
-      this.items.filter((s) => item(s.id).type === 'potion').slice(0, 5).forEach((s, i) => (this.hotbar[3 + i] = s.id));
+      this.items.filter((s) => item(s.id).type === 'potion').slice(0, 2).forEach((s, i) => (this.hotbar[3 + i] = s.id));
     }
     this.onChange?.();
   }

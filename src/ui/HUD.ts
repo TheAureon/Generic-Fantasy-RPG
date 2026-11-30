@@ -4,7 +4,8 @@ import { POIS } from '../data/world';
 import { QUESTS, TOTAL_CRYSTALS } from '../data/quests';
 import { dungeonAt } from '../world/Dungeon';
 import { SPELLS } from '../data/spells';
-import { item } from '../data/items';
+import { item, type ItemDef } from '../data/items';
+import { HOTBAR_SIZE } from '../game/Inventory';
 
 const el = (cls: string, parent: HTMLElement, tag = 'div') => {
   const e = document.createElement(tag);
@@ -12,6 +13,25 @@ const el = (cls: string, parent: HTMLElement, tag = 'div') => {
   parent.appendChild(e);
   return e;
 };
+
+const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
+const TXT = '\uFE0E';
+const SPELL_GLYPH: Record<string, string> = {
+  firebolt: '✹', frostspike: '❄' + TXT, lightning: 'ϟ', heal: '✚', stoneskin: '⛨', wisplight: '✧', holylight: '☀' + TXT,
+};
+function itemGlyph(d: ItemDef): string {
+  if (d.weapon) return d.weapon.kind === 'bow' ? '➶' : d.weapon.kind === 'staff' ? '✶' : d.weapon.twoHanded ? '⚒' + TXT : '⚔' + TXT;
+  switch (d.type) {
+    case 'potion': return '⚗' + TXT;
+    case 'food': return '❦';
+    case 'book': return '❡';
+    case 'shield': return '⛉';
+    case 'ammo': return '➹';
+    case 'jewelry': return '◈';
+    case 'armor': return '⛊';
+    default: return '◆';
+  }
+}
 
 const POI_ICON: Record<string, string> = {
   village: '⌂', camp: '⛺', dungeon: '☗', ruin: '♜', shrine: '✧', stone: '◈', lair: '☠', farm: '❀', tower: '♖', mine: '⚒', rift: '♨',
@@ -43,7 +63,8 @@ export class HUD {
   private hotbar: HTMLElement;
   private hotSlots: HTMLElement[] = [];
   private hotKey = '';
-  private wheel: HTMLElement;
+  private spellSlots: HTMLElement[] = [];
+  private spellKey = '';
   private bannerTimer = 0;
   private subTimer = 0;
   private visTimers = { health: 0, magicka: 0, stamina: 0 };
@@ -88,12 +109,23 @@ export class HUD {
     this.lowhp = el('lowhp', this.root);
     this.fade = el('fade', parent);
     this.hotbar = el('hotbar', this.root);
-    for (let i = 0; i < 8; i++) {
-      const s = el(`hslot${i < 3 ? ' weapon' : ''}`, this.hotbar);
-      s.innerHTML = `<span class="hk">${i + 1}</span><span class="hn"></span><span class="hq"></span><span class="hc"></span>`;
+    const gear = el('hgroup', this.hotbar);
+    el('hlabel', gear).textContent = 'Gear';
+    const gearRow = el('hrow', gear);
+    for (let i = 0; i < HOTBAR_SIZE; i++) {
+      const s = el(`hslot${i < 3 ? ' weapon' : ''}`, gearRow);
+      s.innerHTML = `<span class="hi"></span><span class="hk">${i + 1}</span><span class="hq"></span><span class="hn"></span>`;
       this.hotSlots.push(s);
     }
-    this.wheel = el('spellwheel', this.root);
+    el('hsep', this.hotbar);
+    const spells = el('hgroup spells', this.hotbar);
+    el('hlabel', spells).textContent = 'Spells';
+    const spellRow = el('hrow', spells);
+    for (let i = 0; i < 5; i++) {
+      const s = el('hslot spell', spellRow);
+      s.innerHTML = `<span class="hcd"></span><span class="hi"></span><span class="hk">${(i + 6) % 10}</span><span class="hq"></span><span class="hn"></span>`;
+      this.spellSlots.push(s);
+    }
   }
 
   show(v: boolean) { this.root.classList.toggle('hidden', !v); }
@@ -139,39 +171,61 @@ export class HUD {
     s.classList.add('pulse');
   }
 
-  showWheel(spells: string[] | null, sel: number) {
-    if (!spells) { this.wheel.style.display = 'none'; return; }
-    this.wheel.style.display = 'block';
-    const n = spells.length;
-    const key = spells.join(',') + sel;
-    if (this.wheel.dataset.k === key) return;
-    this.wheel.dataset.k = key;
-    this.wheel.innerHTML = `<div class="wcenter">${SPELLS[spells[sel] as keyof typeof SPELLS]?.name ?? ''}<small>${SPELLS[spells[sel] as keyof typeof SPELLS]?.cost ?? ''} magicka</small></div>` +
-      spells.map((id, i) => {
-        const a = (i / n) * Math.PI * 2;
-        const x = Math.sin(a) * 120, y = -Math.cos(a) * 120;
-        const sp = SPELLS[id as keyof typeof SPELLS];
-        return `<div class="wopt ${i === sel ? 'sel' : ''}" style="left:calc(50% + ${x}px);top:calc(50% + ${y}px);border-color:#${sp.color.toString(16).padStart(6, '0')}">${sp.name}</div>`;
-      }).join('');
+  pulseSpell(i: number) {
+    const s = this.spellSlots[i];
+    s.classList.remove('pulse');
+    void s.offsetWidth;
+    s.classList.add('pulse');
   }
 
   private updateHotbar() {
-    const inv = this.g.inv;
+    const g = this.g;
+    const inv = g.inv;
     const key = inv.hotbar.map((h) => `${h}:${h ? inv.count(h) : 0}`).join('|') + inv.equipped.weapon + inv.equipped.shield;
-    if (key === this.hotKey) return;
-    this.hotKey = key;
-    inv.hotbar.forEach((id, i) => {
-      const s = this.hotSlots[i];
-      const n = s.querySelector('.hn')!, q = s.querySelector('.hq')!, c = s.querySelector('.hc') as HTMLElement;
-      if (!id) { n.textContent = i === 0 ? 'Melee' : i === 1 ? 'Staff' : i === 2 ? 'Bow' : ''; q.textContent = ''; c.style.background = 'transparent'; s.classList.add('empty'); s.classList.remove('on', 'none'); return; }
-      const d = item(id);
-      const cnt = inv.count(id);
+    if (key !== this.hotKey) {
+      this.hotKey = key;
+      inv.hotbar.forEach((id, i) => {
+        const s = this.hotSlots[i];
+        const ic = s.querySelector('.hi') as HTMLElement, n = s.querySelector('.hn')!, q = s.querySelector('.hq')!;
+        if (!id) {
+          ic.textContent = i === 0 ? '⚔' : i === 1 ? '✶' : i === 2 ? '➶' : '';
+          ic.style.color = '';
+          n.textContent = i === 0 ? 'Melee' : i === 1 ? 'Staff' : i === 2 ? 'Bow' : 'Empty';
+          q.textContent = '';
+          s.classList.add('empty'); s.classList.remove('on', 'none');
+          return;
+        }
+        const d = item(id);
+        const cnt = inv.count(id);
+        s.classList.remove('empty');
+        s.classList.toggle('on', Object.values(inv.equipped).includes(id));
+        s.classList.toggle('none', cnt <= 0);
+        ic.textContent = itemGlyph(d);
+        ic.style.color = hex(d.color);
+        n.textContent = d.name.replace(/^(Minor |Spell Tome: )/, '').replace(/ Potion$/, '');
+        q.textContent = d.weapon ? '' : `${cnt}`;
+      });
+    }
+    // spell bar: readied spell, cooldown sweep, not enough magicka
+    const st = g.stats;
+    const cdMax = st.activeSpell ? SPELLS[st.activeSpell].cooldown : 1;
+    const cd = Math.max(0, g.player.spellCd) / cdMax;
+    const skey = st.spellbar.join('|') + st.activeSpell + Math.round(cd * 30) + '|' + Math.floor(st.magicka);
+    if (skey === this.spellKey) return;
+    this.spellKey = skey;
+    st.spellbar.forEach((id, i) => {
+      const s = this.spellSlots[i];
+      const ic = s.querySelector('.hi') as HTMLElement, n = s.querySelector('.hn')!, q = s.querySelector('.hq')!, c = s.querySelector('.hcd') as HTMLElement;
+      if (!id) { ic.textContent = ''; n.textContent = 'Empty'; q.textContent = ''; c.style.height = '0'; s.classList.add('empty'); s.classList.remove('on', 'none'); s.style.removeProperty('--sc'); return; }
+      const sp = SPELLS[id];
       s.classList.remove('empty');
-      s.classList.toggle('on', inv.equipped.weapon === id || inv.equipped.shield === id || Object.values(inv.equipped).includes(id) && !d.weapon);
-      s.classList.toggle('none', cnt <= 0);
-      n.textContent = d.name.replace(/^(Minor |Spell Tome: )/, '').replace(/ Potion$/, '');
-      q.textContent = d.weapon || cnt <= 1 ? (cnt <= 0 ? '0' : '') : `${cnt}`;
-      c.style.background = '#' + d.color.toString(16).padStart(6, '0');
+      s.style.setProperty('--sc', hex(sp.color));
+      ic.textContent = SPELL_GLYPH[id] ?? '✦';
+      n.textContent = sp.name;
+      q.textContent = `${sp.cost}`;
+      s.classList.toggle('on', st.activeSpell === id);
+      s.classList.toggle('none', st.magicka < sp.cost);
+      c.style.height = `${cd * 100}%`;
     });
   }
 
@@ -256,13 +310,12 @@ export class HUD {
     // equipment box
     const w = g.inv.equipped.weapon ? item(g.inv.equipped.weapon) : null;
     const ammo = g.inv.equipped.ammo;
-    const key = `${w?.id}|${ammo}|${ammo ? g.inv.count(ammo) : 0}|${st.activeSpell}|${g.inv.equipped.shield}`;
+    const key = `${w?.id}|${ammo}|${ammo ? g.inv.count(ammo) : 0}|${g.inv.equipped.shield}`;
     if (key !== this.lastEquipKey) {
       this.lastEquipKey = key;
-      let h = `<div><span class="lbl">Right </span>${w ? w.name : 'Fists'}</div>`;
-      if (w?.weapon?.kind === 'bow') h += `<div><span class="lbl">Ammo </span>${ammo ? `${item(ammo).name} (${g.inv.count(ammo)})` : 'None'}</div>`;
-      if (g.inv.equipped.shield) h += `<div><span class="lbl">Left </span>${item(g.inv.equipped.shield).name}</div>`;
-      if (st.activeSpell) h += `<div><span class="lbl">Spell [F] </span>${SPELLS[st.activeSpell].name}</div>`;
+      let h = `<div><span class="lbl">Right</span>${w ? w.name : 'Fists'}</div>`;
+      if (w?.weapon?.kind === 'bow') h += `<div><span class="lbl">Ammo</span>${ammo ? `${item(ammo).name} (${g.inv.count(ammo)})` : 'None'}</div>`;
+      if (g.inv.equipped.shield) h += `<div><span class="lbl">Left</span>${item(g.inv.equipped.shield).name}</div>`;
       this.equip.innerHTML = h;
     }
     // clock

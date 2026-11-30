@@ -11,11 +11,11 @@ export type Quality = 'low' | 'medium' | 'high';
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
-    saturation: { value: 1.22 },
-    contrast: { value: 1.1 },
-    vignette: { value: 0.32 },
-    tint: { value: new THREE.Color(1.0, 0.98, 0.94) },
-    shadowTint: { value: new THREE.Color(0.92, 0.96, 1.06) },
+    saturation: { value: 0.98 },
+    contrast: { value: 1.04 },
+    vignette: { value: 0.26 },
+    tint: { value: new THREE.Color(1.0, 0.985, 0.96) },
+    shadowTint: { value: new THREE.Color(0.96, 0.98, 1.02) },
     damage: { value: 0 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,

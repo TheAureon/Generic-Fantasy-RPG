@@ -10,6 +10,7 @@ import { buildItemMesh } from '../render/ItemMeshes';
 import { boxGeo, mat, mesh, sphereGeo } from '../render/Materials';
 import type { Enemy } from './Enemy';
 import { WATER_LEVEL } from '../data/world';
+import { HOTBAR_SIZE } from '../game/Inventory';
 
 interface Attack {
   t: number;
@@ -52,7 +53,6 @@ export class Player extends Actor {
   slowed = 0;
   poisoned = 0;
   hitstop = 0;
-  wheel: { x: number; y: number; sel: number } | null = null;
   // first-person viewmodel
   viewScene = new THREE.Scene();
   vmRoot = new THREE.Group();
@@ -176,7 +176,7 @@ export class Player extends Actor {
 
     // ---- look
     const sens = g.settings.sensitivity * 0.0022;
-    if (inp.enabled && inp.locked && !this.wheel) {
+    if (inp.enabled && inp.locked) {
       this.camYaw -= inp.dx * sens;
       this.camPitch -= inp.dy * sens * (g.settings.invertY ? -1 : 1);
     }
@@ -220,27 +220,18 @@ export class Player extends Actor {
     }
     if (this.attack) this.updateAttack(dt);
 
-    // hotbar (1-8): swap weapons / use items
-    for (let i = 0; i < 8; i++) {
+    // hotbar (1-5): swap weapons / use items
+    for (let i = 0; i < HOTBAR_SIZE; i++) {
       if (inp.keyPressed(`Digit${i + 1}`) && !this.attack) { this.bowDraw = -1; g.useHotbar(i); }
     }
-    // spell wheel: hold R, point, release to choose
-    if (inp.key('KeyR') && st.spells.length && !this.dead) {
-      if (!this.wheel) { this.wheel = { x: 0, y: 0, sel: Math.max(0, st.spells.indexOf(st.activeSpell!)) }; }
-      this.wheel.x += inp.dx; this.wheel.y += inp.dy;
-      const len = Math.hypot(this.wheel.x, this.wheel.y);
-      if (len > 25) {
-        const a = Math.atan2(this.wheel.x, -this.wheel.y);
-        const n = st.spells.length;
-        this.wheel.sel = ((Math.round((a / (Math.PI * 2)) * n) % n) + n) % n;
-        if (len > 160) { this.wheel.x *= 160 / len; this.wheel.y *= 160 / len; }
-      }
-      g.ui.hud.showWheel(st.spells, this.wheel.sel);
-    } else if (this.wheel) {
-      st.activeSpell = st.spells[this.wheel.sel] ?? st.activeSpell;
-      if (st.activeSpell) g.notify(`Spell ready: ${SPELLS[st.activeSpell].name}`, 'info');
-      this.wheel = null;
-      g.ui.hud.showWheel(null, 0);
+    // spell bar (6-0): ready and cast that spell; F recasts the readied spell
+    for (let i = 0; i < 5; i++) {
+      if (!inp.keyPressed(`Digit${(i + 6) % 10}`)) continue;
+      const id = st.spellbar[i];
+      if (!id) { g.notify('No spell on that key. Assign one in the Magic tab (P).', 'warn'); continue; }
+      st.activeSpell = id;
+      g.ui.hud.pulseSpell(i);
+      if (!this.busy && !this.swimming) this.beginCast();
     }
     if (inp.keyPressed('KeyF') && !this.busy && !this.swimming) this.beginCast();
     if (this.casting) {

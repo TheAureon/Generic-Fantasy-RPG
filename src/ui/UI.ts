@@ -1,7 +1,7 @@
 import type { Game } from '../game/Game';
 import { HUD } from './HUD';
 import { ITEMS, item, type ItemDef, type ItemType } from '../data/items';
-import { SPELLS } from '../data/spells';
+import { SPELLS, type SpellId } from '../data/spells';
 import { PERKS, RACES, SKILL_DESC, SKILL_IDS, SKILL_NAMES, HAIR_COLORS, CLOTH_COLORS, HAIR_STYLES, type RaceId } from '../data/skills';
 import { QUESTS, TOTAL_CRYSTALS } from '../data/quests';
 import { POIS, WORLD_HALF } from '../data/world';
@@ -25,6 +25,7 @@ export class UI {
   private tab = 'items';
   private cat = 'all';
   private selItem: string | null = null;
+  private selSpell: SpellId | null = null;
   private selQuest: string | null = null;
   private dialogue: { name: string; title?: string; tree: DTree; node: string; npcId?: string } | null = null;
   private tradeId: string | null = null;
@@ -80,8 +81,12 @@ export class UI {
       return;
     }
     if (this.mode === 'journal' && ['Escape', 'Tab', 'KeyI'].includes(e.code)) { this.close(); return; }
-    if (this.mode === 'journal' && this.tab === 'items' && /^Digit[1-8]$/.test(e.code) && this.selItem && g.inv.count(this.selItem) > 0) {
+    if (this.mode === 'journal' && this.tab === 'items' && /^Digit[1-5]$/.test(e.code) && this.selItem && g.inv.count(this.selItem) > 0) {
       this.toHotbar(this.selItem, parseInt(e.code.slice(5), 10) - 1);
+      return;
+    }
+    if (this.mode === 'journal' && this.tab === 'magic' && /^Digit[06-9]$/.test(e.code) && this.selSpell) {
+      this.toSpellbar(this.selSpell, (parseInt(e.code.slice(5), 10) + 4) % 10);
       return;
     }
     if (this.mode === 'journal' && (e.code === 'KeyJ' || e.code === 'KeyM' || e.code === 'KeyK' || e.code === 'KeyP')) {
@@ -248,7 +253,7 @@ export class UI {
     const rows = [
       ['W A S D', 'Move'], ['Mouse', 'Look'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['C / Ctrl', 'Sneak'], ['Q / Alt', 'Dodge roll'],
       ['LMB', 'Attack (hold: power attack) / draw bow'], ['RMB', 'Block (tap just before a hit to parry) / aim'], ['F', 'Cast selected spell'],
-      ['1–8', 'Hotbar: swap weapon (1 melee, 2 staff, 3 bow) / use item'], ['Hold R', 'Spell wheel (move mouse, release)'], ['E', 'Interact / talk / loot'], ['Z / MMB', 'Lock on to target'], ['V / Wheel', 'Toggle first / third person, zoom'],
+      ['1–5', 'Hotbar: 1 melee, 2 staff, 3 bow, 4–5 items'], ['6–0', 'Cast the spell on that key'], ['E', 'Interact / talk / loot'], ['Z / MMB', 'Lock on to target'], ['V / Wheel', 'Toggle first / third person, zoom'],
       ['Tab / I', 'Inventory'], ['P', 'Magic'], ['K', 'Skills & perks'], ['J', 'Quest journal'], ['M', 'Map (click to fast travel)'],
       ['T', 'Wait'], ['F5 / F9', 'Quick save / quick load'], ['R', 'Take all (when looting)'], ['Esc', 'Pause'],
     ];
@@ -390,7 +395,7 @@ export class UI {
       return `<div style="margin-top:12px"><button class="btn small" data-hot="${d.id}">${inv.hotbar[slot] === d.id ? `On hotbar (${slot + 1})` : `Put on hotbar (${slot + 1})`}</button></div>`;
     }
     const at = inv.hotbar.indexOf(d.id);
-    return `<div style="margin-top:12px" class="hint">Hotbar: ${[4, 5, 6, 7, 8].map((k) => `<button class="btn small" data-hot="${d.id}" data-slot="${k - 1}" style="${at === k - 1 ? 'color:var(--gold);border-color:var(--gold)' : ''}">${k}</button>`).join(' ')}</div>`;
+    return `<div style="margin-top:12px" class="hint">Hotbar: ${[4, 5].map((k) => `<button class="btn small" data-hot="${d.id}" data-slot="${k - 1}" style="${at === k - 1 ? 'color:var(--gold);border-color:var(--gold)' : ''}">${k}</button>`).join(' ')}</div>`;
   }
 
   private renderItems(tb: HTMLElement, fh: HTMLElement) {
@@ -411,7 +416,7 @@ export class UI {
         <div style="margin-top:18px" class="stat">Carry weight <b style="color:${this.g.player.overEncumbered ? '#f88' : ''}">${Math.round(inv.weight)} / ${Math.round(this.g.player.carryMax)}</b></div>
         <div class="stat">Armour rating <b>${this.g.stats.armorRating}</b></div>
       </div>`;
-    fh.innerHTML = '<span>Click: use / equip</span><span>Hover + 1-8: put on hotbar</span><span>Right-click: drop</span><span>Tab: close</span>';
+    fh.innerHTML = '<span>Click: use / equip</span><span>Hover + 4-5: put on hotbar</span><span>Right-click: drop</span><span>Tab: close</span>';
     tb.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-hot]');
       if (b) this.toHotbar(b.dataset.hot!, b.dataset.slot ? +b.dataset.slot : undefined);
@@ -429,25 +434,42 @@ export class UI {
     });
   }
 
+  private toSpellbar(id: SpellId, slot?: number) {
+    const st = this.g.stats;
+    const at = st.addToSpellbar(id, slot);
+    if (at < 0) { this.g.notify('Spell bar is full. Pick a key for it.', 'warn'); return; }
+    this.g.notify(`${SPELLS[id].name} set to key ${(at + 6) % 10}`, 'info');
+    this.g.audio.play('click');
+    this.openJournal('magic');
+  }
+
   private renderMagic(tb: HTMLElement, fh: HTMLElement) {
     const st = this.g.stats;
-    const sel = st.activeSpell;
+    if (!this.selSpell || !st.spells.includes(this.selSpell)) this.selSpell = st.activeSpell ?? st.spells[0] ?? null;
+    const sel = this.selSpell;
+    const keyOf = (id: SpellId) => { const i = st.spellbar.indexOf(id); return i >= 0 ? `<span class="keycap">${(i + 6) % 10}</span>` : ''; };
     tb.innerHTML = `
       <div class="col list">
-        ${st.spells.length ? st.spells.map((id, i) => {
+        <div class="spellbar-edit">${st.spellbar.map((id, i) => `<div class="sbslot ${id ? '' : 'empty'}" ${id ? `style="--sc:#${SPELLS[id].color.toString(16).padStart(6, '0')}"` : ''}><span class="keycap">${(i + 6) % 10}</span>${id ? SPELLS[id].name : '—'}</div>`).join('')}</div>
+        ${st.spells.length ? st.spells.map((id) => {
           const s = SPELLS[id];
-          return `<div class="irow ${id === sel ? 'eq' : ''}" data-v="${id}"><span>${i + 1}. ${s.name}</span><span class="q">${s.cost} magicka</span></div>`;
+          return `<div class="irow ${id === sel ? 'sel' : ''} ${id === st.activeSpell ? 'eq' : ''}" data-v="${id}"><span>${keyOf(id)}${s.name}</span><span class="q">${s.cost} magicka</span></div>`;
         }).join('') : '<div class="hint">You know no spells. Read spell tomes to learn them.</div>'}
       </div>
       <div class="col detail">${sel ? `<h3>${SPELLS[sel].name}</h3>
         <div class="stat">School <b>${SPELLS[sel].school === 'destruction' ? 'Destruction' : 'Restoration'}</b></div>
         <div class="stat">Cost <b>${SPELLS[sel].cost}</b></div>
         ${SPELLS[sel].damage ? `<div class="stat">Damage <b>${SPELLS[sel].damage}</b></div>` : ''}
-        <div class="d">${SPELLS[sel].desc}</div>` : ''}
+        <div class="d">${SPELLS[sel].desc}</div>
+        <div style="margin-top:12px" class="hint">Spell key: ${[6, 7, 8, 9, 0].map((k, i) => `<button class="btn small" data-sk="${i}" style="${st.spellbar[i] === sel ? 'color:var(--gold);border-color:var(--gold)' : ''}">${k}</button>`).join(' ')}</div>` : ''}
         <div class="stat" style="margin-top:16px">Magicka <b>${Math.round(st.magicka)} / ${st.maxMagicka}</b></div>
       </div>`;
-    fh.innerHTML = '<span>Click: set active spell</span><span>F: cast in game</span><span>Hold R: spell wheel</span>';
-    tb.querySelectorAll<HTMLElement>('.irow').forEach((b) => b.addEventListener('click', () => { st.activeSpell = b.dataset.v as typeof st.activeSpell; this.openJournal('magic'); }));
+    fh.innerHTML = '<span>Click: select / ready spell</span><span>Hover + 6-0: assign key</span><span>6-0: cast in game · F: recast readied</span>';
+    tb.querySelectorAll<HTMLElement>('.irow').forEach((b) => {
+      b.addEventListener('mouseenter', () => { this.selSpell = b.dataset.v as SpellId; });
+      b.addEventListener('click', () => { st.activeSpell = b.dataset.v as SpellId; this.selSpell = st.activeSpell; this.openJournal('magic'); });
+    });
+    tb.querySelectorAll<HTMLElement>('[data-sk]').forEach((b) => b.addEventListener('click', () => { if (sel) this.toSpellbar(sel, parseInt(b.dataset.sk!, 10)); }));
   }
 
   private renderSkills(tb: HTMLElement, fh: HTMLElement) {
