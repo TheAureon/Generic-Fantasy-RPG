@@ -1,4 +1,4 @@
-# Emberlands — a low-poly fantasy RPG
+# Golden Legend — a low-poly fantasy RPG
 
 An open-world action RPG in the spirit of the Elder Scrolls games and Zelda, built with
 **Three.js + TypeScript + Vite**. Terrain, buildings, music and sound effects are procedural.

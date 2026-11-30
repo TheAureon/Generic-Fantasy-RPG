@@ -111,7 +111,7 @@ export class UI {
   // ---------------------------------------------------------------- loading
   loading(text: string) {
     this.mode = 'loading';
-    this.layer.innerHTML = `<div class="loading"><h1 class="cinzel">The Emberlands</h1><p>${text}</p></div>`;
+    this.layer.innerHTML = `<div class="loading"><h1 class="cinzel">Golden Legend</h1><p>${text}</p></div>`;
   }
 
   // ------------------------------------------------------------- main menu
@@ -120,7 +120,7 @@ export class UI {
     const has = this.g.saveExists();
     this.open('main', `
       <div class="mainmenu">
-        <div class="title"><small>A Tale of the</small>Emberlands</div>
+        <div class="title"><small>A Tale of the Emberlands</small>Golden Legend</div>
         <div class="menu">
           ${has ? '<button class="btn" data-a="continue">Continue</button>' : ''}
           <button class="btn" data-a="new">New Game</button>
