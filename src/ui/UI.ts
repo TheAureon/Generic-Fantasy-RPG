@@ -80,6 +80,10 @@ export class UI {
       return;
     }
     if (this.mode === 'journal' && ['Escape', 'Tab', 'KeyI'].includes(e.code)) { this.close(); return; }
+    if (this.mode === 'journal' && this.tab === 'items' && /^Digit[1-8]$/.test(e.code) && this.selItem && g.inv.count(this.selItem) > 0) {
+      this.toHotbar(this.selItem, parseInt(e.code.slice(5), 10) - 1);
+      return;
+    }
     if (this.mode === 'journal' && (e.code === 'KeyJ' || e.code === 'KeyM' || e.code === 'KeyK' || e.code === 'KeyP')) {
       const t = { KeyJ: 'quests', KeyM: 'map', KeyK: 'skills', KeyP: 'magic' }[e.code]!;
       if (this.tab === t) this.close(); else this.openJournal(t);
@@ -244,7 +248,7 @@ export class UI {
     const rows = [
       ['W A S D', 'Move'], ['Mouse', 'Look'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['C / Ctrl', 'Sneak'], ['Q / Alt', 'Dodge roll'],
       ['LMB', 'Attack (hold: power attack) / draw bow'], ['RMB', 'Block (tap just before a hit to parry) / aim'], ['F', 'Cast selected spell'],
-      ['1–6', 'Select spell'], ['E', 'Interact / talk / loot'], ['Z / MMB', 'Lock on to target'], ['V / Wheel', 'Toggle first / third person, zoom'],
+      ['1–8', 'Hotbar: swap weapon (1 melee, 2 staff, 3 bow) / use item'], ['Hold R', 'Spell wheel (move mouse, release)'], ['E', 'Interact / talk / loot'], ['Z / MMB', 'Lock on to target'], ['V / Wheel', 'Toggle first / third person, zoom'],
       ['Tab / I', 'Inventory'], ['P', 'Magic'], ['K', 'Skills & perks'], ['J', 'Quest journal'], ['M', 'Map (click to fast travel)'],
       ['T', 'Wait'], ['F5 / F9', 'Quick save / quick load'], ['R', 'Take all (when looting)'], ['Esc', 'Pause'],
     ];
@@ -366,6 +370,29 @@ export class UI {
     return h;
   }
 
+  /** Assign an item to the hotbar from the inventory screen. */
+  private toHotbar(id: string, slot?: number) {
+    const g = this.g;
+    const d = item(id);
+    if (!d.weapon && slot !== undefined && slot < 3) { g.notify('Slots 1-3 hold your melee weapon, staff and bow.', 'warn'); return; }
+    const at = g.inv.assignHotbar(id, slot);
+    if (at < 0) { g.notify(`${d.name} can't go on the hotbar.`, 'warn'); return; }
+    g.notify(`${d.name} set to hotbar key ${at + 1}`, 'info');
+    g.audio.play('click');
+    this.openJournal('items');
+  }
+
+  private hotbarButtons(d: ItemDef) {
+    const inv = this.g.inv;
+    if (d.type === 'quest' || d.type === 'misc') return '';
+    if (d.weapon) {
+      const slot = d.weapon.kind === 'bow' ? 2 : d.weapon.kind === 'staff' ? 1 : 0;
+      return `<div style="margin-top:12px"><button class="btn small" data-hot="${d.id}">${inv.hotbar[slot] === d.id ? `On hotbar (${slot + 1})` : `Put on hotbar (${slot + 1})`}</button></div>`;
+    }
+    const at = inv.hotbar.indexOf(d.id);
+    return `<div style="margin-top:12px" class="hint">Hotbar: ${[4, 5, 6, 7, 8].map((k) => `<button class="btn small" data-hot="${d.id}" data-slot="${k - 1}" style="${at === k - 1 ? 'color:var(--gold);border-color:var(--gold)' : ''}">${k}</button>`).join(' ')}</div>`;
+  }
+
   private renderItems(tb: HTMLElement, fh: HTMLElement) {
     const inv = this.g.inv;
     const cats = [['all', 'All'], ['weapons', 'Weapons'], ['apparel', 'Apparel'], ['consumables', 'Potions & Food'], ['books', 'Books'], ['misc', 'Misc']];
@@ -380,18 +407,22 @@ export class UI {
           return `<div class="irow ${inv.isEquipped(s.id) ? 'eq' : ''}" data-a="use" data-v="${s.id}" data-r="${s.id}"><span>${d.name}</span><span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></div>`;
         }).join('') : '<div class="hint">Nothing here.</div>'}
       </div>
-      <div class="col detail">${sel ? `<h3>${sel.name}</h3>${this.itemStats(sel)}` : ''}
+      <div class="col detail">${sel ? `<h3>${sel.name}</h3>${this.itemStats(sel)}${this.hotbarButtons(sel)}` : ''}
         <div style="margin-top:18px" class="stat">Carry weight <b style="color:${this.g.player.overEncumbered ? '#f88' : ''}">${Math.round(inv.weight)} / ${Math.round(this.g.player.carryMax)}</b></div>
         <div class="stat">Armour rating <b>${this.g.stats.armorRating}</b></div>
       </div>`;
-    fh.innerHTML = '<span>Click: use / equip</span><span>Right-click: drop</span><span>Tab: close</span>';
+    fh.innerHTML = '<span>Click: use / equip</span><span>Hover + 1-8: put on hotbar</span><span>Right-click: drop</span><span>Tab: close</span>';
+    tb.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-hot]');
+      if (b) this.toHotbar(b.dataset.hot!, b.dataset.slot ? +b.dataset.slot : undefined);
+    });
     tb.querySelectorAll<HTMLElement>('[data-a=cat]').forEach((b) => b.addEventListener('click', () => { this.cat = b.dataset.v!; this.renderTab(); }));
     tb.querySelectorAll<HTMLElement>('[data-a=use]').forEach((b) => {
       b.addEventListener('mouseenter', () => {
         this.selItem = b.dataset.v!;
         const d = item(this.selItem);
         const det = tb.querySelector<HTMLElement>('.detail')!;
-        det.innerHTML = `<h3>${d.name}</h3>${this.itemStats(d)}<div style="margin-top:18px" class="stat">Carry weight <b>${Math.round(inv.weight)} / ${Math.round(this.g.player.carryMax)}</b></div><div class="stat">Armour rating <b>${this.g.stats.armorRating}</b></div>`;
+        det.innerHTML = `<h3>${d.name}</h3>${this.itemStats(d)}${this.hotbarButtons(d)}<div style="margin-top:18px" class="stat">Carry weight <b>${Math.round(inv.weight)} / ${Math.round(this.g.player.carryMax)}</b></div><div class="stat">Armour rating <b>${this.g.stats.armorRating}</b></div>`;
       });
       b.addEventListener('click', () => { this.g.useItem(b.dataset.v!); this.selItem = b.dataset.v!; this.openJournal('items'); });
       b.addEventListener('contextmenu', (e) => { e.preventDefault(); this.g.dropItem(b.dataset.v!); this.openJournal('items'); });
@@ -415,7 +446,7 @@ export class UI {
         <div class="d">${SPELLS[sel].desc}</div>` : ''}
         <div class="stat" style="margin-top:16px">Magicka <b>${Math.round(st.magicka)} / ${st.maxMagicka}</b></div>
       </div>`;
-    fh.innerHTML = '<span>Click: set active spell</span><span>F: cast in game</span><span>1–6: quick select</span>';
+    fh.innerHTML = '<span>Click: set active spell</span><span>F: cast in game</span><span>Hold R: spell wheel</span>';
     tb.querySelectorAll<HTMLElement>('.irow').forEach((b) => b.addEventListener('click', () => { st.activeSpell = b.dataset.v as typeof st.activeSpell; this.openJournal('magic'); }));
   }
 

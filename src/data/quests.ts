@@ -103,6 +103,41 @@ export const QUESTS: Record<string, QuestDef> = {
       100: { text: 'Skyrend has fallen. The skies are clear.' },
     },
   },
+  goblins: {
+    id: 'goblins', name: 'Teeth in the Nets', giver: 'fenna', kind: 'side',
+    summary: 'Goblins from Gnarlroot Warren, south of Saltmere, raid the fishers\' nets and drying racks. Their self-styled king, Snagtooth, leads them.',
+    stages: {
+      10: { text: 'Slay Snagtooth at Gnarlroot Warren.', marker: poi('gnarlroot') },
+      20: { text: 'Return to Fenna in Saltmere.', marker: npc('fenna') },
+      100: { text: 'The nets of Saltmere are safe again.' },
+    },
+  },
+  shores: {
+    id: 'shores', name: 'Restless Shores', giver: 'aldric', kind: 'side',
+    summary: 'Brother Aldric says three old wayshrines around the lake have been defiled, and drowned spirits gather at them. Clear the spirits away, then pray at each shrine to reconsecrate it.',
+    stages: {
+      10: { text: 'Reconsecrate the lake wayshrines', marker: (g) => g.nextWayshrine() },
+      20: { text: 'Return to Brother Aldric in Saltmere.', marker: npc('aldric') },
+      100: { text: 'The shores of Mirrorlake are at peace.' },
+    },
+  },
+  silver: {
+    id: 'silver', name: 'Silver for Saltmere', giver: 'oswin', kind: 'side',
+    summary: 'Oswin the trader needs silver to mend the hamlet\'s chapel bell. Silver ore can be mined at Ironhold Mine and smelted at a forge.',
+    stages: {
+      10: { text: 'Bring 3 silver ingots to Oswin.', marker: (g) => (g.inv.count('silver_ingot') >= 3 ? g.npcPos('oswin') : g.poiPos('ironhold')) },
+      100: { text: 'Saltmere\'s bell rings again.' },
+    },
+  },
+  rift: {
+    id: 'rift', name: 'The Cinder Rift', giver: 'holt', kind: 'side',
+    summary: 'Fire and smoke pour from a fissure in the north-eastern hills. Captain Holt\'s scouts saw demons. Something is holding the Rift open.',
+    stages: {
+      10: { text: 'Close the Cinder Rift by slaying whatever guards it.', marker: (g) => g.enemyPos('malgrath') ?? g.poiPos('cinderrift') },
+      20: { text: 'Report to Captain Holt.', marker: npc('holt') },
+      100: { text: 'The Rift has gone cold.' },
+    },
+  },
   crystals: {
     id: 'crystals', name: 'Vitality Crystals', giver: 'ilsa', kind: 'misc',
     summary: 'Vitality Crystals are scattered across the land. Each one permanently strengthens your body.',
@@ -145,6 +180,8 @@ export function questEvent(g: Game, ev: QuestEvent) {
       }
       if (ev.unique === 'barrow_lord' && q.stage('ember') > 0 && q.stage('ember') < 50) q.set('ember', 50);
       if (ev.unique === 'vessa') { if (q.stage('vessa') === 0) q.start('vessa'); if (q.stage('vessa') < 30) q.set('vessa', 30); }
+      if (ev.unique === 'snagtooth') { if (q.stage('goblins') === 0) q.start('goblins'); if (q.stage('goblins') < 20) q.set('goblins', 20); }
+      if (ev.unique === 'malgrath') { if (q.stage('rift') === 0) q.start('rift'); if (q.stage('rift') < 20) q.set('rift', 20); }
       if (ev.unique === 'skyrend') { if (q.stage('skyrend') === 0) q.start('skyrend'); if (q.stage('skyrend') < 20) q.set('skyrend', 20); }
       g.bounties.onKill(ev.enemy, ev.unique);
       break;

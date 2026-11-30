@@ -34,6 +34,12 @@ export const RIGS: Record<string, RigSpec> = {
   zombie: { model: 'zombie', height: 1.8, idle: 'Idle', walk: 'Walk', run: 'Walk', attack: ['Punch', 'Idle_Attack'], death: 'Death', hit: 'HitReact', walkRef: 1.2, runRef: 2.6, tintAll: 0x9ab89a },
   vessa: { model: 'hooded_adventurer', height: 1.8, ...HERO, idle: 'Idle_Neutral', tints: { LightBrown: 0x3a1a4a, DarkBrown: 0x1a1020, Brown: 0x4a2a5a, Brown2: 0x2a1a30, Metal: 0x6a5a8a }, emissive: { White: 0x6040a0 } },
   wyvern: { model: 'wyvern', height: 3.2, idle: 'Dragon_Flying', walk: 'Dragon_Flying', run: 'Dragon_Flying', attack: ['Dragon_Attack', 'Dragon_Attack2'], death: 'Dragon_Death', hit: 'Dragon_Hit', walkRef: 4, runRef: 10 },
+  goblin: { model: 'goblin', height: 1.35, idle: 'Idle', walk: 'Walk', run: 'Run', attack: ['Attack'], death: 'Death', hit: 'HitRecieve', walkRef: 1.4, runRef: 5 },
+  goblin_shaman: { model: 'goblin', height: 1.35, idle: 'Idle', walk: 'Walk', run: 'Run', attack: ['Attack'], death: 'Death', hit: 'HitRecieve', walkRef: 1.4, runRef: 5, tintAll: 0xb0a0e0 },
+  snagtooth: { model: 'goblin', height: 2.1, idle: 'Idle', walk: 'Walk', run: 'Run', attack: ['Attack'], death: 'Death', hit: 'HitRecieve', walkRef: 1.8, runRef: 5, tintAll: 0xe0c890 },
+  imp: { model: 'imp', height: 1.3, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Punch', 'Headbutt'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 6 },
+  cinder_demon: { model: 'demon', height: 2.3, ...BRUTE, emissive: { Demon_Main: 0x401000 } },
+  malgrath: { model: 'demon_blue', height: 3.4, ...BRUTE, tints: { BlueDemon_Main: 0x5a1a1a, BlueDemon_Secondary: 0x2a1010 }, emissive: { BlueDemon_Secondary: 0x601800 } },
   // ---- wildlife
   deer: { model: 'deer', height: 1.55, ...BEAST, attack: ['Attack_Headbutt'] },
   stag: { model: 'stag', height: 2.0, ...BEAST, attack: ['Attack_Headbutt'] },

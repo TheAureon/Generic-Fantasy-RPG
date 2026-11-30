@@ -5,7 +5,7 @@ export const CELL = 4; // terrain grid resolution (meters)
 export const WATER_LEVEL = 0;
 
 export type POIKind =
-  | 'village' | 'camp' | 'dungeon' | 'ruin' | 'shrine' | 'stone' | 'lair' | 'farm' | 'tower';
+  | 'village' | 'camp' | 'dungeon' | 'ruin' | 'shrine' | 'stone' | 'lair' | 'farm' | 'tower' | 'mine' | 'rift';
 
 export interface POI {
   id: string;
@@ -31,6 +31,10 @@ export const POIS: POI[] = [
   { id: 'trolllair', name: 'Frostjaw Hollow', kind: 'lair', x: -240, z: -470, flatten: 26, discover: 50 },
   { id: 'spidergrove', name: 'Webwood Thicket', kind: 'lair', x: 430, z: 120, flatten: 20, discover: 45 },
   { id: 'oldruins', name: 'Sunken Keep Ruins', kind: 'ruin', x: -420, z: 330, flatten: 30, discover: 50 },
+  { id: 'saltmere', name: 'Saltmere', kind: 'village', x: 385, z: 250, flatten: 48, discover: 60 },
+  { id: 'gnarlroot', name: 'Gnarlroot Warren', kind: 'camp', x: 470, z: 470, flatten: 34, discover: 55 },
+  { id: 'cinderrift', name: 'The Cinder Rift', kind: 'rift', x: 400, z: -290, flatten: 32, discover: 55 },
+  { id: 'ironhold', name: 'Ironhold Mine', kind: 'mine', x: -330, z: -230, flatten: 26, discover: 45 },
 ];
 
 export const LAKE = { x: 250, z: 230, r: 105 };
@@ -55,4 +59,10 @@ export const ROADS: [number, number][][] = [
   [[-150, -110], [-200, -280], [-240, -470]],
   // ruins
   [[-220, 80], [-330, 210], [-420, 330]],
+  // east road -> Saltmere -> Gnarlroot
+  [[240, 20], [330, 120], [385, 250], [430, 360], [470, 470]],
+  // watchtower -> Cinder Rift
+  [[360, -70], [390, -180], [400, -290]],
+  // warden stones -> Ironhold Mine
+  [[-150, -110], [-250, -170], [-330, -230]],
 ];

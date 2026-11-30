@@ -52,6 +52,7 @@ export class Player extends Actor {
   slowed = 0;
   poisoned = 0;
   hitstop = 0;
+  wheel: { x: number; y: number; sel: number } | null = null;
   // first-person viewmodel
   viewScene = new THREE.Scene();
   vmRoot = new THREE.Group();
@@ -175,7 +176,7 @@ export class Player extends Actor {
 
     // ---- look
     const sens = g.settings.sensitivity * 0.0022;
-    if (inp.enabled && inp.locked) {
+    if (inp.enabled && inp.locked && !this.wheel) {
       this.camYaw -= inp.dx * sens;
       this.camPitch -= inp.dy * sens * (g.settings.invertY ? -1 : 1);
     }
@@ -219,12 +220,27 @@ export class Player extends Actor {
     }
     if (this.attack) this.updateAttack(dt);
 
-    // spells (F) and selection (1-6)
-    for (let i = 0; i < 6; i++) {
-      if (inp.keyPressed(`Digit${i + 1}`) && st.spells[i]) {
-        st.activeSpell = st.spells[i];
-        g.notify(`Spell ready: ${SPELLS[st.spells[i]].name}`, 'info');
+    // hotbar (1-8): swap weapons / use items
+    for (let i = 0; i < 8; i++) {
+      if (inp.keyPressed(`Digit${i + 1}`) && !this.attack) { this.bowDraw = -1; g.useHotbar(i); }
+    }
+    // spell wheel: hold R, point, release to choose
+    if (inp.key('KeyR') && st.spells.length && !this.dead) {
+      if (!this.wheel) { this.wheel = { x: 0, y: 0, sel: Math.max(0, st.spells.indexOf(st.activeSpell!)) }; }
+      this.wheel.x += inp.dx; this.wheel.y += inp.dy;
+      const len = Math.hypot(this.wheel.x, this.wheel.y);
+      if (len > 25) {
+        const a = Math.atan2(this.wheel.x, -this.wheel.y);
+        const n = st.spells.length;
+        this.wheel.sel = ((Math.round((a / (Math.PI * 2)) * n) % n) + n) % n;
+        if (len > 160) { this.wheel.x *= 160 / len; this.wheel.y *= 160 / len; }
       }
+      g.ui.hud.showWheel(st.spells, this.wheel.sel);
+    } else if (this.wheel) {
+      st.activeSpell = st.spells[this.wheel.sel] ?? st.activeSpell;
+      if (st.activeSpell) g.notify(`Spell ready: ${SPELLS[st.activeSpell].name}`, 'info');
+      this.wheel = null;
+      g.ui.hud.showWheel(null, 0);
     }
     if (inp.keyPressed('KeyF') && !this.busy && !this.swimming) this.beginCast();
     if (this.casting) {
@@ -583,6 +599,21 @@ export class Player extends Actor {
         g.audio.play('heal', 0.6);
         st.useSkill('restoration', 4);
         break;
+      case 'holylight': {
+        const heal = def.heal! * (st.has('mender') ? 1.5 : 1);
+        st.health = Math.min(st.maxHealth, st.health + heal);
+        g.effects.ring(this.pos, 0xfff0a0, 70, 2.2);
+        g.effects.heal(this.pos);
+        g.audio.play('heal', 0.9);
+        let hits = 0;
+        for (const e of g.enemies) {
+          if (e.dead || !e.def.undead || e.indoor !== this.indoor || e.distTo(this) > 9) continue;
+          e.takeDamage(def.damage! * mult, { type: 'fire', power: false, sneak: false, fire: 0, from: this.pos });
+          hits++;
+        }
+        st.useSkill('restoration', 3 + hits);
+        break;
+      }
       case 'wisplight':
         this.wispTime = 120;
         g.audio.play('heal', 0.5);

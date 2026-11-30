@@ -659,6 +659,31 @@ export class Enemy extends Actor {
         }
       }
       this.specialCd = 5;
+    } else if (d.id === 'snagtooth') {
+      if (!this.summoned && this.health < this.maxHealth * 0.6) {
+        this.summoned = true;
+        g.notify('Snagtooth calls his warband!', 'warn');
+        g.audio.play('roar', 0.8);
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          g.spawnEnemy({ type: i === 2 ? 'goblin_shaman' : 'goblin', x: this.pos.x + Math.cos(a) * 5, z: this.pos.z + Math.sin(a) * 5, group: this.spec.group }, true);
+        }
+      }
+      this.specialCd = 6;
+    } else if (d.id === 'malgrath') {
+      // fire nova + imps
+      g.effects.fire(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 80);
+      g.effects.ring(this.pos, 0xff5010, 70, 2.4);
+      g.audio.play('explode', 1);
+      if (this.distTo(pl) < 8) pl.takeHit(this.damage * 0.7, this, 'fire');
+      if (!this.summoned && this.health < this.maxHealth * 0.5) {
+        this.summoned = true;
+        g.notify('Malgrath tears open the Rift!', 'warn');
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          g.spawnEnemy({ type: 'imp', x: this.pos.x + Math.cos(a) * 5, z: this.pos.z + Math.sin(a) * 5, group: this.spec.group }, true);
+        }
+      }
     } else if (d.id === 'broodmother') {
       // web spit
       const origin = this.pos.clone().add(new THREE.Vector3(0, 1.2, 0));

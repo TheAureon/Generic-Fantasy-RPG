@@ -1,4 +1,4 @@
-export type SpellId = 'firebolt' | 'frostspike' | 'lightning' | 'heal' | 'stoneskin' | 'wisplight';
+export type SpellId = 'firebolt' | 'frostspike' | 'lightning' | 'heal' | 'stoneskin' | 'wisplight' | 'holylight';
 
 export interface SpellDef {
   id: SpellId;
@@ -24,6 +24,8 @@ export const SPELLS: Record<SpellId, SpellDef> = {
     desc: 'Heals you for 45 health.' },
   stoneskin: { id: 'stoneskin', name: 'Stoneskin', school: 'restoration', cost: 45, kind: 'self', color: 0xb0a080, cooldown: 2,
     desc: 'Your skin hardens, granting +40 armour for 60 seconds.' },
+  holylight: { id: 'holylight', name: 'Holy Light', school: 'restoration', cost: 40, kind: 'self', damage: 45, heal: 20, color: 0xfff0a0, cooldown: 2,
+    desc: 'A burst of sacred light: sears undead within 9 metres for 45 damage and heals you for 20.' },
   wisplight: { id: 'wisplight', name: 'Wisplight', school: 'restoration', cost: 15, kind: 'self', color: 0xd0f0ff, cooldown: 2,
     desc: 'Summons a floating light that follows you for 120 seconds.' },
 };

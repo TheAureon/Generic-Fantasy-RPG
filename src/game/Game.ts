@@ -252,6 +252,21 @@ export class Game implements Notifier {
         action: () => this.useDoor(d.id),
       });
     }
+    // ore veins
+    for (const v of this.structures.veins) {
+      const it = this.addInteractable({
+        id: v.id, kind: 'lever', pos: new THREE.Vector3(v.x, v.y + 0.8, v.z), radius: 2.8, verb: 'Mine', name: v.ore === 'silver_ore' ? 'Silver Vein' : 'Iron Vein', indoor: false, enabled: true,
+        action: () => this.mineVein(v.id),
+      });
+      void it;
+    }
+    // lake wayshrines
+    for (const w of this.structures.wayshrines) {
+      this.addInteractable({
+        id: w.id, kind: 'stone', pos: new THREE.Vector3(w.x, w.y + 1, w.z), radius: 3, verb: 'Pray', name: 'Defiled Wayshrine', indoor: false, enabled: true,
+        action: () => this.prayAt(w.id),
+      });
+    }
     // crafting stations and the notice board
     for (const st of this.structures.stations) {
       const names = { forge: 'Forge', alchemy: 'Alchemy Table', cooking: 'Cooking Pot' } as const;
@@ -394,6 +409,7 @@ export class Game implements Notifier {
     st.look = { skin: s.skin, hair: s.hair, hairStyle: s.hairStyle, beard: s.beard, cloth: s.cloth, body: s.body ?? 'm' };
     st.applyRace(s.race);
     this.inv.items = [];
+    this.inv.hotbar = new Array(8).fill(null);
     this.inv.gold = 25;
     this.inv.add('iron_sword');
     this.inv.add('hunting_bow');
@@ -406,6 +422,8 @@ export class Game implements Notifier {
     if (s.race === 'dwarf') this.inv.add('wooden_shield');
     if (s.race === 'orc') this.inv.add('iron_warhammer');
     this.inv.equipped = { weapon: s.race === 'orc' ? 'iron_warhammer' : 'iron_sword', shield: s.race === 'dwarf' ? 'wooden_shield' : null, head: null, body: s.race === 'elf' ? 'mage_robe' : 'cloth_tunic', amulet: null, ring: null, ammo: 'iron_arrow' };
+    this.inv.stowedShield = null;
+    this.inv.hotbar = [this.inv.equipped.weapon, null, 'hunting_bow', 'potion_health_minor', 'bread', 'apple', null, null];
     this.hours = 8.5;
     this.day = 1;
     if (this.preview) { this.scene.remove(this.preview.root); this.preview = null; }
@@ -418,6 +436,8 @@ export class Game implements Notifier {
     this.player.view = 'third';
     this.resetEnemies();
     this.bounties.load(undefined);
+    this.veinRegrow = {};
+    this.refreshVeins();
     this.start();
     this.ui.hud.subtitle('Narrator', `${s.name}, after many days on the road, the village of Oakvale lies just ahead. Perhaps someone there needs help...`);
     setTimeout(() => this.notify('Press Tab for inventory, J for quests, M for the map, Esc for controls.', 'info'), 1500);
@@ -552,6 +572,74 @@ export class Game implements Notifier {
     const p = this.player.pos.clone().add(new THREE.Vector3(Math.sin(this.player.yaw) * 0.8, 0.05, Math.cos(this.player.yaw) * 0.8));
     p.y = this.col.groundAt(p.x, p.z, this.player.pos.y + 0.5) + 0.05;
     this.addPickup(`drop_${this.dropN++}`, id, 1, p, this.player.indoor);
+  }
+
+  // ---------------------------------------------------------- mining/shrines
+  /** vein id -> day it regrows */
+  veinRegrow: Record<string, number> = {};
+
+  mineVein(id: string) {
+    const v = this.structures.veins.find((x) => x.id === id)!;
+    if ((this.veinRegrow[id] ?? 0) > this.day) { this.notify('This vein is exhausted. It will be workable again in a few days.', 'warn'); return; }
+    if (this.player.combatTimer > 0) { this.notify('You cannot mine with enemies nearby.', 'warn'); return; }
+    const n = 2 + Math.floor(Math.random() * 2);
+    this.fadeOut(() => {
+      this.giveItem(v.ore, n);
+      this.veinRegrow[id] = this.day + 3;
+      this.refreshVeins();
+      this.advanceHours(0.5);
+      this.stats.useSkill('armor', 0.5);
+      this.stats.addXP(4);
+    });
+    this.audio.play('hit');
+  }
+
+  refreshVeins() {
+    for (const v of this.structures.veins) {
+      const ready = (this.veinRegrow[v.id] ?? 0) <= this.day;
+      v.bits.visible = ready;
+      const it = this.interactables.find((x) => x.id === v.id);
+      if (it) it.name = `${v.ore === 'silver_ore' ? 'Silver' : 'Iron'} Vein${ready ? '' : ' (Exhausted)'}`;
+    }
+  }
+
+  prayAt(id: string) {
+    const q = this.quests;
+    const it = this.interactables.find((x) => x.id === id)!;
+    if (this.flags[`prayed_${id}`]) { this.notify('This shrine is already at peace.', 'info'); return; }
+    const near = this.enemies.some((e) => !e.dead && e.def.id === 'ghost' && e.pos.distanceTo(it.pos) < 22);
+    if (near) { this.notify('The drowned spirits will not let you pray. Drive them off first.', 'warn'); return; }
+    if (q.stage('shores') === 0) { this.notify('A cold presence lingers here. Perhaps the priest in Saltmere knows more.', 'info'); return; }
+    this.flags[`prayed_${id}`] = true;
+    it.name = 'Consecrated Wayshrine';
+    this.effects.ring(it.pos.clone().setY(it.pos.y - 0.8), 0x80e0ff, 60, 1.6);
+    this.audio.play('discover');
+    const done = this.structures.wayshrines.filter((w) => this.flags[`prayed_${w.id}`]).length;
+    this.notify(`Wayshrines reconsecrated: ${done}/3`, 'quest');
+    if (done >= 3 && q.stage('shores') === 10) q.set('shores', 20);
+  }
+
+  nextWayshrine() {
+    const w = this.structures.wayshrines.find((x) => !this.flags[`prayed_${x.id}`]);
+    return w ? new THREE.Vector3(w.x, w.y, w.z) : null;
+  }
+
+  // --------------------------------------------------------------- hotbar
+  useHotbar(i: number) {
+    const id = this.inv.hotbar[i];
+    if (!id) return;
+    const def = item(id);
+    if (def.weapon) {
+      if (this.inv.equipped.weapon === id || this.inv.count(id) <= 0) return;
+      this.inv.equip(id);
+      this.player.refreshEquipment();
+      this.audio.play('equip');
+      this.ui.hud.pulseHotbar(i);
+      return;
+    }
+    if (this.inv.count(id) <= 0) { this.notify(`No ${def.name} left.`, 'warn'); return; }
+    this.useItem(id);
+    this.ui.hud.pulseHotbar(i);
   }
 
   // ------------------------------------------------------------- crafting
@@ -798,7 +886,7 @@ export class Game implements Notifier {
       if (i > 0) this.input.endFrame(); // key presses and mouse moves count once
       this.time += dt;
       setWorldTime(this.time);
-      if (this.started && !this.ui.paused) this.update(dt);
+      if (this.started && !this.ui.paused) this.update(this.player?.wheel ? dt * 0.25 : dt);
       else this.idle(dt);
     }
     this.render();
@@ -1075,6 +1163,7 @@ export class Game implements Notifier {
       merchants: this.merchants,
       enemyMap: Object.fromEntries(this.spawnEnemies.map((e, i) => [this.spawnKey(i), e && e.dead ? this.respawnDay[i] || -1 : 0]).filter(([, v]) => v)),
       bounties: this.bounties.serialize(),
+      veins: this.veinRegrow,
     };
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -1131,6 +1220,9 @@ export class Game implements Notifier {
       }
     });
     this.bounties.load(data.bounties);
+    this.veinRegrow = data.veins ?? {};
+    this.refreshVeins();
+    for (const w of this.structures.wayshrines) { const it = this.interactables.find((x) => x.id === w.id); if (it) it.name = this.flags[`prayed_${w.id}`] ? 'Consecrated Wayshrine' : 'Defiled Wayshrine'; }
     const p = this.player;
     p.revive();
     this.stats.load(data.stats);

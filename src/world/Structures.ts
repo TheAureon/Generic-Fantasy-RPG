@@ -34,6 +34,8 @@ export class Structures {
   stonePositions: Record<string, THREE.Vector3> = {};
   stations: { id: string; kind: 'forge' | 'alchemy' | 'cooking'; x: number; y: number; z: number }[] = [];
   board = new THREE.Vector3();
+  veins: { id: string; ore: 'iron_ore' | 'silver_ore'; x: number; y: number; z: number; bits: THREE.Group }[] = [];
+  wayshrines: { id: string; x: number; y: number; z: number }[] = [];
   private rng = new RNG(77);
 
   constructor(private terrain: Terrain, col: Collision) {
@@ -57,6 +59,11 @@ export class Structures {
     this.roadside();
     this.wildlife();
     this.expansion();
+    this.saltmere();
+    this.gnarlroot();
+    this.cinderRift();
+    this.ironhold();
+    this.lakeWayshrines();
     this.group.add(this.b.build());
   }
 
@@ -929,5 +936,223 @@ export class Structures {
     this.spawns.push({ type: 'ghost', x: 60, z: -250, night: true, group: 'roadghost', leash: 40 });
     // a few more ingots out in the world
     this.pickups.push({ id: 'ingot_lodge', item: 'iron_ingot', qty: 3, x: this.spots.bram.x + 1, y: this.h(this.spots.bram.x + 1, this.spots.bram.z + 1) + 0.05, z: this.spots.bram.z + 1 });
+  }
+
+  // ============================================================ expansion 2
+  private saltmere() {
+    const SX = 385, SZ = 250;
+    const b = this.b;
+    const face = (x: number, z: number) => Math.atan2(SX - x, SZ - z);
+    const polar = (deg: number, r: number) => ({ x: SX + Math.cos((deg * Math.PI) / 180) * r, z: SZ + Math.sin((deg * Math.PI) / 180) * r });
+    const roofs = [0x3a5a7a, 0x4a6a8a, 0x5a4a3a, 0x3a5a7a, 0x6a5a40];
+    const homes: [number, number][] = [[40, 24], [100, 26], [150, 27], [-20, 26], [210, 30]];
+    const fronts: THREE.Vector3[] = [];
+    homes.forEach(([a, r], i) => {
+      const p = polar(a, r);
+      if (this.terrain.roadDistanceAt(p.x, p.z) < 7) return;
+      const info = this.cottage(p.x, p.z, face(p.x, p.z), 7, 5.5, roofs[i], 0xd8d0c0);
+      fronts.push(info.front);
+    });
+    // chapel with bell tower (north side)
+    const cp = polar(-80, 26);
+    const ch = this.cottage(cp.x, cp.z, face(cp.x, cp.z), 8, 12, 0x4a4a5a, 0xc8c8c0, 1);
+    const cr = face(cp.x, cp.z);
+    const tx = cp.x - Math.sin(cr) * 5.5, tz = cp.z - Math.cos(cr) * 5.5;
+    b.push(tx, ch.base, tz, cr);
+    b.box(0, 4.5, 0, 3, 9, 3, 0xc8c8c0, 'solid');
+    b.roof(0, 9, 0, 3.6, 3.6, 2.4, 0x4a4a5a);
+    b.box(0, 7.6, 1.52, 1.2, 1.4, 0.06, 0x2a2a30);
+    b.cyl(0, 7.4, 0, 0.45, 0.6, 0.8, 0xb8a070, 8);
+    b.pop();
+    this.spots.aldric = { x: ch.front.x, z: ch.front.z, rot: cr };
+    // piers into the lake (west)
+    for (let k = 0; k < 2; k++) {
+      const pz = SZ - 8 + k * 16, x0 = SX - 34;
+      for (let i = 0; i < 7; i++) {
+        const x = x0 - i * 3;
+        const g = this.h(x, pz);
+        const top = Math.max(g + 0.3, 0.7);
+        b.box(x, top - 0.12, pz, 3.1, 0.24, 2.4, 0x7a5a3a, 'walk');
+        for (const s of [-1, 1]) b.box(x, (top + Math.min(g, -1)) / 2, pz + s * 1.1, 0.22, top - Math.min(g, -1), 0.22, 0x4a3220);
+      }
+      // moored boat
+      const bx = x0 - 12, bz = pz + 3.5;
+      b.push(bx, 0.15, bz, 0.1);
+      b.box(0, 0.2, 0, 1.4, 0.5, 4, 0x6a4a2a);
+      b.box(0, 0.48, 0, 1.2, 0.08, 3.6, 0x4a3220);
+      b.box(0, 0.55, 0.8, 1.2, 0.1, 0.3, 0x5a3a20);
+      b.pop();
+    }
+    // fish drying racks and barrels
+    for (const [a, r] of [[200, 14], [230, 16], [-120, 15]] as [number, number][]) {
+      const p = polar(a, r);
+      const y = this.h(p.x, p.z);
+      b.push(p.x, y, p.z, face(p.x, p.z));
+      b.box(-1.2, 1, 0, 0.1, 2, 0.1, 0x4a3220); b.box(1.2, 1, 0, 0.1, 2, 0.1, 0x4a3220);
+      b.box(0, 1.9, 0, 2.6, 0.08, 0.08, 0x4a3220);
+      for (let i = 0; i < 5; i++) b.box(-0.9 + i * 0.45, 1.55, 0, 0.18, 0.55, 0.06, 0x9ab0b8);
+      b.pop();
+    }
+    this.barrel(SX + 6, SZ + 6); this.barrel(SX + 7, SZ + 8); this.crate(SX - 6, SZ + 9);
+    this.campfire(SX, SZ, 2.8);
+    // low wooden fence palisade with road gaps
+    this.palisade(SX, SZ, 44, [Math.atan2(120 - SZ, 330 - SX), Math.atan2(360 - SZ, 430 - SX), Math.PI], 0.12, 2.4);
+    this.spots.fenna = { ...polar(190, 10), rot: 0 };
+    this.spots.oswin = { ...polar(30, 11), rot: face(polar(30, 11).x, polar(30, 11).z) };
+    this.spots.saltguard0 = { ...polar(-50, 40), rot: 0 };
+    this.spots.saltguard1 = { ...polar(70, 40), rot: 0 };
+    this.spots.saltfolk0 = { ...polar(120, 12), rot: 0 };
+    this.spots.saltfolk1 = { ...polar(-10, 14), rot: 0 };
+    this.stations.push({ id: 'station_cooking_salt', kind: 'cooking', x: SX + 2, y: this.h(SX + 2, SZ + 2), z: SZ + 2 });
+    this.lamp(SX + 10, SZ - 4); this.lamp(SX - 10, SZ + 4);
+    b.footprint(SX, SZ, 46);
+    void fronts;
+  }
+
+  private gnarlroot() {
+    const GX = 470, GZ = 470;
+    const b = this.b;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.3, r = 13 + (i % 2) * 3;
+      const x = GX + Math.cos(a) * r, z = GZ + Math.sin(a) * r, y = this.h(x, z);
+      b.push(x, y, z, -a);
+      b.cone(0, 1.6, 0, 2.6, 3.4, 0x8a7a40, 7);
+      b.box(0, 0.7, 2.2, 1.0, 1.4, 0.2, 0x1a1208);
+      b.box(0, 3.4, 0, 0.12, 1.2, 0.12, 0x4a3220);
+      b.pop();
+      this.b.col.addCircle(x, z, 2.4, y - 1, y + 3);
+    }
+    // totems with skulls
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2, x = GX + Math.cos(a) * 7, z = GZ + Math.sin(a) * 7, y = this.h(x, z);
+      b.push(x, y, z, a);
+      b.box(0, 1.4, 0, 0.35, 2.8, 0.35, 0x5a3a20, 'solid');
+      b.box(0, 2.9, 0.05, 0.4, 0.4, 0.4, 0xe8e0c8);
+      b.box(-0.1, 2.92, 0.26, 0.1, 0.1, 0.02, 0x101010); b.box(0.1, 2.92, 0.26, 0.1, 0.1, 0.02, 0x101010);
+      b.box(0, 2.2, 0, 0.9, 0.12, 0.12, 0x5a3a20);
+      b.pop();
+    }
+    this.palisade(GX, GZ, 24, [Math.atan2(360 - GZ, 430 - GX)], 0.16, 2.6);
+    this.campfire(GX, GZ, 3);
+    // throne
+    const ty = this.h(GX, GZ - 9);
+    b.push(GX, ty, GZ - 9, 0);
+    b.box(0, 0.4, 0, 2.2, 0.8, 1.6, 0x4a3a2a, 'walk');
+    b.box(0, 1.6, -0.7, 2.2, 2.4, 0.3, 0x4a3a2a);
+    b.box(0, 2.9, -0.7, 0.4, 0.4, 0.4, 0xe8e0c8);
+    b.pop();
+    this.chests.push({ id: 'goblin_chest', name: 'Goblin Hoard', x: GX + 3, y: ty, z: GZ - 10, rot: 0,
+      items: [{ id: 'silver_ore', qty: 3 }, { id: 'potion_health', qty: 2 }, { id: 'amethyst', qty: 1 }, { id: 'steel_arrow', qty: 15 }], gold: 120 });
+    const S = (type: EnemyType, dx: number, dz: number, extra: Partial<SpawnSpec> = {}) => this.spawns.push({ type, x: GX + dx, z: GZ + dz, group: 'goblins', leash: 40, ...extra });
+    S('goblin', 5, 4); S('goblin', -6, 2); S('goblin', 3, -5); S('goblin', -4, -6); S('goblin', 10, 10); S('goblin', -11, 8);
+    S('goblin_shaman', 0, 8); S('goblin_shaman', 8, -3);
+    S('snagtooth', 0, -7, { unique: 'snagtooth' });
+    // raiders near Saltmere
+    this.spawns.push({ type: 'goblin', x: 430, z: 330, group: 'goblinraid', leash: 40 });
+    this.spawns.push({ type: 'goblin', x: 434, z: 334, group: 'goblinraid', leash: 40 });
+    this.spawns.push({ type: 'goblin_shaman', x: 428, z: 338, group: 'goblinraid', leash: 40 });
+    b.footprint(GX, GZ, 26);
+  }
+
+  private cinderRift() {
+    const RX = 400, RZ = -290;
+    const b = this.b;
+    const y0 = this.h(RX, RZ);
+    // jagged fissures of glowing lava
+    for (let i = 0; i < 9; i++) {
+      const a = i * 0.7, r = i * 2.2 - 8;
+      const x = RX + Math.cos(a * 0.3) * r, z = RZ + Math.sin(a) * 3 + r * 0.4;
+      const y = this.h(x, z);
+      b.push(x, y, z, a);
+      b.box(0, -0.02, 0, 1.0 + (i % 3) * 0.3, 0.12, 5, 0xff5010, false, 0, true);
+      b.box(0.8, 0.1, 0, 0.5, 0.4, 5.2, 0x1a1414);
+      b.box(-0.8, 0.1, 0, 0.5, 0.4, 5.2, 0x1a1414);
+      b.pop();
+      if (i % 2 === 0) this.lights.push({ x, y: y + 1.2, z, color: 0xff5010, intensity: 3.5, dist: 16, flicker: true, night: false });
+      if (i % 3 === 0) this.flame(x, y, z, 0.9);
+    }
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2, r = 14 + (i % 4) * 2.5;
+      const x = RX + Math.cos(a) * r, z = RZ + Math.sin(a) * r;
+      b.rock(x, this.h(x, z) + 0.5, z, 1 + (i % 3) * 0.6, 0x2a2626);
+    }
+    this.chests.push({ id: 'rift_chest', name: 'Scorched Chest', x: RX - 5, y: this.h(RX - 5, RZ + 9), z: RZ + 9, rot: 0.4,
+      items: [{ id: 'ember_core', qty: 1 }, { id: 'potion_regen', qty: 1 }, { id: 'ruby', qty: 1 }, { id: 'steel_ingot', qty: 3 }], gold: 150 });
+    const S = (type: EnemyType, dx: number, dz: number, extra: Partial<SpawnSpec> = {}) => this.spawns.push({ type, x: RX + dx, z: RZ + dz, group: 'rift', leash: 40, ...extra });
+    S('imp', 6, 6); S('imp', -7, 4); S('imp', 4, -8); S('imp', -5, -6);
+    S('cinder_demon', 9, -2); S('cinder_demon', -9, 1);
+    S('malgrath', 0, 0, { unique: 'malgrath' });
+    b.footprint(RX, RZ, 22);
+    void y0;
+  }
+
+  private ironhold() {
+    const MX = -330, MZ = -230;
+    const b = this.b;
+    const y = this.h(MX, MZ);
+    // timbered entrance cut into a rock face (north side)
+    b.push(MX, y, MZ - 10, 0);
+    b.add(new THREE.IcosahedronGeometry(9, 1), 0x6a6a68, 0, 0, -6, 0, 0, 0, false, [1.4, 0.9, 1]);
+    b.box(0, 2, 1, 4.4, 4, 0.5, 0x0a0a0a, 'solid');
+    for (const s of [-1, 1]) b.box(s * 2.3, 2, 1.3, 0.4, 4.2, 0.4, 0x5a3a20, 'solid');
+    b.box(0, 4.2, 1.3, 5.2, 0.4, 0.5, 0x5a3a20);
+    b.pop();
+    this.b.col.addCircle(MX, MZ - 16, 11, y - 3, y + 8);
+    // rails and a cart
+    for (let i = 0; i < 6; i++) b.box(MX, this.h(MX, MZ - 6 + i * 2) + 0.05, MZ - 6 + i * 2, 1.6, 0.1, 0.25, 0x4a3220);
+    for (const s of [-0.6, 0.6]) b.box(MX + s, y + 0.12, MZ - 1, 0.08, 0.08, 12, 0x5a5a5a);
+    b.push(MX, y, MZ + 2, 0);
+    b.box(0, 0.7, 0, 1.3, 0.8, 1.8, 0x5a4030, 'walk');
+    for (let i = 0; i < 4; i++) b.rock(-0.3 + (i % 2) * 0.5, 1.2, -0.4 + Math.floor(i / 2) * 0.7, 0.25, 0x7a6a5a, false);
+    b.pop();
+    // veins: a cluster here plus scattered ones in rocky hills
+    const local: [number, number, 'iron_ore' | 'silver_ore'][] = [[-8, -4, 'iron_ore'], [8, -6, 'iron_ore'], [-12, 4, 'iron_ore'], [11, 5, 'silver_ore'], [-4, 10, 'silver_ore'], [5, 12, 'iron_ore'], [14, -1, 'silver_ore']];
+    local.forEach(([dx, dz, ore]) => this.vein(MX + dx, MZ + dz, ore));
+    let n = 0;
+    for (let i = 0; i < 3000 && n < 22; i++) {
+      const x = this.rng.range(-600, 600), z = this.rng.range(-560, 300);
+      const h = this.h(x, z);
+      const sl = this.terrain.slopeAt(x, z);
+      if (h < 8 || sl < 0.08 || sl > 0.3 || this.blocked(x, z)) continue;
+      this.vein(x, z, this.rng.chance(0.3) ? 'silver_ore' : 'iron_ore');
+      n++;
+    }
+    this.spawns.push({ type: 'goblin', x: MX + 6, z: MZ + 8, group: 'minegob', leash: 30 });
+    this.spawns.push({ type: 'goblin', x: MX - 6, z: MZ + 6, group: 'minegob', leash: 30 });
+    this.spawns.push({ type: 'goblin_shaman', x: MX, z: MZ + 12, group: 'minegob', leash: 30 });
+    b.footprint(MX, MZ, 20);
+  }
+
+  private vein(x: number, z: number, ore: 'iron_ore' | 'silver_ore') {
+    const y = this.h(x, z);
+    this.b.rock(x, y + 0.3, z, 1.1, 0x5a5a5c);
+    const bits = new THREE.Group();
+    const col = ore === 'silver_ore' ? 0xd8e4f0 : 0xb06a40;
+    const m = mat(col, { emissive: ore === 'silver_ore' ? 0x405060 : 0x301008 });
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const c = mesh(new THREE.OctahedronGeometry(0.22 + (i % 2) * 0.08, 0), m, Math.cos(a) * 0.9, 0.7 + (i % 3) * 0.25, Math.sin(a) * 0.9, false);
+      c.rotation.set(i, i * 2, 0);
+      bits.add(c);
+    }
+    bits.position.set(x, y, z);
+    this.group.add(bits);
+    this.veins.push({ id: `vein_${this.veins.length}`, ore, x, y, z, bits });
+  }
+
+  private lakeWayshrines() {
+    const spots: [number, number][] = [[139, 190], [340, 154], [210, 341]];
+    spots.forEach(([x, z], i) => {
+      const y = this.h(x, z);
+      this.b.push(x, y, z, i);
+      this.b.box(0, 0.2, 0, 2.6, 0.4, 2.6, 0x8a8a84, 'walk');
+      this.b.box(0, 1.1, 0, 0.6, 1.8, 0.6, 0x9a9a94, 'solid');
+      this.b.cyl(0, 2.1, 0, 0.55, 0.35, 0.3, 0x8a8a84, 8);
+      this.b.cyl(0, 2.27, 0, 0.45, 0.45, 0.04, 0x40a0c0, 8, false, true);
+      this.b.pop();
+      this.wayshrines.push({ id: `wayshrine_${i}`, x, y, z });
+      this.spawns.push({ type: 'ghost', x: x + 4, z: z + 3, group: `wayshrine${i}`, leash: 20 });
+      this.spawns.push({ type: 'ghost', x: x - 4, z: z - 2, group: `wayshrine${i}`, leash: 20 });
+    });
   }
 }

@@ -12,7 +12,12 @@ const R = (station: Station, output: string, inputs: [string, number][], qty = 1
 
 export const RECIPES: Recipe[] = [
   // ------------------------------------------------------------------ forge
+  R('forge', 'iron_ingot', [['iron_ore', 2]]),
+  R('forge', 'silver_ingot', [['silver_ore', 2]]),
   R('forge', 'steel_ingot', [['iron_ingot', 2]]),
+  R('forge', 'silver_band', [['silver_ingot', 1], ['ruby', 1]]),
+  R('forge', 'silver_amulet', [['silver_ingot', 2], ['amethyst', 1]]),
+  R('forge', 'ember_staff', [['ember_core', 2], ['steel_ingot', 1]]),
   R('forge', 'iron_arrow', [['iron_ingot', 1]], 15),
   R('forge', 'steel_arrow', [['steel_ingot', 1]], 10),
   R('forge', 'iron_dagger', [['iron_ingot', 1], ['deer_hide', 1]]),
@@ -41,6 +46,7 @@ export const RECIPES: Recipe[] = [
   R('alchemy', 'potion_regen', [['troll_fat', 1], ['frost_salt', 1], ['amethyst', 1]]),
   // ---------------------------------------------------------------- cooking
   R('cooking', 'venison', [['raw_meat', 1]]),
+  R('cooking', 'grilled_fish', [['raw_fish', 1]]),
   R('cooking', 'hearty_stew', [['raw_meat', 1], ['capcrown', 1], ['apple', 1]]),
   R('cooking', 'honey_cake', [['apple', 1], ['redbloom', 1]]),
 ];

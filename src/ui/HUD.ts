@@ -14,7 +14,7 @@ const el = (cls: string, parent: HTMLElement, tag = 'div') => {
 };
 
 const POI_ICON: Record<string, string> = {
-  village: '⌂', camp: '⛺', dungeon: '☗', ruin: '♜', shrine: '✧', stone: '◈', lair: '☠', farm: '❀', tower: '♖',
+  village: '⌂', camp: '⛺', dungeon: '☗', ruin: '♜', shrine: '✧', stone: '◈', lair: '☠', farm: '❀', tower: '♖', mine: '⚒', rift: '♨',
 };
 
 export class HUD {
@@ -40,6 +40,10 @@ export class HUD {
   private vignette: HTMLElement;
   private lowhp: HTMLElement;
   fade: HTMLElement;
+  private hotbar: HTMLElement;
+  private hotSlots: HTMLElement[] = [];
+  private hotKey = '';
+  private wheel: HTMLElement;
   private bannerTimer = 0;
   private subTimer = 0;
   private visTimers = { health: 0, magicka: 0, stamina: 0 };
@@ -83,6 +87,13 @@ export class HUD {
     this.vignette = el('vignette', this.root);
     this.lowhp = el('lowhp', this.root);
     this.fade = el('fade', parent);
+    this.hotbar = el('hotbar', this.root);
+    for (let i = 0; i < 8; i++) {
+      const s = el(`hslot${i < 3 ? ' weapon' : ''}`, this.hotbar);
+      s.innerHTML = `<span class="hk">${i + 1}</span><span class="hn"></span><span class="hq"></span><span class="hc"></span>`;
+      this.hotSlots.push(s);
+    }
+    this.wheel = el('spellwheel', this.root);
   }
 
   show(v: boolean) { this.root.classList.toggle('hidden', !v); }
@@ -121,6 +132,49 @@ export class HUD {
 
   showEnemy() { this.enemyTimer = 6; }
 
+  pulseHotbar(i: number) {
+    const s = this.hotSlots[i];
+    s.classList.remove('pulse');
+    void s.offsetWidth;
+    s.classList.add('pulse');
+  }
+
+  showWheel(spells: string[] | null, sel: number) {
+    if (!spells) { this.wheel.style.display = 'none'; return; }
+    this.wheel.style.display = 'block';
+    const n = spells.length;
+    const key = spells.join(',') + sel;
+    if (this.wheel.dataset.k === key) return;
+    this.wheel.dataset.k = key;
+    this.wheel.innerHTML = `<div class="wcenter">${SPELLS[spells[sel] as keyof typeof SPELLS]?.name ?? ''}<small>${SPELLS[spells[sel] as keyof typeof SPELLS]?.cost ?? ''} magicka</small></div>` +
+      spells.map((id, i) => {
+        const a = (i / n) * Math.PI * 2;
+        const x = Math.sin(a) * 120, y = -Math.cos(a) * 120;
+        const sp = SPELLS[id as keyof typeof SPELLS];
+        return `<div class="wopt ${i === sel ? 'sel' : ''}" style="left:calc(50% + ${x}px);top:calc(50% + ${y}px);border-color:#${sp.color.toString(16).padStart(6, '0')}">${sp.name}</div>`;
+      }).join('');
+  }
+
+  private updateHotbar() {
+    const inv = this.g.inv;
+    const key = inv.hotbar.map((h) => `${h}:${h ? inv.count(h) : 0}`).join('|') + inv.equipped.weapon + inv.equipped.shield;
+    if (key === this.hotKey) return;
+    this.hotKey = key;
+    inv.hotbar.forEach((id, i) => {
+      const s = this.hotSlots[i];
+      const n = s.querySelector('.hn')!, q = s.querySelector('.hq')!, c = s.querySelector('.hc') as HTMLElement;
+      if (!id) { n.textContent = i === 0 ? 'Melee' : i === 1 ? 'Staff' : i === 2 ? 'Bow' : ''; q.textContent = ''; c.style.background = 'transparent'; s.classList.add('empty'); s.classList.remove('on', 'none'); return; }
+      const d = item(id);
+      const cnt = inv.count(id);
+      s.classList.remove('empty');
+      s.classList.toggle('on', inv.equipped.weapon === id || inv.equipped.shield === id || Object.values(inv.equipped).includes(id) && !d.weapon);
+      s.classList.toggle('none', cnt <= 0);
+      n.textContent = d.name.replace(/^(Minor |Spell Tome: )/, '').replace(/ Potion$/, '');
+      q.textContent = d.weapon || cnt <= 1 ? (cnt <= 0 ? '0' : '') : `${cnt}`;
+      c.style.background = '#' + d.color.toString(16).padStart(6, '0');
+    });
+  }
+
   update(dt: number) {
     const g = this.g;
     const p = g.player;
@@ -142,6 +196,7 @@ export class HUD {
 
     // compass
     this.updateCompass();
+    this.updateHotbar();
 
     // enemy bar
     let target = p.lock;

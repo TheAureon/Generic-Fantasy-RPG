@@ -6,7 +6,8 @@ export type EnemyType =
   | 'skeleton' | 'skeleton_archer' | 'wight' | 'barrow_lord'
   | 'frost_troll' | 'frostjaw'
   | 'deer' | 'stag' | 'fox'
-  | 'zombie' | 'ghost' | 'vessa' | 'wyvern';
+  | 'zombie' | 'ghost' | 'vessa' | 'wyvern'
+  | 'goblin' | 'goblin_shaman' | 'snagtooth' | 'imp' | 'cinder_demon' | 'malgrath';
 
 export interface LootEntry { id: string; chance: number; min?: number; max?: number }
 
@@ -112,4 +113,22 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   wyvern: { rig: 'wyvern', id: 'wyvern', name: 'Skyrend the Wyvern', model: 'wolf', health: 620, damage: 26, speed: 6, attackRange: 4.2, attackTime: 1.1, cooldown: 1.4,
     sight: 60, xp: 500, armor: 22, flying: true, boss: true, fireWeak: false,
     loot: [{ id: 'dragon_scale', chance: 1, min: 4, max: 6 }, { id: 'wyvern_fang', chance: 1 }, { id: 'ruby', chance: 1 }], gold: [150, 250], color: 0x5a1a1a, scale: 2, radius: 1.8, poise: 0.85 },
+  goblin: { rig: 'goblin', id: 'goblin', name: 'Goblin Raider', model: 'humanoid', health: 40, damage: 8, speed: 5.2, attackRange: 1.9, attackTime: 0.7, cooldown: 1.1,
+    sight: 24, xp: 16, armor: 4, loot: [{ id: 'goblin_ear', chance: 0.9 }, { id: 'raw_fish', chance: 0.3 }, { id: 'goblin_cleaver', chance: 0.12 }, { id: 'iron_ore', chance: 0.25 }], gold: [2, 14],
+    look: { skin: 0x6a8a3a, cloth: 0x5a4a2a, pants: 0x3a3020, scale: 0.8 }, radius: 0.35, poise: 0.05 },
+  goblin_shaman: { rig: 'goblin_shaman', id: 'goblin_shaman', name: 'Goblin Hexer', model: 'humanoid', health: 34, damage: 11, speed: 4.6, attackRange: 20, attackTime: 1.1, cooldown: 2.2,
+    sight: 26, xp: 22, armor: 2, ranged: true, caster: 'firebolt', loot: [{ id: 'goblin_ear', chance: 0.9 }, { id: 'capcrown', chance: 0.6 }, { id: 'potion_magicka', chance: 0.2 }], gold: [4, 18],
+    look: { skin: 0x7a6a9a, cloth: 0x3a2a4a, pants: 0x2a2030, scale: 0.8 }, radius: 0.35, poise: 0 },
+  snagtooth: { rig: 'snagtooth', id: 'snagtooth', name: 'Snagtooth, Goblin King', model: 'humanoid', health: 300, damage: 19, speed: 5, attackRange: 2.6, attackTime: 0.9, cooldown: 1.2,
+    sight: 28, xp: 240, armor: 20, boss: true, loot: [{ id: 'goblin_ear', chance: 1 }, { id: 'silver_band', chance: 1 }, { id: 'potion_health', chance: 1 }, { id: 'silver_ore', chance: 1, min: 3, max: 4 }],
+    gold: [90, 150], look: { skin: 0x5a7a2a, cloth: 0x7a2a1a, pants: 0x3a2010, scale: 1.4 }, radius: 0.6, poise: 0.6 },
+  imp: { rig: 'imp', id: 'imp', name: 'Cinder Imp', model: 'humanoid', health: 36, damage: 9, speed: 5.8, attackRange: 18, attackTime: 0.9, cooldown: 2.0,
+    sight: 26, xp: 20, armor: 0, ranged: true, caster: 'firebolt', loot: [{ id: 'ember_core', chance: 0.06 }, { id: 'frost_salt', chance: 0.15 }], gold: [0, 8],
+    look: { skin: 0x8a2020, cloth: 0x2a1010, pants: 0x2a1010 }, radius: 0.35, poise: 0 },
+  cinder_demon: { rig: 'cinder_demon', id: 'cinder_demon', name: 'Cinder Brute', model: 'humanoid', health: 150, damage: 20, speed: 4.4, attackRange: 2.8, attackTime: 1.1, cooldown: 1.5,
+    sight: 26, xp: 70, armor: 18, loot: [{ id: 'ember_core', chance: 0.25 }, { id: 'iron_ore', chance: 0.5, min: 1, max: 3 }], gold: [10, 40],
+    look: { skin: 0x8a2020, cloth: 0x2a1010, pants: 0x2a1010, scale: 1.3 }, radius: 0.7, poise: 0.5 },
+  malgrath: { rig: 'malgrath', id: 'malgrath', name: 'Malgrath of the Rift', model: 'humanoid', health: 560, damage: 28, speed: 4.6, attackRange: 3.4, attackTime: 1.2, cooldown: 1.3,
+    sight: 30, xp: 450, armor: 26, boss: true, frost: false, loot: [{ id: 'cinder_maul', chance: 1 }, { id: 'ember_core', chance: 1, min: 2, max: 2 }, { id: 'ruby', chance: 1 }],
+    gold: [200, 320], look: { skin: 0x5a1010, cloth: 0x1a0808, pants: 0x1a0808, scale: 2 }, radius: 1.0, poise: 0.85 },
 };

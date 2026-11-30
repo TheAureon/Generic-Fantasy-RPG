@@ -215,7 +215,7 @@ export const NPCS: NPCDef[] = [
         options: [{ text: 'Thanks.', next: 'start' }],
       },
       magic: {
-        text: 'Read a spell tome and you\'ll learn its spell. Select your spell with the number keys and cast with F. Destruction burns, freezes and shocks; Restoration mends and protects. Magicka returns with rest - or a good robe.',
+        text: 'Read a spell tome and you\'ll learn its spell. Hold R to choose a spell from your wheel and cast it with F. Destruction burns, freezes and shocks; Restoration mends and protects. Magicka returns with rest - or a good robe.',
         options: [{ text: 'Thanks.', next: 'start' }],
       },
     },
@@ -231,6 +231,8 @@ export const NPCS: NPCDef[] = [
         options: [
           { text: 'Any work for a sword-arm?', next: 'bounty', if: (g) => g.quests.stage('bandits') === 0 },
           { text: 'Varek Redfang is dead.', next: 'bountyDone', if: (g) => g.quests.stage('bandits') === 20 },
+          { text: 'Anything else need doing?', next: 'rift', if: (g) => g.quests.done('bandits') && g.quests.stage('rift') === 0 },
+          { text: 'The Rift is closed.', next: 'riftDone', if: (g) => g.quests.stage('rift') === 20 },
           { text: 'Heard any rumours?', next: 'rumour' },
           bye,
         ],
@@ -238,6 +240,14 @@ export const NPCS: NPCDef[] = [
       bounty: {
         text: 'Aye. Varek Redfang and his cutthroats hole up at Redfang Hideout, west in the forest. They\'ve robbed every caravan on the road this season. Bring me proof he\'s dead and the bounty\'s yours.',
         options: [{ text: 'I\'ll hunt him down.', end: true, do: (g) => g.quests.start('bandits') }, bye],
+      },
+      rift: {
+        text: 'Aye. My scouts came back singed from the north-east - past Greywatch Tower. A crack in the earth, belching fire, and things crawling out of it. Imps, they said, and something bigger. Find out what\'s holding it open and put an end to it.',
+        options: [{ text: 'I\'ll close it.', end: true, do: (g) => g.quests.start('rift') }, bye],
+      },
+      riftDone: {
+        text: 'Malgrath? A demon lord, a day\'s ride from my walls... Gods. You\'ve earned this - our smiths made it from the ember cores the scouts brought back. It wants to burn something.',
+        options: [{ text: 'It will.', end: true, do: (g) => g.quests.complete('rift', { gold: 350, xp: 420, items: [['ember_staff', 1]] }) }],
       },
       bountyDone: {
         text: (g) => g.inv.count('bandit_letter') > 0
@@ -329,6 +339,94 @@ export const NPCS: NPCDef[] = [
       rumour: { text: (g) => g.pickRumour(), options: [{ text: 'Anything else?', next: 'start' }] },
     },
   },
+  // ---- Saltmere
+  {
+    id: 'fenna', name: 'Fenna', title: 'Fisher', spot: 'fenna', wander: 4, rig: 'townswoman',
+    look: { skin: 0xc68858, hair: 0x2a1a10, hairStyle: 3, beard: false, cloth: 0x3a6a8a, pants: 0x3a3a2a },
+    barks: ['The lake gives, the goblins take.', 'Mind the nets!', 'Fresh catch every morning.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('goblins') === 20 ? 'Is it true? Is Snagtooth dead?' : 'Welcome to Saltmere. Not much here but fish and stubborn folk.',
+        options: [
+          { text: 'You look worried.', next: 'gob', if: (g) => g.quests.stage('goblins') === 0 },
+          { text: 'Snagtooth is dead.', next: 'gobDone', if: (g) => g.quests.stage('goblins') === 20 },
+          bye,
+        ],
+      },
+      gob: {
+        text: 'Goblins. A whole warren of them south of here, at Gnarlroot. They raid our racks at night and cut the nets for sport. Their "king", Snagtooth, has grown bold. If he falls, the rest will scatter.',
+        options: [{ text: 'I\'ll deal with Snagtooth.', end: true, do: (g) => g.quests.start('goblins') }, bye],
+      },
+      gobDone: {
+        text: 'Ha! The whole village will feast tonight. Here - silver from the last good season, and the best fish you\'ll ever eat.',
+        options: [{ text: 'Thank you.', end: true, do: (g) => g.quests.complete('goblins', { gold: 220, xp: 240, items: [['grilled_fish', 5]] }) }],
+      },
+    },
+  },
+  {
+    id: 'aldric', name: 'Brother Aldric', title: 'Priest of the Tide', spot: 'aldric', wander: 3, rig: 'elder',
+    look: { skin: 0xe0ac80, hair: 0xd8d8d8, hairStyle: 0, beard: true, cloth: 0x2a5a6a, pants: 0x2a3a3a },
+    barks: ['May the tide carry you home.', 'The drowned do not rest easily.', 'Light a candle for the lost.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('shores') === 20 ? 'I felt it - the shrines are clean. You have done holy work.' : 'Peace, traveller. The chapel is open to all who seek it.',
+        options: [
+          { text: 'Is something troubling the chapel?', next: 'shores', if: (g) => g.quests.stage('shores') === 0 },
+          { text: 'The wayshrines are reconsecrated.', next: 'shoresDone', if: (g) => g.quests.stage('shores') === 20 },
+          { text: 'Tell me about the drowned dead.', next: 'drowned' },
+          bye,
+        ],
+      },
+      shores: {
+        text: 'Three wayshrines ring the lake - west, north-east and south. Someone has defiled them, and now the drowned gather there, restless and angry. Drive them off, then kneel and pray at each shrine. The Tide will do the rest.',
+        options: [{ text: 'I will cleanse them.', end: true, do: (g) => g.quests.start('shores') }, bye],
+      },
+      shoresDone: {
+        text: 'Take this light, and this pendant. The light burns the dead; the pendant reminds the Tide whom to protect.',
+        options: [{ text: 'Thank you, Brother.', end: true, do: (g) => g.quests.complete('shores', { gold: 120, xp: 260, items: [['tome_holylight', 1], ['tidecaller_amulet', 1]] }) }],
+      },
+      drowned: {
+        text: 'Those the lake keeps do not always stay kept. Vessa\'s work, some say. Fire and holy light serve best against them.',
+        options: [{ text: 'Thank you.', next: 'start' }],
+      },
+    },
+  },
+  {
+    id: 'oswin', name: 'Oswin', title: 'Trader', spot: 'oswin', wander: 2, rig: 'townsman',
+    look: { skin: 0xf1c9a5, hair: 0x9a6a30, hairStyle: 1, beard: true, cloth: 0x6a4a2a, pants: 0x3a2a1a },
+    merchant: { stock: [{ id: 'raw_fish', qty: 8 }, { id: 'grilled_fish', qty: 4 }, { id: 'bread', qty: 4 }, { id: 'iron_ore', qty: 6 }, { id: 'potion_health_minor', qty: 3 },
+      { id: 'silver_band', qty: 1 }, { id: 'iron_arrow', qty: 30 }, { id: 'redbloom', qty: 4 }], gold: 500, buys: ['misc', 'food', 'jewelry', 'potion', 'ammo', 'weapon'] },
+    barks: ['Ore, fish, trinkets - Oswin has it all!', 'The bell\'s been cracked since spring.', 'Business is slow with goblins about.'],
+    dialogue: {
+      start: {
+        text: 'Oswin\'s Wares! What can I do for you?',
+        options: [
+          trade('oswin'),
+          { text: 'Any work?', next: 'silver', if: (g) => g.quests.stage('silver') === 0 },
+          { text: 'I have the silver ingots.', next: 'silverDone', if: (g) => g.quests.stage('silver') === 10 && g.inv.count('silver_ingot') >= 3 },
+          bye,
+        ],
+      },
+      silver: {
+        text: 'Our chapel bell cracked in the spring frost. Three silver ingots would mend it. There\'s silver in the old Ironhold Mine, west past the Warden Stones - mine the ore and smelt it at a forge, two ore to an ingot.',
+        options: [{ text: 'I\'ll bring the silver.', end: true, do: (g) => g.quests.start('silver') }, bye],
+      },
+      silverDone: {
+        text: 'Wonderful! Brother Aldric will weep with joy. Here, take this - I had it made for a buyer who never came.',
+        options: [{ text: 'Glad to help.', end: true, do: (g) => { g.inv.remove('silver_ingot', 3); g.quests.complete('silver', { gold: 260, xp: 180, items: [['silver_amulet', 1]] }); } }],
+      },
+    },
+  },
+  ...[0, 1].map((i): NPCDef => ({
+    id: `saltguard${i}`, name: 'Saltmere Watch', spot: `saltguard${i}`, wander: 2, guard: true, rig: 'guard',
+    look: { skin: [0xc68858, 0xe0ac80][i], hair: 0x2a1a10, hairStyle: 1, beard: i === 0, cloth: 0x2a5a6a, pants: 0x3a3a3a },
+    weapon: 'iron_sword', shield: 'iron_shield', helmet: 'iron_helmet', body: 'leather_armor',
+    barks: ['Goblins about. Keep your eyes open.', 'Quiet on the water tonight.'],
+  })),
+  ...([['nell', 'Nell', 0x6a4a3a], ['bryn', 'Bryn', 0x3a5a4a]] as [string, string, number][]).map(([id, name, cloth], i): NPCDef => ({
+    id, name, spot: `saltfolk${i}`, wander: 14, rig: i ? 'villager' : 'townswoman', look: { cloth, skin: 0xe0ac80, hair: 0x5a3a20, hairStyle: 2, beard: false, pants: 0x3a3a2a },
+    barks: ['The fish are biting today.', 'Have you seen the chapel? Aldric keeps it lovely.', 'Goblins took my best net!'],
+  })),
   // ---- guards & villagers
   ...[0, 1, 2, 3, 4].map((i): NPCDef => ({
     id: `guard${i}`, name: 'Oakvale Guard', rig: 'guard', spot: `guard${i}`, wander: 1.5, guard: true,
@@ -365,5 +463,8 @@ export const RUMOURS = [
   'The notice board in the square always has work for a sword-arm. Bounties pay well.',
   'Hunters swear there\'s a wyvern over the northern peaks. I thought those were just stories.',
   'Old Ilsa can brew anything if you bring her the right herbs. Or use her table yourself.',
+  'There\'s a fishing hamlet on the east shore of the lake, Saltmere. Good folk, but goblin trouble.',
+  'Ironhold Mine closed years ago, but the veins are still rich, they say. Iron and silver both.',
+  'Smoke rises from the hills north-east of Greywatch. Something burns there that shouldn\'t.',
   'Nobody goes near the Sunken Keep anymore. Folk say there\'s a stair under it that goes down forever.',
 ];

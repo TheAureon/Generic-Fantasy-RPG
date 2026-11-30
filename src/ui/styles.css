@@ -206,3 +206,25 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; letter-spacing: 0.0
 .setting input[type=range] { width: 220px; accent-color: var(--gold); }
 .hint { color: var(--ink-dim); font-size: 14px; font-style: italic; }
 .setting select { background: rgba(0,0,0,0.5); color: var(--ink); border: 1px solid var(--line); font-family: 'Cinzel'; padding: 4px 8px; }
+
+/* ------------------------------------------------------------- hotbar */
+.hotbar { position: absolute; bottom: 52px; left: 50%; transform: translateX(-50%); display: flex; gap: 5px; }
+.hslot { position: relative; width: 58px; height: 52px; background: rgba(10,9,8,0.62); border: 1px solid rgba(216,184,96,0.28); font-size: 11px; line-height: 1.1; text-align: center; padding: 15px 3px 2px; overflow: hidden; text-shadow: 0 0 3px #000; }
+.hslot.weapon { border-color: rgba(216,184,96,0.5); background: rgba(24,20,14,0.7); }
+.hslot.on { border-color: var(--gold); box-shadow: 0 0 8px rgba(216,184,96,0.6), inset 0 0 10px rgba(216,184,96,0.18); }
+.hslot.none { opacity: 0.45; }
+.hslot.empty .hn { color: rgba(242,234,216,0.35); font-style: italic; }
+.hslot .hk { position: absolute; left: 4px; top: 2px; font-family: 'Cinzel'; font-size: 12px; color: var(--gold); }
+.hslot .hq { position: absolute; right: 4px; bottom: 2px; font-family: 'Cinzel'; font-size: 11px; color: #fff; }
+.hslot .hc { position: absolute; right: 4px; top: 5px; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 4px #000; }
+.hslot .hn { display: block; max-height: 26px; overflow: hidden; }
+.hslot.pulse { animation: hpulse 0.35s; }
+@keyframes hpulse { 50% { transform: scale(1.12); border-color: #fff; } }
+.vitals { bottom: 24px !important; }
+.subtitle { bottom: 150px !important; }
+/* --------------------------------------------------------- spell wheel */
+.spellwheel { position: absolute; left: 50%; top: 50%; width: 360px; height: 360px; margin: -180px 0 0 -180px; display: none; border-radius: 50%; background: radial-gradient(rgba(8,8,16,0.75) 30%, rgba(8,8,16,0.35) 70%, transparent 72%); }
+.spellwheel .wcenter { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-family: 'Cinzel'; font-size: 18px; color: var(--gold); text-align: center; }
+.spellwheel .wcenter small { display: block; font-size: 12px; color: var(--ink-dim); }
+.spellwheel .wopt { position: absolute; transform: translate(-50%, -50%); padding: 6px 10px; border: 2px solid; border-radius: 16px; background: rgba(0,0,0,0.6); font-family: 'Cinzel'; font-size: 13px; white-space: nowrap; opacity: 0.75; }
+.spellwheel .wopt.sel { opacity: 1; background: rgba(216,184,96,0.25); transform: translate(-50%, -50%) scale(1.15); }
