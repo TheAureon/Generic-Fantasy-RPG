@@ -247,6 +247,12 @@ export class Terrain {
     }
     // snow caps on high flat areas
     if (b.snow > 0.3 && ny > 0.8) out.lerp(_snowC.setRGB(0.88, 0.91, 0.97), b.snow * smoothstep(0.8, 0.9, ny));
+    // scorched ash around the Cinder Rift
+    const rift = Math.hypot(x - 400, z + 290);
+    if (rift < 48) {
+      const t = 1 - smoothstep(22, 48, rift + this.noise.noise(x * 0.08, z * 0.08) * 8);
+      out.lerp(_ashC.setRGB(0.16 + jitter, 0.13 + jitter, 0.12 + jitter), t);
+    }
     // roads
     const rd = this.roadDistanceAt(x, z);
     if (rd < 3.2 && h > WATER_LEVEL + 0.3) {
@@ -270,5 +276,6 @@ const _roadC = new THREE.Color();
 const _sandC = new THREE.Color();
 const _bedC = new THREE.Color();
 const _dryC = new THREE.Color();
+const _ashC = new THREE.Color();
 const _lushC = new THREE.Color();
 const _hillC = new THREE.Color();
