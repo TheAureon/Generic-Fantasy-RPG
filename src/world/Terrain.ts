@@ -224,20 +224,20 @@ export class Terrain {
     const b = this.biomeAt(x, z);
     const jitter = (hash2(Math.floor(x * 0.5), Math.floor(z * 0.5), 9) - 0.5) * 0.06;
     // base biome colours
-    const r = b.meadow * 0.34 + b.forest * 0.2 + b.snow * 0.84;
-    const g = b.meadow * 0.58 + b.forest * 0.4 + b.snow * 0.87;
-    const bl = b.meadow * 0.2 + b.forest * 0.17 + b.snow * 0.93;
+    const r = b.meadow * 0.3 + b.forest * 0.2 + b.snow * 0.84;
+    const g = b.meadow * 0.43 + b.forest * 0.31 + b.snow * 0.87;
+    const bl = b.meadow * 0.21 + b.forest * 0.17 + b.snow * 0.9;
     out.setRGB(r + jitter, g + jitter, bl + jitter);
     // large patches of dry/lush grass for variety
     const patch = this.noise2.fbm(x * 0.012 + 40, z * 0.012, 2);
     if (b.snow < 0.5) {
-      if (patch > 0.15) out.lerp(_dryC.setRGB(0.55, 0.6, 0.27), Math.min(0.45, (patch - 0.15) * 1.5) * (b.meadow + b.forest * 0.4));
-      else if (patch < -0.2) out.lerp(_lushC.setRGB(0.3, 0.58, 0.26), Math.min(0.4, (-0.2 - patch) * 1.5));
+      if (patch > 0.15) out.lerp(_dryC.setRGB(0.46, 0.46, 0.28), Math.min(0.45, (patch - 0.15) * 1.5) * (b.meadow + b.forest * 0.4));
+      else if (patch < -0.2) out.lerp(_lushC.setRGB(0.24, 0.38, 0.2), Math.min(0.4, (-0.2 - patch) * 1.5));
     }
     // altitude: rocky grey-green towards the foothills
-    if (h > 40 && b.snow < 0.6) out.lerp(_hillC.setRGB(0.48, 0.52, 0.42), Math.min(0.5, (h - 40) / 80));
+    if (h > 40 && b.snow < 0.6) out.lerp(_hillC.setRGB(0.46, 0.47, 0.4), Math.min(0.5, (h - 40) / 80));
     // flowers dots in meadow
-    if (b.meadow > 0.6 && hash2(Math.floor(x), Math.floor(z), 3) > 0.985) out.setRGB(0.85, 0.75, 0.3);
+    if (b.meadow > 0.6 && hash2(Math.floor(x), Math.floor(z), 3) > 0.985) out.setRGB(0.72, 0.64, 0.36);
     // steep slopes -> rock
     const rock = smoothstep(0.82, 0.7, ny);
     if (rock > 0) {
@@ -246,7 +246,7 @@ export class Terrain {
       out.lerp(_rockC.setRGB(rc + jitter + strata, rc + jitter + strata, rc + 0.06 + jitter + strata), rock);
     }
     // snow caps on high flat areas
-    if (b.snow > 0.3 && ny > 0.8) out.lerp(_snowC.setRGB(0.88, 0.91, 0.97), b.snow * smoothstep(0.8, 0.9, ny));
+    if (b.snow > 0.3 && ny > 0.8) out.lerp(_snowC.setRGB(0.86, 0.87, 0.89), b.snow * smoothstep(0.8, 0.9, ny));
     // scorched ash around the Cinder Rift
     const rift = Math.hypot(x - 400, z + 290);
     if (rift < 48) {
@@ -257,12 +257,12 @@ export class Terrain {
     const rd = this.roadDistanceAt(x, z);
     if (rd < 3.2 && h > WATER_LEVEL + 0.3) {
       const t = 1 - smoothstep(2.0, 3.2, rd);
-      out.lerp(_roadC.setRGB(0.55 + jitter, 0.45 + jitter, 0.32 + jitter), t * (b.snow > 0.6 ? 0.5 : 0.9));
+      out.lerp(_roadC.setRGB(0.5 + jitter, 0.44 + jitter, 0.35 + jitter), t * (b.snow > 0.6 ? 0.5 : 0.9));
     }
     // beach / lake bed
     if (h < WATER_LEVEL + 1.4) {
       const t = smoothstep(WATER_LEVEL + 1.4, WATER_LEVEL + 0.2, h);
-      out.lerp(_sandC.setRGB(0.82 + jitter, 0.76 + jitter, 0.55), t);
+      out.lerp(_sandC.setRGB(0.7 + jitter, 0.65 + jitter, 0.52), t);
     }
     if (h < WATER_LEVEL - 1.5) out.lerp(_bedC.setRGB(0.35, 0.4, 0.36), 0.6);
     return out;

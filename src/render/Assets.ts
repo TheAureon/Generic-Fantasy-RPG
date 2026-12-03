@@ -56,9 +56,9 @@ export async function loadAssets(onProgress?: (done: number, total: number) => v
  * materials to the Emberlands palette so they sit naturally in the world.
  */
 const PALETTE: Record<string, number> = {
-  leafsGreen: 0x4c8c38, leafsDark: 0x2e5e34, leafsFall: 0xd0863a, grass: 0x56923e,
+  leafsGreen: 0x587a40, leafsDark: 0x3a5a3a, leafsFall: 0xa87838, grass: 0x56703c,
   woodBark: 0x6a4428, woodBarkDark: 0x4a3020, woodBirch: 0xe6e2d6, woodInner: 0xc8a070, dirt: 0x86847e,
-  colorRed: 0xb43a30, rockTrack: 0x6e7076, rock: 0x8a8a88, crystal: 0x8fc8ff,
+  colorRed: 0x8e3a30, rockTrack: 0x6e7076, rock: 0x8a8a88, crystal: 0x9ab8d8,
   metalRed: 0x8a3a2a, metal: 0x9a9aa0, metalDark: 0x5a5a62, wood: 0x8a6a48,
   stone: 0x9c9a94, stoneDark: 0x6c6a68,
 };

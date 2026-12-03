@@ -11,10 +11,10 @@ export type Quality = 'low' | 'medium' | 'high';
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
-    saturation: { value: 0.98 },
+    saturation: { value: 0.9 },
     contrast: { value: 1.04 },
     vignette: { value: 0.26 },
-    tint: { value: new THREE.Color(1.0, 0.985, 0.96) },
+    tint: { value: new THREE.Color(1.0, 0.98, 0.93) },
     shadowTint: { value: new THREE.Color(0.96, 0.98, 1.02) },
     damage: { value: 0 },
   },
@@ -26,6 +26,11 @@ const GradeShader = {
       vec4 c = texture2D(tDiffuse, vUv);
       float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
       c.rgb = mix(vec3(l), c.rgb, saturation);
+      // temperate palette: pull vivid greens toward olive, tame strong blues
+      float gex = max(0.0, c.g - max(c.r, c.b));
+      c.r += gex * 0.2; c.g -= gex * 0.06;
+      float bex = max(0.0, c.b - max(c.r, c.g));
+      c.b -= bex * 0.18; c.g += bex * 0.05;
       c.rgb = (c.rgb - 0.5) * contrast + 0.5;
       // split toning: cool shadows, warm highlights
       c.rgb *= mix(shadowTint, tint, smoothstep(0.0, 0.7, l));

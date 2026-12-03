@@ -8,11 +8,11 @@ const C = (h: number) => new THREE.Color(h);
 const KEYS: [number, THREE.Color, THREE.Color, THREE.Color][] = [
   [0, C(0x050814), C(0x101a30), C(0x0a1020)],
   [4.5, C(0x081028), C(0x1a2440), C(0x141c30)],
-  [6, C(0x3a5a90), C(0xf0a070), C(0xb08880)],
-  [7.5, C(0x3f78d0), C(0xa4c8ec), C(0x98bce0)],
-  [12, C(0x2f6ed6), C(0x98c2ec), C(0x9cbee2)],
-  [17, C(0x3f78d0), C(0xb4cdec), C(0xa4c0e0)],
-  [19, C(0x40508a), C(0xf08850), C(0xb07870)],
+  [6, C(0x4a5e80), C(0xd8a888), C(0xa89490)],
+  [7.5, C(0x5878a4), C(0xbcc8d2), C(0xaab8c4)],
+  [12, C(0x5276a8), C(0xb6c4d0), C(0xacbac6)],
+  [17, C(0x5878a4), C(0xc4ccd2), C(0xb0bcc6)],
+  [19, C(0x4a5478), C(0xd09670), C(0xa08478)],
   [20.5, C(0x101830), C(0x302848), C(0x1a1a30)],
   [24, C(0x050814), C(0x101a30), C(0x0a1020)],
 ];
@@ -285,8 +285,8 @@ export class Water {
     uTime: { value: 0 },
     uHeight: { value: null as THREE.Texture | null },
     uWorld: { value: 800 },
-    uDeep: { value: new THREE.Color(0x14456e) },
-    uShallow: { value: new THREE.Color(0x3fa7b8) },
+    uDeep: { value: new THREE.Color(0x1e3c50) },
+    uShallow: { value: new THREE.Color(0x587e84) },
     uDay: { value: 1 },
   };
   constructor(scene: THREE.Scene, size: number, heightTex: THREE.Texture, worldHalf: number) {

@@ -49,7 +49,7 @@ const hash01 = (x: number) => { const v = Math.sin(x * 127.1) * 43758.5453; retu
 const vcMat = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
 function pineGeo(snowy: boolean): THREE.BufferGeometry {
-  const leaf = 0x2f5a32, leaf2 = 0x3a6a3a, snowC = 0xeef4ff;
+  const leaf = 0x2e4a30, leaf2 = 0x3a5638, snowC = 0xe8ecf0;
   return mergeParts([
     { geo: new THREE.CylinderGeometry(0.18, 0.28, 2, 5), color: 0x5a3a22, pos: [0, 1, 0] },
     { geo: new THREE.ConeGeometry(2.2, 3.2, 7), color: snowy ? snowC : leaf, pos: [0, 2.8, 0] },
@@ -62,9 +62,9 @@ function oakGeo(): THREE.BufferGeometry {
   return mergeParts([
     { geo: new THREE.CylinderGeometry(0.25, 0.4, 3, 6), color: 0x6a4428, pos: [0, 1.5, 0] },
     { geo: new THREE.CylinderGeometry(0.12, 0.18, 1.6, 5), color: 0x6a4428, pos: [0.6, 3, 0], rot: [0, 0, -0.7] },
-    { geo: new THREE.IcosahedronGeometry(2.2, 0), color: 0x4f8a3a, pos: [0, 4.4, 0] },
-    { geo: new THREE.IcosahedronGeometry(1.6, 0), color: 0x5a9a42, pos: [1.4, 3.8, 0.6] },
-    { geo: new THREE.IcosahedronGeometry(1.5, 0), color: 0x46803a, pos: [-1.2, 3.9, -0.6] },
+    { geo: new THREE.IcosahedronGeometry(2.2, 0), color: 0x4a6a38, pos: [0, 4.4, 0] },
+    { geo: new THREE.IcosahedronGeometry(1.6, 0), color: 0x557540, pos: [1.4, 3.8, 0.6] },
+    { geo: new THREE.IcosahedronGeometry(1.5, 0), color: 0x426236, pos: [-1.2, 3.9, -0.6] },
   ]);
 }
 
@@ -73,8 +73,8 @@ function birchGeo(): THREE.BufferGeometry {
     { geo: new THREE.CylinderGeometry(0.14, 0.2, 4.5, 5), color: 0xe8e4d8, pos: [0, 2.25, 0] },
     { geo: new THREE.CylinderGeometry(0.15, 0.15, 0.15, 5), color: 0x303030, pos: [0, 1.4, 0] },
     { geo: new THREE.CylinderGeometry(0.15, 0.15, 0.12, 5), color: 0x303030, pos: [0, 2.7, 0] },
-    { geo: new THREE.IcosahedronGeometry(1.5, 0), color: 0xa0c050, pos: [0, 5, 0], scale: [1, 1.4, 1] },
-    { geo: new THREE.IcosahedronGeometry(1.0, 0), color: 0xb8d060, pos: [0.6, 4.2, 0.3] },
+    { geo: new THREE.IcosahedronGeometry(1.5, 0), color: 0x8c9a50, pos: [0, 5, 0], scale: [1, 1.4, 1] },
+    { geo: new THREE.IcosahedronGeometry(1.0, 0), color: 0x9aa65a, pos: [0.6, 4.2, 0.3] },
   ]);
 }
 
@@ -96,8 +96,8 @@ function rockGeo(): THREE.BufferGeometry {
 
 function bushGeo(): THREE.BufferGeometry {
   return mergeParts([
-    { geo: new THREE.IcosahedronGeometry(0.8, 0), color: 0x3f7a35, pos: [0, 0.5, 0] },
-    { geo: new THREE.IcosahedronGeometry(0.6, 0), color: 0x4a8a3a, pos: [0.5, 0.4, 0.2] },
+    { geo: new THREE.IcosahedronGeometry(0.8, 0), color: 0x3e5c34, pos: [0, 0.5, 0] },
+    { geo: new THREE.IcosahedronGeometry(0.6, 0), color: 0x48663a, pos: [0.5, 0.4, 0.2] },
   ]);
 }
 
@@ -189,7 +189,7 @@ export class Vegetation {
       if (b.snow > 0.3) continue;
       const h = T.heightAt(px, pz);
       if (h < WATER_LEVEL + 0.6 || T.roadDistanceAt(px, pz) < 3 || T.slopeAt(px, pz) > 0.2) continue;
-      const c = new THREE.Color().setRGB(0.4 + b.meadow * 0.12, 0.62 + b.meadow * 0.1, 0.25).multiplyScalar(rng.range(0.8, 1.1));
+      const c = new THREE.Color().setRGB(0.36 + b.meadow * 0.06, 0.48 + b.meadow * 0.05, 0.24).multiplyScalar(rng.range(0.8, 1.1));
       if (b.forest > 0.5) c.multiplyScalar(0.7);
       grass.push({ x: px, y: h, z: pz, s: rng.range(0.7, 1.4), r: rng.range(0, 6.28), c });
     }
