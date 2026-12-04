@@ -19,7 +19,7 @@ export interface Joints {
 type Style = 'leather' | 'plate' | 'fine' | 'elven' | 'robe' | 'dragon' | 'none';
 
 const STYLE: Record<string, Style> = {
-  cloth_tunic: 'none', leather_armor: 'leather', iron_armor: 'plate', steel_armor: 'fine', silverleaf_armor: 'elven', mage_robe: 'robe', dragonscale_armor: 'dragon',
+  cloth_tunic: 'none', leather_armor: 'leather', orcish_armor: 'plate', highcrest_armor: 'fine', iron_armor: 'plate', steel_armor: 'fine', silverleaf_armor: 'elven', mage_robe: 'robe', dragonscale_armor: 'dragon',
 };
 
 // ------------------------------------------------------------- materials
@@ -242,6 +242,16 @@ export function buildHelmetModel(def: ItemDef): THREE.Group {
         add(coneG(0.045, 0.22, 6), leather(def.accent ?? 0xd8d0b0), s * 0.2, 0.25, 0, 0, 0, -s * 1.0);
         add(coneG(0.03, 0.14, 6), leather(def.accent ?? 0xd8d0b0), s * 0.3, 0.36, 0, 0, 0, -s * 0.2);
       }
+      break;
+    }
+    case 'crown_pale': {
+      const m = metal(c, 0.2);
+      add(cylG(0.17, 0.165, 0.07, 12, true), m, 0, 0.13, 0);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        add(coneG(0.025, 0.1 + (i % 2) * 0.05, 4), m, Math.sin(a) * 0.165, 0.2 + (i % 2) * 0.025, Math.cos(a) * 0.165);
+      }
+      add(G('crowngem', () => new THREE.OctahedronGeometry(0.03, 0)), new THREE.MeshStandardMaterial({ color: def.accent ?? 0x80d0ff, emissive: 0x204060, metalness: 0.2, roughness: 0.2, flatShading: true }), 0, 0.14, 0.17);
       break;
     }
     case 'steel_helmet': {

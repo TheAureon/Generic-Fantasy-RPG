@@ -138,6 +138,90 @@ export const QUESTS: Record<string, QuestDef> = {
       100: { text: 'The Rift has gone cold.' },
     },
   },
+  // ---------------------------------------------------------- expansion 3
+  legend: {
+    id: 'legend', name: 'The Golden Legend', giver: 'maren', kind: 'main',
+    summary: 'Among Vessa\'s papers, Elder Maren found a name: Aurelian, the first Sun Knight, whose tale is told in the old chronicle called the Golden Legend. Vessa meant to wake him from beneath Thornwall Keep as the Pale King. Even with Vessa dead, the dead knights are stirring. Archivist Edda of Highcrest knows the old tale.',
+    stages: {
+      10: { text: 'Travel west to Highcrest and speak with Archivist Edda.', marker: npc('edda') },
+      20: { text: 'Recover the Sunstone from Sunfall Monastery.', marker: (g) => g.pickupPos('sunstone') ?? g.poiPos('sunfall') },
+      30: { text: 'Bring the Sunstone to Archivist Edda.', marker: npc('edda') },
+      40: { text: 'Enter Thornwall Keep in the north-eastern mountains.', marker: poi('thornwall') },
+      50: { text: 'Defeat Aurelian, the Pale King.', marker: (g) => g.enemyPos('pale_king') },
+      60: { text: 'Return to Lady Ysolde in Highcrest.', marker: npc('ysolde') },
+      100: { text: 'Aurelian rests. A new name has been written into the Golden Legend: yours.' },
+    },
+  },
+  orcs: {
+    id: 'orcs', name: 'Smoke on the Border', giver: 'ysolde', kind: 'side',
+    summary: 'Orc raiders of the Gorebrand clan have been burning Highcrest\'s outlying farms. Lady Ysolde wants their warlord, Ugrak, dead.',
+    stages: {
+      10: { text: 'Slay Ugrak Gorebrand at the Gorebrand Warcamp.', marker: (g) => g.enemyPos('ugrak') ?? g.poiPos('warcamp') },
+      20: { text: 'Return to Lady Ysolde in Highcrest.', marker: npc('ysolde') },
+      100: { text: 'The Gorebrand clan is broken.' },
+    },
+  },
+  paleknights: {
+    id: 'paleknights', name: 'Knights of Ash', giver: 'corvin', kind: 'side',
+    summary: 'Pale Knights - the risen Sun Knights of old - ride the roads at night. Captain Corvin of Highcrest wants five of them put down.',
+    stages: {
+      10: { text: 'Destroy Pale Knights', marker: poi('thornwall') },
+      20: { text: 'Return to Captain Corvin in Highcrest.', marker: npc('corvin') },
+      100: { text: 'The roads are a little safer at night.' },
+    },
+  },
+  hag: {
+    id: 'hag', name: 'The Mire Hag', giver: 'mirelle', kind: 'side',
+    summary: 'Sister Mirelle says children from the eastern farms have been lured into the Mirefen by a hag called Morwen. She asks you to end the witch.',
+    stages: {
+      10: { text: 'Slay Morwen the Mire Hag in Mirefen Bog.', marker: (g) => g.enemyPos('morwen') ?? g.poiPos('mirefen') },
+      20: { text: 'Return to Sister Mirelle in Highcrest.', marker: npc('mirelle') },
+      100: { text: 'Morwen is dead. The bog is only a bog again.' },
+    },
+  },
+  smugglers: {
+    id: 'smugglers', name: 'Stolen Goods', giver: 'odo', kind: 'side',
+    summary: 'Odo\'s wagons keep vanishing on the south road. He blames Black Tam\'s smugglers at Blackwater Den, who stole his ledger along with the cargo.',
+    stages: {
+      10: { text: 'Kill Black Tam at Blackwater Den and recover Odo\'s ledger.', marker: (g) => g.enemyPos('black_tam') ?? g.poiPos('blackwater') },
+      20: { text: 'Return the ledger to Odo in Oakvale.', marker: npc('odo') },
+      100: { text: 'Odo\'s wagons roll safely again.' },
+    },
+  },
+  lostHunter: {
+    id: 'lostHunter', name: 'The Lost Hunter', giver: 'bram', kind: 'side',
+    summary: 'Bram\'s friend Wenn went after a white stag in the Frostpeaks weeks ago and never came back.',
+    stages: {
+      10: { text: 'Search for Wenn at his last camp in the Frostpeaks.', marker: (g) => g.pickupPos('wenn_journal') ?? g.poiPos('wenncamp') },
+      20: { text: 'Bring Wenn\'s journal to Bram.', marker: npc('bram') },
+      100: { text: 'Bram knows what became of his friend.' },
+    },
+  },
+  herbs: {
+    id: 'herbs', name: 'Ilsa\'s Remedy', giver: 'ilsa', kind: 'side',
+    summary: 'A fever is going around Oakvale. Ilsa needs fresh herbs to brew a remedy: 8 redbloom from the meadows and 4 capcrown mushrooms from the forests.',
+    stages: {
+      10: { text: 'Gather 8 redbloom and 4 capcrown for Ilsa.', marker: (g) => (g.inv.count('redbloom') >= 8 && g.inv.count('capcrown') >= 4 ? g.npcPos('ilsa') : null) },
+      100: { text: 'The fever has broken.' },
+    },
+  },
+  courier: {
+    id: 'courier', name: 'A Parcel for Greta', giver: 'pell', kind: 'side',
+    summary: 'Pell, the Highcrest trader, needs a heavy parcel delivered to Greta the smith in Oakvale.',
+    stages: {
+      10: { text: 'Deliver the sealed parcel to Greta in Oakvale.', marker: npc('greta') },
+      100: { text: 'The parcel was delivered.' },
+    },
+  },
+  pages: {
+    id: 'pages', name: 'Pages of the Legend', giver: 'edda', kind: 'misc',
+    summary: 'The pages of the Golden Legend were scattered when Sunfall fell. Archivist Edda will pay well for every one returned, and more for the full set.',
+    stages: {
+      10: { text: 'Find the lost pages of the Golden Legend' },
+      20: { text: 'Bring the pages to Archivist Edda in Highcrest.', marker: npc('edda') },
+      100: { text: 'The Golden Legend is whole again.' },
+    },
+  },
   crystals: {
     id: 'crystals', name: 'Vitality Crystals', giver: 'ilsa', kind: 'misc',
     summary: 'Vitality Crystals are scattered across the land. Each one permanently strengthens your body.',
@@ -156,7 +240,8 @@ export const QUESTS: Record<string, QuestDef> = {
   },
 };
 
-export const TOTAL_CRYSTALS = 9;
+export const TOTAL_CRYSTALS = 13;
+export const TOTAL_PAGES = 6;
 
 /** Central quest logic, reacting to game events. */
 export function questEvent(g: Game, ev: QuestEvent) {
@@ -183,6 +268,16 @@ export function questEvent(g: Game, ev: QuestEvent) {
       if (ev.unique === 'snagtooth') { if (q.stage('goblins') === 0) q.start('goblins'); if (q.stage('goblins') < 20) q.set('goblins', 20); }
       if (ev.unique === 'malgrath') { if (q.stage('rift') === 0) q.start('rift'); if (q.stage('rift') < 20) q.set('rift', 20); }
       if (ev.unique === 'skyrend') { if (q.stage('skyrend') === 0) q.start('skyrend'); if (q.stage('skyrend') < 20) q.set('skyrend', 20); }
+      if (ev.enemy === 'pale_knight' && q.stage('paleknights') === 10) {
+        const n = q.incr('paleknights');
+        if (n >= 5) q.set('paleknights', 20);
+        else g.notify(`Pale Knights destroyed: ${n}/5`, 'quest');
+      }
+      if (ev.unique === 'pale_king') { if (q.stage('legend') === 0) q.start('legend'); if (q.stage('legend') < 60) q.set('legend', 60); }
+      if (ev.unique === 'sun_warden') g.notify('The Warden fades. The Sunstone lies unguarded.', 'quest');
+      if (ev.unique === 'ugrak') { if (q.stage('orcs') === 0) q.start('orcs'); if (q.stage('orcs') < 20) q.set('orcs', 20); }
+      if (ev.unique === 'morwen') { if (q.stage('hag') === 0) q.start('hag'); if (q.stage('hag') < 20) q.set('hag', 20); }
+      if (ev.unique === 'black_tam') { if (q.stage('smugglers') === 0) q.start('smugglers'); if (q.stage('smugglers') < 20) q.set('smugglers', 20); }
       g.bounties.onKill(ev.enemy, ev.unique);
       break;
     }
@@ -201,6 +296,14 @@ export function questEvent(g: Game, ev: QuestEvent) {
         g.notify(`Vitality Crystals: ${g.stats.crystals}/${TOTAL_CRYSTALS}`, 'quest');
         if (g.stats.crystals >= TOTAL_CRYSTALS) q.complete('crystals', { xp: 300 });
       }
+      if (ev.item === 'sunstone') { if (q.stage('legend') === 0) q.start('legend'); if (q.stage('legend') < 30) q.set('legend', 30); }
+      if (ev.item === 'wenn_journal') { if (q.stage('lostHunter') === 0) q.start('lostHunter'); if (q.stage('lostHunter') < 20) q.set('lostHunter', 20); }
+      if (ev.item === 'legend_page') {
+        if (q.stage('pages') === 0) q.start('pages');
+        const n = g.inv.count('legend_page') + (q.state.pages?.count ?? 0);
+        if (n >= TOTAL_PAGES && q.stage('pages') === 10) q.set('pages', 20);
+        else if (q.stage('pages') === 10) g.notify(`Pages of the Legend: ${n}/${TOTAL_PAGES}`, 'quest');
+      }
       if (ev.item === 'bandit_letter') g.notify('The letter speaks of the Ember. Elder Maren should hear of this.', 'quest');
       break;
     }
@@ -208,6 +311,7 @@ export function questEvent(g: Game, ev: QuestEvent) {
       if (ev.id === 'barrow_inside' && q.stage('ember') > 0 && q.stage('ember') <= 20) q.set('ember', 30);
       if (ev.id === 'barrow_inside' && q.stage('ember') === 0) { q.start('ember'); q.set('ember', 30); }
       if (ev.id === 'stones' && q.stage('stones') === 0) q.start('stones');
+      if (ev.id === 'thornwall_inside' && q.stage('legend') > 0 && q.stage('legend') <= 40) q.set('legend', 50);
       if (ev.id === 'crypt_inside') { if (q.stage('vessa') === 0) q.start('vessa'); if (q.stage('vessa') < 20) q.set('vessa', 20); }
       break;
     }

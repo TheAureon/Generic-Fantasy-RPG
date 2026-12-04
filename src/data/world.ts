@@ -35,6 +35,14 @@ export const POIS: POI[] = [
   { id: 'gnarlroot', name: 'Gnarlroot Warren', kind: 'camp', x: 470, z: 470, flatten: 34, discover: 55 },
   { id: 'cinderrift', name: 'The Cinder Rift', kind: 'rift', x: 400, z: -290, flatten: 32, discover: 55 },
   { id: 'ironhold', name: 'Ironhold Mine', kind: 'mine', x: -330, z: -230, flatten: 26, discover: 45 },
+  // ---- expansion 3
+  { id: 'highcrest', name: 'Highcrest', kind: 'village', x: -510, z: 140, flatten: 62, discover: 75 },
+  { id: 'sunfall', name: 'Sunfall Monastery', kind: 'ruin', x: -170, z: 480, flatten: 30, discover: 50 },
+  { id: 'thornwall', name: 'Thornwall Keep', kind: 'dungeon', x: 520, z: -430, flatten: 34, discover: 60 },
+  { id: 'mirefen', name: 'Mirefen Bog', kind: 'lair', x: 540, z: 10, flatten: 36, discover: 55 },
+  { id: 'blackwater', name: 'Blackwater Den', kind: 'camp', x: -300, z: 480, flatten: 28, discover: 50 },
+  { id: 'warcamp', name: 'Gorebrand Warcamp', kind: 'camp', x: -520, z: -330, flatten: 36, discover: 60 },
+  { id: 'wenncamp', name: "Wenn's Last Camp", kind: 'camp', x: -40, z: -470, flatten: 14, discover: 35 },
 ];
 
 export const LAKE = { x: 250, z: 230, r: 105 };
@@ -65,4 +73,13 @@ export const ROADS: [number, number][][] = [
   [[360, -70], [390, -180], [400, -290]],
   // warden stones -> Ironhold Mine
   [[-150, -110], [-250, -170], [-330, -230]],
+  // ---- expansion 3
+  [[-360, 30], [-440, 80], [-510, 140]],
+  [[-420, 330], [-470, 240], [-510, 140]],
+  [[10, 400], [-80, 450], [-170, 480]],
+  [[400, -290], [460, -360], [520, -430]],
+  [[360, -70], [450, -40], [540, 10]],
+  [[-420, 330], [-360, 410], [-300, 480]],
+  [[-330, -230], [-430, -280], [-520, -330]],
+  [[70, -200], [20, -330], [-40, -470]],
 ];

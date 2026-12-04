@@ -477,7 +477,7 @@ export class Player extends Actor {
       dmg *= 1 + st.buffSum('damage');
       const sneak = !e.alerted && this.crouch;
       if (sneak) dmg *= st.has('assassin') ? 5 : 3;
-      const fire = w?.fire ?? 0;
+      const fire = (w?.fire ?? 0) + (e.def.undead ? w?.holy ?? 0 : 0);
       e.takeDamage(dmg, { type: 'melee', power: a.power, sneak, fire, from: this.pos });
       st.useSkill(skillId, (a.power ? 2.2 : 1.4) * (e.def.boss ? 1.5 : 1));
       if (sneak) st.useSkill('sneak', 4);

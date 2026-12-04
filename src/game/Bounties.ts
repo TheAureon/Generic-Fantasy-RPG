@@ -25,6 +25,10 @@ const CULLS: { title: string; desc: string; targets: EnemyType[]; need: number; 
   { title: 'Webs and Fangs', desc: 'Giant spiders spread from the eastern woods. Kill 3 spiders.', targets: ['spider'], need: 3, gold: 100 },
   { title: 'Road Wardens', desc: 'Bandits still prey on the roads. Defeat 4 bandits.', targets: ['bandit', 'bandit_archer'], need: 4, gold: 120 },
   { title: 'Restless Spirits', desc: 'Spirits haunt the lake at night. Banish 3 of them.', targets: ['ghost'], need: 3, gold: 130 },
+  { title: 'Tusks for Coin', desc: 'Gorebrand raiders threaten the west. Kill 3 orcs.', targets: ['orc'], need: 3, gold: 170 },
+  { title: 'Ashen Riders', desc: 'Pale Knights ride the western roads at night. Destroy 2 of them.', targets: ['pale_knight'], need: 2, gold: 160 },
+  { title: 'Drain the Bog', desc: 'Bog Lurkers prowl the Mirefen. Slay 2 of them.', targets: ['bog_lurker'], need: 2, gold: 150 },
+  { title: 'Goblin Trouble', desc: 'Goblins raid the eastern shores. Kill 5 goblins.', targets: ['goblin', 'goblin_shaman'], need: 5, gold: 110 },
 ];
 
 const ELITES: { name: string; type: EnemyType; x: number; z: number; gold: number; where: string }[] = [
@@ -34,6 +38,10 @@ const ELITES: { name: string; type: EnemyType; x: number; z: number; gold: numbe
   { name: 'Rask the Cutthroat', type: 'bandit', x: -200, z: 85, gold: 190, where: 'the western road' },
   { name: 'Hoarfrost', type: 'ice_wolf', x: -420, z: -320, gold: 200, where: 'the western snowfields' },
   { name: 'Gorrak the Mountain', type: 'frost_troll', x: -80, z: -380, gold: 260, where: 'the northern snowfields' },
+  { name: 'Skullsplitter Durga', type: 'orc', x: -600, z: -120, gold: 280, where: 'the hills north of Highcrest' },
+  { name: 'Sir Hollow', type: 'pale_knight', x: 300, z: -200, gold: 300, where: 'the road to the Cinder Rift' },
+  { name: 'The Sludge', type: 'bog_lurker', x: 600, z: 160, gold: 260, where: 'the marshes east of Webwood' },
+  { name: 'Knife-Eyed Nessa', type: 'smuggler', x: -200, z: 560, gold: 220, where: 'the far southern hills' },
 ];
 
 export class Bounties {

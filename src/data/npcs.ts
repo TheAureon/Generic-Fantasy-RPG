@@ -45,6 +45,14 @@ export const NPCS: NPCDef[] = [
     look: { skin: 0xe8c0a0, hair: 0xd8d8d8, hairStyle: 2, cloth: 0x2a4a8a, pants: 0x2a3a5a, beard: false },
     barks: ['The stones remember what men forget.', 'Walk in the light, child.', 'Oakvale has stood for three hundred winters.'],
     dialogue: {
+      legend1: {
+        text: 'Her papers, yes. Most were madness. But one name appears again and again: Aurelian. In the old tales he was the first of the Sun Knights, the hero of the Golden Legend. Vessa believed he still sleeps beneath Thornwall Keep, and she meant to wake him as her Pale King.',
+        options: [{ text: 'Vessa is dead. Surely that ends it?', next: 'legend2' }],
+      },
+      legend2: {
+        text: 'I wish it did. Travellers speak of pale knights riding the western roads at night. Something has already begun. Go west, to Highcrest. Their archivist, Edda, knows the Golden Legend better than anyone alive.',
+        options: [{ text: 'I will go to Highcrest.', end: true, do: (g) => g.quests.start('legend') }, bye],
+      },
       start: {
         text: (g) => g.quests.stage('ember') === 60
           ? 'You have returned... and I feel the Ember\'s warmth on you. Is it true?'
@@ -56,6 +64,7 @@ export const NPCS: NPCDef[] = [
           { text: 'I found this letter on Varek Redfang.', next: 'letter', if: (g) => g.inv.count('bandit_letter') > 0 && !g.flag('letterShown') },
           { text: 'Is the danger truly over?', next: 'vessa1', if: (g) => g.quests.done('ember') && g.quests.stage('vessa') === 0 },
           { text: 'Vessa is dead.', next: 'vessaDone', if: (g) => g.quests.stage('vessa') === 30 },
+          { text: 'Did Vessa leave anything behind?', next: 'legend1', if: (g) => g.quests.done('vessa') && g.quests.stage('legend') === 0 },
           { text: 'Tell me about the Warden Stones.', next: 'stones' },
           { text: 'Tell me about Oakvale.', next: 'village' },
           bye,
@@ -152,10 +161,15 @@ export const NPCS: NPCDef[] = [
     },
     barks: ['Steel sings when it\'s folded right.', 'Hot forge, cold ale. That\'s the life.', 'Don\'t touch the anvil, it bites.'],
     dialogue: {
+      parcel: {
+        text: 'Highcrest steel! Pell finally came through. Here, for your trouble, and keep a few ingots. You\'ve earned them.',
+        options: [{ text: 'Thanks, Greta.', end: true, do: (g) => { g.inv.remove('sealed_parcel', 1); g.quests.complete('courier', { gold: 120, xp: 120, items: [['steel_ingot', 4]] }); } }],
+      },
       start: {
         text: 'Need something sharp? Or something to stop sharp things?',
         options: [
           trade('greta'),
+          { text: 'A parcel for you, from Pell of Highcrest.', next: 'parcel', if: (g) => g.quests.stage('courier') === 10 && g.inv.count('sealed_parcel') > 0 },
           { text: 'Any advice for a fighter?', next: 'advice' },
           { text: 'Can I use your forge?', next: 'forge' },
           { text: 'Heard any rumours?', next: 'rumour' },
@@ -186,12 +200,22 @@ export const NPCS: NPCDef[] = [
     },
     barks: ['Careful, that one\'s still bubbling.', 'Nightshade, frost salts, troll fat... all useful.', 'Magic is just patience, really.'],
     dialogue: {
+      herbs: {
+        text: 'Run off my feet! There\'s a fever going round the village and I\'m out of herbs. Eight redbloom from the meadows and four capcrown mushrooms from the forests would make enough remedy for everyone.',
+        options: [{ text: 'I\'ll gather them.', end: true, do: (g) => g.quests.start('herbs') }, bye],
+      },
+      herbsDone: {
+        text: 'Perfect, and fresh too. Here, a little of what I\'ll brew from them, and a few tricks of the trade.',
+        options: [{ text: 'Glad to help.', end: true, do: (g) => { g.inv.remove('redbloom', 8); g.inv.remove('capcrown', 4); g.stats.useSkill('restoration', 25); g.quests.complete('herbs', { gold: 90, xp: 150, items: [['potion_health', 3], ['potion_regen', 1]] }); } }],
+      },
       start: {
         text: 'Ah, a customer. Potions, tomes, a little magic for the road?',
         options: [
           trade('ilsa'),
           { text: 'Do you need help with anything?', next: 'brood', if: (g) => g.quests.stage('brood') === 0 },
           { text: 'The Broodmother is dead.', next: 'broodDone', if: (g) => g.quests.stage('brood') === 20 },
+          { text: 'You look busy.', next: 'herbs', if: (g) => g.quests.stage('herbs') === 0 },
+          { text: 'I have the herbs for your remedy.', next: 'herbsDone', if: (g) => g.quests.stage('herbs') === 10 && g.inv.count('redbloom') >= 8 && g.inv.count('capcrown') >= 4 },
           { text: 'What are Vitality Crystals?', next: 'crystals' },
           { text: 'Can you teach me about magic?', next: 'magic' },
           { text: 'Can I use your alchemy table?', next: 'alchemy' },
@@ -288,6 +312,14 @@ export const NPCS: NPCDef[] = [
     merchant: { stock: [{ id: 'iron_arrow', qty: 40 }, { id: 'hunting_bow', qty: 1 }, { id: 'venison', qty: 5 }, { id: 'leather_armor', qty: 1 }, { id: 'leather_hood', qty: 1 }], gold: 300, buys: ['misc', 'food', 'ammo'] },
     barks: ['Quiet. You\'ll scare the deer.', 'The mountain wind cuts deep up here.', 'Wolves are getting bolder.'],
     dialogue: {
+      wenn: {
+        text: 'My old hunting partner, Wenn. He went up into the Frostpeaks after a white stag, a month ago. Said he\'d camp past the ridge, south-west of the Barrow. He never came back. I can\'t leave the lodge, but you could look.',
+        options: [{ text: 'I\'ll find him.', end: true, do: (g) => g.quests.start('lostHunter') }, bye],
+      },
+      wennDone: {
+        text: '...Wolves. Of course it was wolves. And the fool still went after that stag. Thank you for bringing him home, in a way. Take his arrows, and this. He\'d want them used.',
+        options: [{ text: 'I\'m sorry, Bram.', end: true, do: (g) => { g.inv.remove('wenn_journal', 1); g.quests.complete('lostHunter', { gold: 150, xp: 220, items: [['highcrest_bow', 1], ['steel_arrow', 30]] }); } }],
+      },
       start: {
         text: (g) => g.quests.stage('troll') === 20 ? 'Is that Frostjaw\'s blood on you?' : 'Not many visitors up here. What do you want?',
         options: [
@@ -296,6 +328,8 @@ export const NPCS: NPCDef[] = [
           { text: 'Frostjaw is dead.', next: 'trollDone', if: (g) => g.quests.stage('troll') === 20 },
           { text: 'Seen anything else up here?', next: 'wyvern', if: (g) => g.quests.stage('skyrend') === 0 },
           { text: 'Skyrend is dead.', next: 'wyvernDone', if: (g) => g.quests.stage('skyrend') === 20 },
+          { text: 'You seem troubled.', next: 'wenn', if: (g) => g.quests.done('troll') && g.quests.stage('lostHunter') === 0 },
+          { text: 'I found Wenn\'s camp. And this journal.', next: 'wennDone', if: (g) => g.quests.stage('lostHunter') === 20 },
           trade('bram', 'I need hunting supplies.'),
           bye,
         ],
@@ -334,7 +368,21 @@ export const NPCS: NPCDef[] = [
     dialogue: {
       start: {
         text: 'Odo\'s Goods! I buy anything and sell everything. Mostly.',
-        options: [trade('odo'), { text: 'Heard any rumours?', next: 'rumour' }, bye],
+        options: [
+          trade('odo'),
+          { text: 'Business looks slow.', next: 'smug', if: (g) => g.quests.stage('smugglers') === 0 },
+          { text: 'Black Tam is dead. Here is your ledger.', next: 'smugDone', if: (g) => g.quests.stage('smugglers') === 20 },
+          { text: 'Heard any rumours?', next: 'rumour' },
+          bye,
+        ],
+      },
+      smug: {
+        text: 'Slow? It\'s stopped! Three wagons gone on the south road this season. Black Tam and his smugglers hole up at Blackwater Den, south-west past the old keep. They took my ledger too, and every debt I\'m owed is in it.',
+        options: [{ text: 'I\'ll get your ledger back.', end: true, do: (g) => g.quests.start('smugglers') }, bye],
+      },
+      smugDone: {
+        text: 'My ledger! Oh, you beautiful soul. Here, take your pick of these. And a share of what I can now collect.',
+        options: [{ text: 'A pleasure doing business.', end: true, do: (g) => { g.inv.remove('odo_ledger', g.inv.count('odo_ledger')); g.quests.complete('smugglers', { gold: 300, xp: 260, items: [['ring_warding', 1], ['potion_health', 2]] }); } }],
       },
       rumour: { text: (g) => g.pickRumour(), options: [{ text: 'Anything else?', next: 'start' }] },
     },
@@ -427,6 +475,189 @@ export const NPCS: NPCDef[] = [
     id, name, spot: `saltfolk${i}`, wander: 14, rig: i ? 'villager' : 'townswoman', look: { cloth, skin: 0xe0ac80, hair: 0x5a3a20, hairStyle: 2, beard: false, pants: 0x3a3a2a },
     barks: ['The fish are biting today.', 'Have you seen the chapel? Aldric keeps it lovely.', 'Goblins took my best net!'],
   })),
+  // ---- Highcrest
+  {
+    id: 'ysolde', rig: 'elder', name: 'Lady Ysolde', title: 'Lady of Highcrest', spot: 'ysolde', wander: 2,
+    look: { skin: 0xf1c9a5, hair: 0x8a6a30, hairStyle: 2, beard: false, cloth: 0x6a1a2a, pants: 0x3a1a20 },
+    barks: ['Highcrest has never fallen. It will not fall now.', 'Speak plainly. I have little time.', 'The Sun Knights built these walls.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('legend') === 60 ? 'They tell me Thornwall is silent. Is it true? Is Aurelian at rest?'
+          : g.quests.done('legend') ? 'Welcome back, champion of Highcrest.' : 'You stand before the Lady of Highcrest. State your business.',
+        options: [
+          { text: 'Aurelian is at rest. The Pale King is no more.', next: 'legendDone', if: (g) => g.quests.stage('legend') === 60 },
+          { text: 'Is Highcrest in danger?', next: 'orcs', if: (g) => g.quests.stage('orcs') === 0 },
+          { text: 'Ugrak Gorebrand is dead.', next: 'orcsDone', if: (g) => g.quests.stage('orcs') === 20 },
+          { text: 'Tell me about Highcrest.', next: 'town' },
+          bye,
+        ],
+      },
+      town: {
+        text: 'Highcrest was raised by the Sun Knights four hundred years ago, as a fortress against the north. The knights are long gone, but their walls remain, and so do we.',
+        options: [{ text: 'I see.', next: 'start' }],
+      },
+      orcs: {
+        text: 'From every side. The Gorebrand orcs have come down from the north-west mountains and are burning our outlying farms. Their warlord, Ugrak, camps beyond the old Ironhold Mine. Kill him and the clan will scatter.',
+        options: [{ text: 'Ugrak will fall.', end: true, do: (g) => g.quests.start('orcs') }, bye],
+      },
+      orcsDone: {
+        text: 'Then my farmers can sleep. Highcrest pays its debts. Take this armour from my own armoury, and the gold besides.',
+        options: [{ text: 'Thank you, my lady.', end: true, do: (g) => g.quests.complete('orcs', { gold: 400, xp: 450, items: [['highcrest_armor', 1]] }) }],
+      },
+      legendDone: {
+        text: 'Then the oldest debt of this city is paid. Edda will write your name into the Golden Legend beside Aurelian\'s own. Take Goldenbrand. It was forged from the Sunstone while you fought, and it belongs to the hero of the tale. And wear this sigil, so all of Highcrest knows you.',
+        options: [{ text: 'I am honoured.', end: true, do: (g) => { g.quests.complete('legend', { gold: 600, xp: 1200, items: [['goldenbrand', 1], ['golden_sigil', 1]] }); g.flags.goldenLegend = true; } }],
+      },
+    },
+  },
+  {
+    id: 'edda', rig: 'townswoman', name: 'Edda', title: 'Archivist', spot: 'edda', wander: 2,
+    look: { skin: 0xe0ac80, hair: 0xd8d8d8, hairStyle: 3, beard: false, cloth: 0x3a4a6a, pants: 0x2a2a3a },
+    barks: ['Every story is true, somewhere.', 'Mind the dust. It\'s older than you are.', 'The Legend has more pages than anyone has read.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('legend') === 10 ? 'Maren sent you? Then it is happening. Sit. You\'ll want to hear this.' : 'The archive of Highcrest. Mind the dust, and do not touch the scrolls.',
+        options: [
+          { text: 'Tell me about Aurelian and the Pale King.', next: 'legend1', if: (g) => g.quests.stage('legend') === 10 },
+          { text: 'I have the Sunstone.', next: 'stone', if: (g) => g.quests.stage('legend') === 30 && g.inv.count('sunstone') > 0 },
+          { text: 'What is the Golden Legend?', next: 'pages', if: (g) => g.quests.stage('pages') === 0 },
+          { text: 'I found some pages of the Legend.', next: 'pagesSome', if: (g) => g.quests.stage('pages') === 10 && g.inv.count('legend_page') > 0 },
+          { text: 'I have the last pages of the Legend.', next: 'pagesDone', if: (g) => g.quests.stage('pages') === 20 },
+          bye,
+        ],
+      },
+      legend1: {
+        text: 'Aurelian was the first Sun Knight. He drove back the darkness of the north and built Thornwall Keep. When he died, his knights buried him beneath it with his sword, and they swore to guard him even in death. That oath is what Vessa twisted. The knights rise, and their king with them.',
+        options: [{ text: 'How do I stop him?', next: 'legend2' }],
+      },
+      legend2: {
+        text: 'The Sunstone. The monks of Sunfall kept it, south of Oakvale, until their monastery fell. The Legend says the stone\'s light broke the darkness once. Bring it to me, and I will show you how to use it. But the monastery has a guardian that never left its post.',
+        options: [{ text: 'I\'ll bring you the Sunstone.', end: true, do: (g) => g.quests.set('legend', 20) }],
+      },
+      stone: {
+        text: 'It\'s warm... it remembers him. Listen: the Sunstone\'s light is what keeps the Pale King\'s knights from rising again once they fall. I will take it to Garrick to set it in a blade. You must go to Thornwall Keep, north-east past the Cinder Rift, and end Aurelian before he wakes fully. Go now, and walk in the sun.',
+        options: [{ text: 'To Thornwall, then.', end: true, do: (g) => { g.inv.remove('sunstone', 1); g.quests.set('legend', 40); } }],
+      },
+      pages: {
+        text: 'The chronicle of the Sun Knights. When Sunfall burned, its pages were scattered across the land, carried off by looters, wolves, worse. There are six missing. I will pay for every page you find, and handsomely for the full set.',
+        options: [{ text: 'I\'ll keep an eye out.', end: true, do: (g) => g.quests.start('pages') }, bye],
+      },
+      pagesSome: {
+        text: (g) => `${g.inv.count('legend_page')} page${g.inv.count('legend_page') > 1 ? 's' : ''}! Here is your payment. Bring me the rest when you find them.`,
+        options: [{ text: 'Thank you.', end: true, do: (g) => { const n = g.inv.count('legend_page'); g.inv.remove('legend_page', n); g.quests.state.pages.count += n; g.inv.gold += n * 50; g.stats.addXP(n * 30); g.notify(`Received ${n * 50} gold`, 'info'); } }],
+      },
+      pagesDone: {
+        text: 'The Golden Legend... whole, for the first time in a century. I could weep. Take this, and know that your name will be in the next chapter.',
+        options: [{ text: 'It was my pleasure.', end: true, do: (g) => { const n = g.inv.count('legend_page'); g.inv.remove('legend_page', n); g.quests.complete('pages', { gold: 300 + n * 50, xp: 400, items: [['tome_holylight', 1], ['potion_regen', 2]] }); } }],
+      },
+    },
+  },
+  {
+    id: 'corvin', rig: 'guard', name: 'Corvin', title: 'Captain of Highcrest', spot: 'corvin', wander: 3, guard: true,
+    look: { skin: 0xc68858, hair: 0x3a2a1a, hairStyle: 1, beard: true, cloth: 0x6a1a2a, pants: 0x3a3a3a },
+    weapon: 'steel_sword', shield: 'iron_shield', helmet: 'steel_helmet', body: 'steel_armor',
+    barks: ['Eyes on the road, soldier.', 'Three riders lost this month.', 'Keep your blade oiled.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('paleknights') === 20 ? 'Back in one piece? Report.' : 'Captain Corvin. If you\'re here to help, good. If not, keep out of the way.',
+        options: [
+          { text: 'What threatens the roads?', next: 'knights', if: (g) => g.quests.stage('paleknights') === 0 },
+          { text: 'Five Pale Knights are destroyed.', next: 'knightsDone', if: (g) => g.quests.stage('paleknights') === 20 },
+          { text: 'Any advice?', next: 'advice' },
+          bye,
+        ],
+      },
+      knights: {
+        text: 'Pale Knights. Dead men in old Sun Knight steel, riding the western roads after dark. Arrows barely scratch them. Fire and holy light work better. Put five of them down and I\'ll see you paid from the garrison chest.',
+        options: [{ text: 'Consider it done.', end: true, do: (g) => g.quests.start('paleknights') }, bye],
+      },
+      knightsDone: {
+        text: 'Good work. Here, garrison pay, and a Highcrest warbow. Better than anything you\'ll find in Oakvale.',
+        options: [{ text: 'Thank you, Captain.', end: true, do: (g) => g.quests.complete('paleknights', { gold: 280, xp: 350, items: [['highcrest_bow', 1], ['steel_arrow', 30]] }) }],
+      },
+      advice: {
+        text: 'Undead don\'t feel fear and don\'t tire, but they burn. Holy light, fire, or a blessed blade. And never fight a Pale Knight with your back to the open road.',
+        options: [{ text: 'Thanks.', next: 'start' }],
+      },
+    },
+  },
+  {
+    id: 'mirelle', rig: 'townswoman', name: 'Sister Mirelle', title: 'Priestess of the Sun', spot: 'mirelle', wander: 2,
+    look: { skin: 0x8d5a34, hair: 0x1a1a1a, hairStyle: 2, beard: false, cloth: 0xe8d8a0, pants: 0xb8a070 },
+    merchant: { stock: [{ id: 'potion_health', qty: 4 }, { id: 'potion_health_grand', qty: 2 }, { id: 'potion_magicka', qty: 4 }, { id: 'tome_heal', qty: 1 },
+      { id: 'tome_holylight', qty: 1 }, { id: 'tome_stoneskin', qty: 1 }, { id: 'bog_moss', qty: 3 }, { id: 'redbloom', qty: 6 }], gold: 600, buys: ['potion', 'book', 'misc'] },
+    barks: ['The sun rises for everyone.', 'Be at peace, traveller.', 'The temple doors are always open.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('hag') === 20 ? 'Your face tells me the Mirefen is free. Is it so?' : 'Welcome to the temple of the Sun, child.',
+        options: [
+          trade('mirelle', 'I need potions or tomes.'),
+          { text: 'Is something wrong?', next: 'hag', if: (g) => g.quests.stage('hag') === 0 },
+          { text: 'Morwen is dead.', next: 'hagDone', if: (g) => g.quests.stage('hag') === 20 },
+          bye,
+        ],
+      },
+      hag: {
+        text: 'Children from the eastern farms have been wandering into the Mirefen, east of Greywatch Tower. They follow a green light and a sweet voice. The hag Morwen calls them. Please, end her before she takes another.',
+        options: [{ text: 'She won\'t take another.', end: true, do: (g) => g.quests.start('hag') }, bye],
+      },
+      hagDone: {
+        text: 'Then the Sun shines on you today. Please, take these. They were gifts to the temple, but they belong in better hands.',
+        options: [{ text: 'Thank you, Sister.', end: true, do: (g) => g.quests.complete('hag', { gold: 220, xp: 380, items: [['potion_health_grand', 2], ['amulet_warden', 1]] }) }],
+      },
+    },
+  },
+  {
+    id: 'pell', rig: 'townsman', name: 'Pell', title: 'Trader', spot: 'pell', wander: 2,
+    look: { skin: 0xf1c9a5, hair: 0xb07030, hairStyle: 1, beard: true, cloth: 0x2a5a8a, pants: 0x3a2a1a },
+    merchant: { stock: [{ id: 'bread', qty: 6 }, { id: 'apple_pie', qty: 3 }, { id: 'mead', qty: 6 }, { id: 'potion_health_minor', qty: 5 }, { id: 'iron_arrow', qty: 50 },
+      { id: 'steel_arrow', qty: 30 }, { id: 'ring_highcrest', qty: 1 }, { id: 'tome_frost', qty: 1 }, { id: 'long_bow', qty: 1 }], gold: 900, buys: ['misc', 'jewelry', 'potion', 'food', 'weapon', 'armor', 'shield', 'book', 'ammo'] },
+    barks: ['Highcrest goods, finest in the west!', 'Everything has a price.', 'Fresh pies, still warm!'],
+    dialogue: {
+      start: {
+        text: 'Pell\'s Provisions! Pies, arrows, trinkets, I\'ve got it all.',
+        options: [
+          trade('pell'),
+          { text: 'Got any work?', next: 'courier', if: (g) => g.quests.stage('courier') === 0 },
+          { text: 'Heard any rumours?', next: 'rumour' },
+          bye,
+        ],
+      },
+      courier: {
+        text: 'As it happens, yes. Greta, the smith in Oakvale, ordered Highcrest steel from me months ago. Nobody wants to carry it with orcs about. Take it to her and she\'ll pay you on delivery.',
+        options: [{ text: 'I\'ll deliver it.', end: true, do: (g) => { g.inv.add('sealed_parcel', 1); g.quests.start('courier'); } }, bye],
+      },
+      rumour: { text: (g) => g.pickRumour(), options: [{ text: 'Anything else?', next: 'start' }] },
+    },
+  },
+  {
+    id: 'garrick', rig: 'villager', name: 'Garrick', title: 'Blacksmith', spot: 'garrick', wander: 2,
+    look: { skin: 0xc68858, hair: 0x2a1a10, hairStyle: 0, beard: true, cloth: 0x4a3a2a, pants: 0x2a2a2a },
+    merchant: { stock: [{ id: 'steel_sword', qty: 2 }, { id: 'steel_axe', qty: 1 }, { id: 'steel_greatsword', qty: 1 }, { id: 'orcish_waraxe', qty: 1 }, { id: 'steel_armor', qty: 1 },
+      { id: 'steel_helmet', qty: 1 }, { id: 'highcrest_armor', qty: 1 }, { id: 'iron_shield', qty: 2 }, { id: 'steel_ingot', qty: 10 }, { id: 'iron_ingot', qty: 12 }, { id: 'steel_arrow', qty: 40 }],
+      gold: 800, buys: ['weapon', 'armor', 'shield', 'misc', 'ammo'] },
+    barks: ['Good steel takes patience.', 'Orc tusks make a fine rivet, believe it or not.', 'Hammer, heat, repeat.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('legend') >= 40 && !g.quests.done('legend') ? 'The Sunstone\'s in the fire now. Strangest metal I ever worked. It sings.' : 'Garrick\'s forge. Buy something or mind the sparks.',
+        options: [trade('garrick'), { text: 'Can I use your forge?', next: 'forge' }, bye],
+      },
+      forge: {
+        text: 'Go on, then. Orc tusks and steel make good orcish gear, if you can get the tusks off an orc.',
+        options: [{ text: 'Thanks.', next: 'start' }],
+      },
+    },
+  },
+  ...[0, 1, 2, 3].map((i): NPCDef => ({
+    id: `hcguard${i}`, name: 'Highcrest Guard', rig: 'guard', spot: `hcguard${i}`, wander: 1.5, guard: true,
+    look: { skin: [0xe0ac80, 0xc68858, 0xf1c9a5, 0x8d5a34][i], hair: 0x3a2a1a, hairStyle: 1, beard: i % 2 === 0, cloth: 0x6a1a2a, pants: 0x3a3a3a },
+    weapon: i % 2 ? 'steel_axe' : 'steel_sword', shield: 'iron_shield', helmet: 'steel_helmet', body: 'steel_armor',
+    barks: ['Halt. State your business. ...Fine, go on.', 'Pale knights on the road again last night.', 'Orc smoke on the horizon.', 'The Lady\'s keep is up the hill.'],
+  })),
+  ...([['ada', 'Ada', 0x8a5a3a, 'townswoman'], ['hob', 'Hob', 0x4a5a3a, 'villager'], ['lise', 'Lise', 0x6a3a5a, 'townswoman']] as [string, string, number, string][]).map(([id, name, cloth, rig], i): NPCDef => ({
+    id, name, spot: 'hcfolk', wander: 32, rig, look: { cloth, skin: [0xe0ac80, 0xf1c9a5, 0xc68858][i], hair: [0x5a3a20, 0xd0b060, 0x1a1a1a][i], hairStyle: i + 1, beard: false, pants: 0x3a3a2a },
+    barks: ['Have you seen the archive? Edda never sleeps.', 'Pell\'s pies are the best in the west.', 'My brother saw a Pale Knight. White as bone, he said.', 'The temple bell rings at dawn.'],
+  })),
   // ---- guards & villagers
   ...[0, 1, 2, 3, 4].map((i): NPCDef => ({
     id: `guard${i}`, name: 'Oakvale Guard', rig: 'guard', spot: `guard${i}`, wander: 1.5, guard: true,
@@ -467,4 +698,11 @@ export const RUMOURS = [
   'Ironhold Mine closed years ago, but the veins are still rich, they say. Iron and silver both.',
   'Smoke rises from the hills north-east of Greywatch. Something burns there that shouldn\'t.',
   'Nobody goes near the Sunken Keep anymore. Folk say there\'s a stair under it that goes down forever.',
+  'Highcrest, out west, still has the old Sun Knights\' walls. Lady Ysolde rules it with an iron hand.',
+  'Orcs have come down from the north-west mountains. The Gorebrand clan, they call themselves.',
+  'Don\'t follow green lights in the Mirefen. Not if you want to come back.',
+  'Smugglers run mead and worse out of a den in the south-west hills. Black Tam\'s lot.',
+  'There\'s an old monastery south of Oakvale, Sunfall. Burned a century ago. They say the abbot still walks there.',
+  'Pages of some old chronicle keep turning up in odd places. The archivist in Highcrest pays for them.',
+  'The Mirefen bog moss makes the strongest healing draughts, if you can stand the smell.',
 ];

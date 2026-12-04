@@ -6,7 +6,7 @@ import { Collision } from '../world/Collision';
 import { Sky, Water, Weather } from '../world/Sky';
 import { Vegetation } from '../world/Vegetation';
 import { Structures, type LightSpec, type SpawnSpec } from '../world/Structures';
-import { Dungeon, BARROW, CRYPT, dungeonAt } from '../world/Dungeon';
+import { Dungeon, BARROW, CRYPT, THORNWALL, dungeonAt } from '../world/Dungeon';
 import { Bounties } from './Bounties';
 import { Effects } from '../render/Effects';
 import { Projectiles } from '../entities/Projectiles';
@@ -68,8 +68,10 @@ export class Game implements Notifier {
   dungeon!: Dungeon;
   crypt!: Dungeon;
   bounties: Bounties;
-  get dungeons() { return [this.dungeon, this.crypt]; }
-  dungeonGroup(x: number) { return dungeonAt(x) === 'crypt' ? this.crypt.group : this.dungeon.group; }
+  thornwall!: Dungeon;
+  get dungeons() { return [this.dungeon, this.crypt, this.thornwall]; }
+  dungeonById(id: string | null) { return this.dungeons.find((d) => d.def.id === id) ?? this.dungeon; }
+  dungeonGroup(x: number) { return this.dungeonById(dungeonAt(x)).group; }
   effects!: Effects;
   projectiles!: Projectiles;
   player!: Player;
@@ -181,6 +183,9 @@ export class Game implements Notifier {
     this.crypt = new Dungeon(this.col, CRYPT);
     this.crypt.build();
     this.scene.add(this.crypt.group);
+    this.thornwall = new Dungeon(this.col, THORNWALL);
+    this.thornwall.build();
+    this.scene.add(this.thornwall.group);
     this.ui.loading('Growing forests...');
     await frame();
     this.vegetation = new Vegetation(this.terrain, this.col);
@@ -194,14 +199,14 @@ export class Game implements Notifier {
       this.scene.add(l);
       this.lightPool.push(l);
     }
-    this.allLights = [...this.structures.lights, ...this.dungeon.lights, ...this.crypt.lights];
+    this.allLights = [...this.structures.lights, ...this.dungeons.flatMap((d) => d.lights)];
     this.ui.loading('Waking the villagers...');
     await frame();
     this.player = new Player(this);
     this.post = new PostFX(this.renderer, this.scene, this.camera, this.player.viewScene, this.settings.quality);
     this.resize();
     this.buildWorldObjects();
-    this.spawnSpecs = [...this.structures.spawns, ...this.dungeon.spawns, ...this.crypt.spawns];
+    this.spawnSpecs = [...this.structures.spawns, ...this.dungeons.flatMap((d) => d.spawns)];
     this.clock.start();
     this.ui.openMain();
     this.loop();
@@ -209,7 +214,7 @@ export class Game implements Notifier {
 
   private buildWorldObjects() {
     // chests
-    for (const c of [...this.structures.chests, ...this.dungeon.chests, ...this.crypt.chests]) {
+    for (const c of [...this.structures.chests, ...this.dungeons.flatMap((d) => d.chests)]) {
       const g = new THREE.Group();
       g.position.set(c.x, c.y, c.z);
       g.rotation.y = c.rot;
@@ -244,9 +249,9 @@ export class Game implements Notifier {
       this.chests.push(ch);
     }
     // pickups
-    for (const p of [...this.structures.pickups, ...this.dungeon.pickups, ...this.crypt.pickups]) this.addPickup(p.id, p.item, p.qty, new THREE.Vector3(p.x, p.y, p.z), !!p.indoor);
+    for (const p of [...this.structures.pickups, ...this.dungeons.flatMap((d) => d.pickups)]) this.addPickup(p.id, p.item, p.qty, new THREE.Vector3(p.x, p.y, p.z), !!p.indoor);
     // doors
-    for (const d of [...this.structures.doors, ...this.dungeon.doors, ...this.crypt.doors]) {
+    for (const d of [...this.structures.doors, ...this.dungeons.flatMap((x) => x.doors)]) {
       this.addInteractable({
         id: d.id, kind: 'door', pos: new THREE.Vector3(d.x, d.y + 1, d.z), radius: d.id === 'inn_bed' ? 3 : 3.2, verb: d.verb, name: d.name, indoor: !!d.indoor, enabled: true,
         action: () => this.useDoor(d.id),
@@ -755,6 +760,8 @@ export class Game implements Notifier {
       case 'barrow_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('barrow')); break;
       case 'crypt_enter': this.audio.play('door'); this.fadeOut(() => this.enterDungeon('crypt')); break;
       case 'crypt_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('crypt')); break;
+      case 'thornwall_enter': this.audio.play('door'); this.fadeOut(() => this.enterDungeon('thornwall')); break;
+      case 'thornwall_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('thornwall')); break;
       case 'claw_door':
         if (this.flags.clawOpen) return;
         if (this.inv.count('barrow_key') > 0) {
@@ -771,8 +778,8 @@ export class Game implements Notifier {
     }
   }
 
-  enterDungeon(which: 'barrow' | 'crypt' = 'barrow') {
-    const d = which === 'crypt' ? this.crypt : this.dungeon;
+  enterDungeon(which: 'barrow' | 'crypt' | 'thornwall' = 'barrow') {
+    const d = this.dungeonById(which);
     this.player.indoor = true;
     this.player.pos.copy(d.entry);
     this.player.vel.set(0, 0, 0);
@@ -784,9 +791,9 @@ export class Game implements Notifier {
     this.saveGame(true);
   }
 
-  exitDungeon(which: 'barrow' | 'crypt' = 'barrow') {
+  exitDungeon(which: 'barrow' | 'crypt' | 'thornwall' = 'barrow') {
     const door = this.structures.doors.find((d) => d.id === `${which}_enter`)!;
-    const off = which === 'crypt' ? new THREE.Vector3(0, 0, 4.5) : new THREE.Vector3(0, 0, 6);
+    const off = which !== 'barrow' ? new THREE.Vector3(0, 0, 4.5) : new THREE.Vector3(0, 0, 6);
     this.player.indoor = false;
     this.player.pos.set(door.x + off.x, 0, door.z + off.z);
     this.player.pos.y = this.terrain.heightAt(this.player.pos.x, this.player.pos.z);
@@ -1065,7 +1072,7 @@ export class Game implements Notifier {
     if (!indoor) this.vegetation.update(this.camera.position, fog.far);
     // flames
     const t = this.time;
-    for (const f of [...this.structures.flames, ...this.dungeon.flames, ...this.crypt.flames]) {
+    for (const f of [...this.structures.flames, ...this.dungeons.flatMap((d) => d.flames)]) {
       const s = f.userData.base as number;
       f.scale.set(s / s, (0.8 + Math.sin(t * 13 + f.position.x) * 0.15 + Math.sin(t * 23 + f.position.z) * 0.1), 1);
       f.rotation.y = t * 2;
@@ -1195,7 +1202,7 @@ export class Game implements Notifier {
       }
     }
     // re-add pickups that exist in the world but were removed by a later state
-    for (const p of [...this.structures.pickups, ...this.dungeon.pickups, ...this.crypt.pickups]) {
+    for (const p of [...this.structures.pickups, ...this.dungeons.flatMap((d) => d.pickups)]) {
       if (!coll.has(p.id) && !this.pickups.find((x) => x.id === p.id)) { this.collected.delete(p.id); this.addPickup(p.id, p.item, p.qty, new THREE.Vector3(p.x, p.y, p.z), !!p.indoor); }
     }
     this.collected = coll;

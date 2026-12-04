@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from '../game/Game';
 import { POIS } from '../data/world';
-import { QUESTS, TOTAL_CRYSTALS } from '../data/quests';
+import { QUESTS, TOTAL_CRYSTALS, TOTAL_PAGES } from '../data/quests';
 import { dungeonAt } from '../world/Dungeon';
 import { SPELLS } from '../data/spells';
 import { item, type ItemDef } from '../data/items';
@@ -338,6 +338,8 @@ export class HUD {
       let txt = s?.text ?? '';
       if (tq === 'wolves' && g.quests.stage('wolves') === 10) txt += ` (${g.quests.state.wolves.count}/5)`;
       if (tq === 'crystals') txt += ` (${st.crystals}/${TOTAL_CRYSTALS})`;
+      if (tq === 'paleknights' && g.quests.stage('paleknights') === 10) txt += ` (${g.quests.state.paleknights.count}/5)`;
+      if (tq === 'pages' && g.quests.stage('pages') === 10) txt += ` (${g.inv.count('legend_page') + g.quests.state.pages.count}/${TOTAL_PAGES})`;
       this.tracker.innerHTML = `<div class="qn">${q.name}</div><div class="qo">${txt}</div>`;
     } else this.tracker.innerHTML = '';
 

@@ -17,6 +17,8 @@ export interface WeaponStats {
   /** staves: spell bolt fired on attack */
   bolt?: 'firebolt' | 'frostspike';
   frost?: number;
+  /** bonus damage against the undead */
+  holy?: number;
 }
 
 export interface ArmorStats {
@@ -114,6 +116,27 @@ const I: ItemDef[] = [
     desc: 'Forged around a wyvern\'s fang. Burns for 5 extra fire damage.',
     weapon: { kind: 'sword', damage: 23, speed: 1.05, reach: 2.5, twoHanded: false, skill: 'oneHanded', fire: 5 } },
 
+  { id: 'pale_blade', name: 'Pale Knight\'s Blade', type: 'weapon', value: 160, weight: 10, color: 0xe0d8b8, accent: 0x8a7a40,
+    weapon: { kind: 'sword', damage: 14, speed: 1.0, reach: 2.4, twoHanded: false, skill: 'oneHanded', frost: 2 } },
+  { id: 'goldenbrand', name: 'Goldenbrand', type: 'weapon', value: 2500, weight: 9, unique: true, color: 0xf0d060, accent: 0xfff4c0,
+    desc: 'The sword of the Golden Legend, forged from the Sunstone. Burns for 6 fire damage and sears the undead for 18 more.',
+    weapon: { kind: 'sword', damage: 28, speed: 1.1, reach: 2.55, twoHanded: false, skill: 'oneHanded', fire: 6, holy: 18 } },
+  { id: 'orcish_waraxe', name: 'Orcish War Axe', type: 'weapon', value: 110, weight: 13, color: 0x5a6a4a, accent: 0x3a2a1a,
+    weapon: { kind: 'axe', damage: 14, speed: 0.9, reach: 2.2, twoHanded: false, skill: 'oneHanded' } },
+  { id: 'orcish_greatsword', name: 'Orcish Greatsword', type: 'weapon', value: 210, weight: 19, color: 0x5a6a4a, accent: 0x3a2a1a,
+    weapon: { kind: 'greatsword', damage: 22, speed: 0.72, reach: 2.9, twoHanded: true, skill: 'twoHanded' } },
+  { id: 'gorebrand_cleaver', name: 'Gorebrand', type: 'weapon', value: 1200, weight: 21, unique: true, color: 0x4a4a42, accent: 0x8a1a1a,
+    desc: 'Ugrak\'s brutal warhammer, notched from a hundred raids.',
+    weapon: { kind: 'warhammer', damage: 33, speed: 0.64, reach: 2.8, twoHanded: true, skill: 'twoHanded' } },
+  { id: 'shadowfang', name: 'Shadowfang', type: 'weapon', value: 750, weight: 3, unique: true, color: 0x2a2a34, accent: 0x6a40a0,
+    desc: 'Black Tam\'s dagger. Quick, quiet and cruel. Chills for 4 frost damage.',
+    weapon: { kind: 'dagger', damage: 13, speed: 1.55, reach: 1.8, twoHanded: false, skill: 'oneHanded', frost: 4 } },
+  { id: 'sunfall_staff', name: 'Staff of Sunfall', type: 'weapon', value: 900, weight: 5, unique: true, color: 0xffd860, accent: 0xe8e0c8,
+    desc: 'The Warden\'s staff, warm as noon. Attacks hurl powerful firebolts.',
+    weapon: { kind: 'staff', damage: 20, speed: 1.05, reach: 2.2, twoHanded: true, skill: 'destruction', bolt: 'firebolt', fire: 8 } },
+  { id: 'highcrest_bow', name: 'Highcrest Warbow', type: 'weapon', value: 260, weight: 8, color: 0x3a2a1a, accent: 0xd0b050,
+    weapon: { kind: 'bow', damage: 16, speed: 0.95, reach: 0, twoHanded: true, skill: 'archery' } },
+
   // ------------------------------------------------------------------ ammo
   { id: 'iron_arrow', name: 'Iron Arrow', type: 'ammo', value: 1, weight: 0, color: 0x9a9a9a, accent: 0xffffff, ammoDamage: 3 },
   { id: 'steel_arrow', name: 'Steel Arrow', type: 'ammo', value: 2, weight: 0, color: 0xc8ccd2, accent: 0xff4040, ammoDamage: 6 },
@@ -129,6 +152,11 @@ const I: ItemDef[] = [
   { id: 'dragonscale_armor', name: 'Dragonscale Armour', type: 'armor', value: 900, weight: 16, color: 0x7a2a24, accent: 0xd8b860,
     desc: 'Overlapping wyvern scales. Light, yet harder than steel.', armor: { slot: 'body', rating: 38, heavy: false } },
   { id: 'dragonscale_helm', name: 'Dragonscale Helm', type: 'armor', value: 400, weight: 4, color: 0x7a2a24, accent: 0xd8b860, armor: { slot: 'head', rating: 13, heavy: false } },
+  { id: 'orcish_armor', name: 'Orcish Armour', type: 'armor', value: 380, weight: 32, color: 0x5a6a4a, accent: 0x3a2a1a, armor: { slot: 'body', rating: 32, heavy: true } },
+  { id: 'orcish_helmet', name: 'Orcish Helmet', type: 'armor', value: 160, weight: 6, color: 0x5a6a4a, accent: 0x3a2a1a, armor: { slot: 'head', rating: 12, heavy: true } },
+  { id: 'highcrest_armor', name: 'Highcrest Guard Plate', type: 'armor', value: 340, weight: 28, color: 0xa8acb4, accent: 0x6a1a2a, armor: { slot: 'body', rating: 30, heavy: true } },
+  { id: 'crown_pale', name: 'Crown of the Pale King', type: 'armor', value: 900, weight: 2, unique: true, color: 0xe8d070, accent: 0x80d0ff,
+    desc: 'A cold golden crown. Whoever wears it feels watched.', armor: { slot: 'head', rating: 15, heavy: false } },
   { id: 'leather_hood', name: 'Leather Hood', type: 'armor', value: 20, weight: 1, color: 0x6a4424, armor: { slot: 'head', rating: 4, heavy: false } },
   { id: 'iron_helmet', name: 'Iron Helmet', type: 'armor', value: 50, weight: 5, color: 0x80848a, armor: { slot: 'head', rating: 7, heavy: true } },
   { id: 'steel_helmet', name: 'Steel Helm', type: 'armor', value: 110, weight: 5, color: 0xb8bcc4, accent: 0x7a1e1e, armor: { slot: 'head', rating: 10, heavy: true } },
@@ -151,6 +179,11 @@ const I: ItemDef[] = [
   { id: 'silver_amulet', name: 'Silver Amulet', type: 'jewelry', value: 160, weight: 0, color: 0xe0e8f0, accent: 0x6080ff, jewelry: { slot: 'amulet', magicka: 35 } },
   { id: 'tidecaller_amulet', name: 'Tidecaller\'s Pendant', type: 'jewelry', value: 400, weight: 0, unique: true, color: 0xd0e8f0, accent: 0x40c0d0,
     desc: 'Aldric\'s blessing. The tide answers its bearer.', jewelry: { slot: 'amulet', health: 20, magicka: 20, stamina: 20 } },
+  { id: 'hagstone_ring', name: 'Hagstone Ring', type: 'jewelry', value: 300, weight: 0, unique: true, color: 0x6a7a5a, accent: 0x60c040,
+    desc: 'A stone ring with a hole worn through it. It hums with marsh-magic.', jewelry: { slot: 'ring', magicka: 45 } },
+  { id: 'golden_sigil', name: 'Sigil of the Golden Legend', type: 'jewelry', value: 1500, weight: 0, unique: true, color: 0xf0d060, accent: 0xffffff,
+    desc: 'Given by Lady Ysolde to the hero of Highcrest.', jewelry: { slot: 'amulet', health: 35, magicka: 35, stamina: 35, armor: 8 } },
+  { id: 'ring_highcrest', name: 'Highcrest Signet', type: 'jewelry', value: 260, weight: 0, color: 0xd0b050, accent: 0x6a1a2a, jewelry: { slot: 'ring', health: 15, armor: 6 } },
   { id: 'amulet_warden', name: 'Warden\'s Talisman', type: 'jewelry', value: 260, weight: 0, color: 0x8a8a8a, accent: 0x30c0a0, jewelry: { slot: 'amulet', health: 25 } },
 
   // ----------------------------------------------------------------- potions
@@ -160,6 +193,7 @@ const I: ItemDef[] = [
   { id: 'potion_stamina', name: 'Stamina Potion', type: 'potion', value: 30, weight: 0.5, color: 0x30c040, effect: { stamina: 80 } },
   { id: 'potion_might', name: 'Elixir of Might', type: 'potion', value: 70, weight: 0.5, color: 0xff8020, desc: 'Melee damage +30% for 60 seconds.', effect: { stamina: 20 } },
   { id: 'potion_shadow', name: 'Shadowveil Draught', type: 'potion', value: 70, weight: 0.5, color: 0x503070, desc: 'Enemies detect you at half range for 60 seconds.', effect: { magicka: 10 } },
+  { id: 'potion_health_grand', name: 'Grand Healing Potion', type: 'potion', value: 110, weight: 0.5, color: 0xff1050, effect: { health: 220 } },
   { id: 'potion_regen', name: 'Elixir of Renewal', type: 'potion', value: 80, weight: 0.5, color: 0xff80c0, desc: 'Restores health, magicka and stamina over 20 seconds.',
     effect: { health: 150, magicka: 150, stamina: 150, duration: 20 } },
 
@@ -171,6 +205,8 @@ const I: ItemDef[] = [
   { id: 'honey_cake', name: 'Honey Cake', type: 'food', value: 8, weight: 0.2, color: 0xe0a040, effect: { health: 20, magicka: 20, duration: 8 } },
   { id: 'mead', name: 'Oakvale Mead', type: 'food', value: 12, weight: 1, color: 0x9a6a20, effect: { stamina: 40, duration: 10 } },
   { id: 'hearty_stew', name: 'Hearty Stew', type: 'food', value: 22, weight: 1, color: 0x8a5a30, effect: { health: 70, stamina: 50, duration: 20 } },
+  { id: 'fish_stew', name: 'Saltmere Fish Stew', type: 'food', value: 26, weight: 1, color: 0xc0a070, effect: { health: 60, magicka: 40, duration: 20 } },
+  { id: 'apple_pie', name: 'Apple Pie', type: 'food', value: 18, weight: 0.5, color: 0xd09040, effect: { health: 45, stamina: 30, duration: 15 } },
   { id: 'raw_meat', name: 'Raw Meat', type: 'food', value: 3, weight: 0.5, color: 0xb04040, effect: { health: 5 } },
 
   // -------------------------------------------------------------------- misc
@@ -199,6 +235,8 @@ const I: ItemDef[] = [
   { id: 'amethyst', name: 'Amethyst', type: 'misc', value: 80, weight: 0.1, color: 0xa040e0 },
   { id: 'ruby', name: 'Ruby', type: 'misc', value: 120, weight: 0.1, color: 0xe02040 },
   { id: 'gold_ingot', name: 'Gold Ingot', type: 'misc', value: 100, weight: 1, color: 0xe0c040 },
+  { id: 'orc_tusk', name: 'Orc Tusk', type: 'misc', value: 18, weight: 0.3, color: 0xe8e0c0, desc: 'Smithing material. Orcish smiths bind them into their steel.' },
+  { id: 'bog_moss', name: 'Bog Moss', type: 'misc', value: 8, weight: 0.1, color: 0x5a7a3a, desc: 'Alchemy ingredient. Grows only in the Mirefen.' },
   { id: 'frost_salt', name: 'Frost Salts', type: 'misc', value: 40, weight: 0.3, color: 0xa0e0ff },
 
   // ------------------------------------------------------------------- books
@@ -214,6 +252,11 @@ const I: ItemDef[] = [
   { id: 'bandit_letter', name: 'Sealed Letter', type: 'quest', value: 0, weight: 0, color: 0xe8e0c8,
     desc: '"The Barrow stirs. When the Ember is ours, Oakvale will kneel. — V."' },
   { id: 'barrow_key', name: 'Hollowpeak Claw Key', type: 'quest', value: 0, weight: 0, color: 0xd0b050, desc: 'A claw-shaped key of old bronze.' },
+  { id: 'sunstone', name: 'The Sunstone', type: 'quest', value: 0, weight: 1, color: 0xffd040, desc: 'A warm golden stone that glows from within. Archivist Edda must see this.' },
+  { id: 'legend_page', name: 'Page of the Golden Legend', type: 'quest', value: 0, weight: 0, color: 0xe8d8a0, desc: 'A torn page from the Golden Legend, the old chronicle of Aurelian and the Sun Knights.' },
+  { id: 'wenn_journal', name: 'Wenn\'s Journal', type: 'quest', value: 0, weight: 0, color: 0x7a5a3a, desc: '"Day 9. The ice wolves have us pinned. If Bram finds this, tell him the stag was worth it." The last pages are blank.' },
+  { id: 'odo_ledger', name: 'Odo\'s Ledger', type: 'quest', value: 0, weight: 0, color: 0x6a3a2a, desc: 'Odo\'s stolen account book, full of crossed-out shipments.' },
+  { id: 'sealed_parcel', name: 'Sealed Parcel', type: 'quest', value: 0, weight: 2, color: 0xa08060, desc: 'A heavy parcel from Pell of Highcrest, addressed to Greta the smith in Oakvale.' },
   { id: 'heart_crystal', name: 'Vitality Crystal', type: 'quest', value: 0, weight: 0, color: 0xff4070 },
 ];
 

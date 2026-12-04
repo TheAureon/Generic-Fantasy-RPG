@@ -99,6 +99,45 @@ export const CRYPT: DungeonDef = {
   pickups: { H: { id: 'crystal_crypt', item: 'heart_crystal' } },
 };
 
+export const THORNWALL: DungeonDef = {
+  id: 'thornwall', name: 'Thornwall Keep', origin: new THREE.Vector3(2400, 0, 0),
+  wall: [0.4, 0.96, 0.86], floor: [0.3, 0.95, 0.85], torch: 0xffc860,
+  map: [
+    '##########################',
+    '########X....K....H#######',
+    '########..P.....P..#######',
+    '#######T...........T######',
+    '########..P..O..P..#######',
+    '#########.........########',
+    '############...###########',
+    '####...#####.N.#####...###',
+    '###.g..T####...####T..C.##',
+    '###.....................##',
+    '###..N..P....P....P..N..##',
+    '###.....................##',
+    '####..######...######..###',
+    '#####.####  #.S.# ####.###',
+    '#####.####  #...# ####.###',
+    '####...###  #.N.# ###...##',
+    '####.A.###  #...# ###.A.##',
+    '####...#######T#####...###',
+    '####.c....G.......G..c.###',
+    '#####..................###',
+    '##########.......#########',
+    '###########T...T##########',
+    '############.S.###########',
+    '############...###########',
+    '############.E.###########',
+    '##########################',
+  ],
+  enemies: { N: { type: 'pale_knight' }, S: { type: 'skeleton' }, A: { type: 'skeleton_archer' }, G: { type: 'ghost' }, K: { type: 'pale_king', unique: 'pale_king' } },
+  chests: {
+    C: { id: 'thornwall_chest', name: 'Knight\'s Coffer', items: [{ id: 'potion_health', qty: 2 }, { id: 'steel_arrow', qty: 20 }, { id: 'highcrest_armor', qty: 1 }], gold: 90 },
+    X: { id: 'thornwall_bosschest', name: 'Treasury of the Sun Knights', items: [{ id: 'gold_ingot', qty: 3 }, { id: 'potion_regen', qty: 2 }, { id: 'ruby', qty: 2 }, { id: 'tome_holylight', qty: 1 }], gold: 400 },
+  },
+  pickups: { H: { id: 'crystal_thornwall', item: 'heart_crystal' }, g: { id: 'page_thornwall', item: 'legend_page' } },
+};
+
 const T = 4;
 const WALL_H = 6;
 
@@ -244,6 +283,7 @@ export class Dungeon {
 
 /** Which dungeon a world x-coordinate belongs to (dungeons sit east of the map). */
 export function dungeonAt(x: number): string | null {
+  if (x > 2300) return 'thornwall';
   if (x > 2100) return 'crypt';
   if (x > 1500) return 'barrow';
   return null;

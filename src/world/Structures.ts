@@ -64,6 +64,13 @@ export class Structures {
     this.cinderRift();
     this.ironhold();
     this.lakeWayshrines();
+    this.highcrest();
+    this.sunfall();
+    this.thornwallKeep();
+    this.mirefen();
+    this.blackwater();
+    this.warcamp();
+    this.wennCamp();
     this.group.add(this.b.build());
   }
 
@@ -1154,5 +1161,400 @@ export class Structures {
       this.spawns.push({ type: 'ghost', x: x + 4, z: z + 3, group: `wayshrine${i}`, leash: 20 });
       this.spawns.push({ type: 'ghost', x: x - 4, z: z - 2, group: `wayshrine${i}`, leash: 20 });
     });
+  }
+
+  // ============================================================ expansion 3
+  /** Ring of stone curtain wall with towers; gaps (angles) become gatehouses. */
+  private stoneWall(cx: number, cz: number, r: number, gaps: number[], height = 6) {
+    const b = this.b;
+    const n = 28;
+    const isGap = (a: number) => gaps.some((g) => Math.abs(Math.atan2(Math.sin(a - g), Math.cos(a - g))) < 0.12);
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2, am = (a0 + a1) / 2;
+      const x0 = cx + Math.cos(a0) * r, z0 = cz + Math.sin(a0) * r;
+      const x1 = cx + Math.cos(a1) * r, z1 = cz + Math.sin(a1) * r;
+      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+      const len = Math.hypot(x1 - x0, z1 - z0) + 0.4;
+      const rot = Math.atan2(x1 - x0, z1 - z0);
+      const y = Math.min(this.h(x0, z0), this.h(x1, z1), this.h(mx, mz));
+      if (isGap(am)) {
+        // gatehouse: two towers and an arch
+        for (const s of [-1, 1]) {
+          const tx = mx + Math.sin(rot) * s * (len / 2), tz = mz + Math.cos(rot) * s * (len / 2);
+          const ty = this.h(tx, tz);
+          b.push(tx, ty, tz, rot);
+          b.box(0, (height + 3) / 2 - 1, 0, 3.4, height + 3, 3.4, 0x8a8880, 'solid');
+          for (let k = 0; k < 4; k++) b.box((k % 2 ? 1 : -1) * 1.2, height + 2.4, (k < 2 ? 1 : -1) * 1.2, 0.8, 1, 0.8, 0x8a8880);
+          b.pop();
+        }
+        b.push(mx, y, mz, rot);
+        b.box(0, height + 0.4, 0, 2.2, 1.6, len - 3.4, 0x7a7870);
+        b.box(0.9, height + 1.6, 0, 0.1, 1.2, 1.6, 0x6a1a2a);
+        b.pop();
+        continue;
+      }
+      b.push(mx, y, mz, rot);
+      b.box(0, height / 2 - 1, 0, 1.6, height + 2, len, 0x8a8880, 'solid');
+      b.box(0, height + 1.0, 0, 1.8, 0.2, len, 0x7a7870);
+      for (let k = 0; k < Math.floor(len / 1.6); k++) b.box(0.6, height + 1.5, -len / 2 + 0.8 + k * 1.6, 0.5, 0.8, 0.8, 0x8a8880);
+      b.pop();
+      if (i % 4 === 0) {
+        const ty = this.h(x0, z0);
+        b.push(x0, ty, z0, 0);
+        b.cyl(0, (height + 4) / 2 - 1, 0, 2.2, 2.4, height + 4, 0x8a8880, 10, true);
+        b.cone(0, height + 4.4, 0, 2.8, 3.2, 0x6a1a2a, 10);
+        b.pop();
+      }
+    }
+  }
+
+  private highcrest() {
+    const HX = -510, HZ = 140;
+    const b = this.b;
+    const polar = (deg: number, r: number) => ({ x: HX + Math.cos((deg * Math.PI) / 180) * r, z: HZ + Math.sin((deg * Math.PI) / 180) * r });
+    const face = (x: number, z: number) => Math.atan2(HX - x, HZ - z);
+    const gateE = Math.atan2(80 - HZ, -440 - HX), gateS = Math.atan2(240 - HZ, -470 - HX);
+    this.stoneWall(HX, HZ, 56, [gateE, gateS]);
+    // ---- the keep (north-west, on the high side of town)
+    const KX = HX - 22, KZ = HZ - 22;
+    const ky = this.h(KX, KZ);
+    const kr = Math.atan2(HX - KX, HZ - KZ);
+    b.push(KX, ky, KZ, kr);
+    b.box(0, 0, 0, 20, 2, 18, 0x6a6a68, 'walk');
+    b.box(0, 6, -2, 16, 11, 12, 0x9a968c, 'solid');
+    b.roof(0, 11.4, -2, 17, 13, 5, 0x5a2a30);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      b.cyl(sx * 8, 8, -2 + sz * 6, 2.2, 2.4, 16, 0x9a968c, 10, true);
+      b.cone(sx * 8, 17.6, -2 + sz * 6, 2.8, 4, 0x5a2a30, 10);
+    }
+    b.box(0, 2.8, 4.05, 3.2, 4.6, 0.2, 0x3a2a1a);
+    b.box(0, 5.4, 4.1, 3.8, 0.4, 0.3, 0x7a7870);
+    for (const sx of [-1, 1]) {
+      b.box(sx * 3.2, 4.8, 4.1, 1.4, 3.2, 0.08, 0x6a1a2a);
+      b.box(sx * 3.2, 4.8, 4.14, 0.5, 0.5, 0.04, 0xd0b050, false, 0, true);
+    }
+    for (let i = 0; i < 5; i++) b.box(0, 0.95 - i * 0.22, 5.4 + i * 0.7, 6 - i * 0.2, 0.3, 0.8, 0x7a7870, 'walk');
+    for (const wx of [-5.5, 5.5]) for (const wy of [4, 8]) b.box(wx, wy, 4.05, 1, 1.6, 0.1, 0xffd890, false, 0, true);
+    b.pop();
+    b.footprint(KX, KZ, 16);
+    const kf = { x: KX + Math.sin(kr) * 10, z: KZ + Math.cos(kr) * 10 };
+    this.spots.ysolde = { x: kf.x, z: kf.z, rot: kr };
+    this.lights.push({ x: kf.x, y: ky + 3, z: kf.z, color: 0xffc070, intensity: 2.5, dist: 16, flicker: true, night: true });
+    // ---- temple of the Sun (east side)
+    const tp = polar(10, 30);
+    const tr = face(tp.x, tp.z);
+    const ty = this.h(tp.x, tp.z);
+    b.push(tp.x, ty, tp.z, tr);
+    b.box(0, 0.2, 0, 12, 0.8, 14, 0x8a8a84, 'walk');
+    b.box(0, 4, -1, 9, 7, 11, 0xd8d0b8, 'solid');
+    b.roof(0, 7.4, -1, 10, 12, 3.6, 0x8a6a30);
+    b.cyl(0, 11.5, -1, 0.9, 0.9, 0.2, 0xffd040, 12, false, true);
+    for (const sx of [-1, 1]) for (const zz of [5.5, 2.5]) {
+      if (!b.model('column', sx * 3.8, 0.6, zz, 6.2, 0, 'circle')) b.cyl(sx * 3.8, 3.4, zz, 0.4, 0.45, 6.2, 0xe0d8c0, 8, true);
+    }
+    b.box(0, 6.8, 4, 9, 0.5, 3.6, 0xd8d0b8);
+    b.box(0, 2.2, 4.55, 2.2, 3.4, 0.1, 0x5a3a20);
+    b.pop();
+    b.footprint(tp.x, tp.z, 10);
+    this.spots.mirelle = { x: tp.x + Math.sin(tr) * 9, z: tp.z + Math.cos(tr) * 9, rot: tr };
+    this.lights.push({ x: tp.x + Math.sin(tr) * 6, y: ty + 3, z: tp.z + Math.cos(tr) * 6, color: 0xffe0a0, intensity: 2.5, dist: 14, flicker: false, night: true });
+    // ---- archive tower (south-west)
+    const ap = polar(200, 32);
+    const ay = this.h(ap.x, ap.z);
+    b.push(ap.x, ay, ap.z, face(ap.x, ap.z));
+    b.cyl(0, 6, 0, 4.2, 4.6, 14, 0xc8c0a8, 12, true);
+    b.cyl(0, 13.4, 0, 4.8, 4.8, 0.8, 0x8a8880, 12);
+    b.cone(0, 16.6, 0, 5, 5.6, 0x3a4a6a, 12);
+    b.box(0, 1.6, 4.3, 1.6, 3, 0.3, 0x4a3220);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; b.box(Math.sin(a) * 4.45, 7.5, Math.cos(a) * 4.45, 0.7, 1.4, 0.2, 0xffd890, false, a, true); }
+    b.pop();
+    b.footprint(ap.x, ap.z, 7);
+    const ar = face(ap.x, ap.z);
+    this.spots.edda = { x: ap.x + Math.sin(ar) * 6.5, z: ap.z + Math.cos(ar) * 6.5, rot: ar };
+    // ---- houses (two-storey townhouses)
+    const roofs = [0x5a2a30, 0x3a4a6a, 0x6a5a40, 0x4a4a52, 0x5a2a30, 0x3a4a6a, 0x6a5a40, 0x4a4a52];
+    const homes: [number, number][] = [[60, 38], [95, 36], [130, 40], [165, 38], [250, 40], [285, 38], [320, 42], [-25, 40]];
+    homes.forEach(([a, r], i) => {
+      const p = polar(a, r);
+      if (this.terrain.roadDistanceAt(p.x, p.z) < 6 || this.blocked(p.x, p.z)) return;
+      this.cottage(p.x, p.z, face(p.x, p.z), 7 + (i % 2), 6, roofs[i], i % 3 ? PLASTER : 0xd8ccb0, i % 2 ? 2 : 1);
+    });
+    // ---- market square with stalls, well and smithy
+    const stall = (x: number, z: number, rot: number, cloth: number) => {
+      const y = this.h(x, z);
+      b.push(x, y, z, rot);
+      for (const sx of [-1.4, 1.4]) for (const sz of [-0.9, 0.9]) b.box(sx, 1.2, sz, 0.12, 2.4, 0.12, DARKWOOD);
+      b.box(0, 0.9, 0.6, 3, 0.12, 1, WOOD, 'solid');
+      b.roof(0, 2.4, 0, 3.4, 2.4, 0.8, cloth);
+      b.pop();
+    };
+    stall(HX + 6, HZ + 10, 0.3, 0x8a2a2a); stall(HX - 6, HZ + 12, -0.2, 0x2a5a8a); stall(HX + 12, HZ + 2, 1.2, 0xc0a040);
+    this.spots.pell = { x: HX + 6 + Math.sin(0.3) * 2, z: HZ + 10 + Math.cos(0.3) * 2, rot: 0.3 };
+    const wy = this.h(HX, HZ);
+    b.push(HX, wy, HZ, 0);
+    b.cyl(0, 0.5, 0, 1.4, 1.5, 1.0, 0x8a8880, 10, true);
+    b.cyl(0, 1.02, 0, 1.1, 1.1, 0.04, 0x2a4a6a, 10);
+    for (const s of [-1, 1]) b.box(s * 1.2, 1.8, 0, 0.15, 2.2, 0.15, DARKWOOD);
+    b.box(0, 2.9, 0, 2.6, 0.15, 0.2, DARKWOOD);
+    b.roof(0, 2.9, 0, 3, 2, 0.8, 0x5a2a30);
+    b.pop();
+    const sm = polar(330, 24);
+    this.forge(sm.x, sm.z, face(sm.x, sm.z));
+    this.spots.garrick = { x: sm.x + Math.sin(face(sm.x, sm.z)) * 2.5, z: sm.z + Math.cos(face(sm.x, sm.z)) * 2.5, rot: face(sm.x, sm.z) };
+    this.stations.push({ id: 'station_forge_hc', kind: 'forge', x: sm.x, y: this.h(sm.x, sm.z), z: sm.z });
+    this.stations.push({ id: 'station_alchemy_hc', kind: 'alchemy', x: this.spots.mirelle.x + 2, y: this.h(this.spots.mirelle.x + 2, this.spots.mirelle.z), z: this.spots.mirelle.z });
+    this.stations.push({ id: 'station_cooking_hc', kind: 'cooking', x: HX + 3, y: this.h(HX + 3, HZ - 4), z: HZ - 4 });
+    this.campfire(HX + 3, HZ - 4, 2);
+    for (const [dx, dz] of [[8, -6], [-8, 6], [14, 14], [-14, -2], [20, -16], [-18, 20]]) this.lamp(HX + dx, HZ + dz);
+    for (let i = 0; i < 6; i++) this.barrel(HX + 9 + (i % 3), HZ + 13 + Math.floor(i / 3));
+    this.crate(HX - 9, HZ + 14); this.crate(HX - 10, HZ + 15.2, 0.8, 0.4);
+    // guards at the gates and in the square
+    const gp = (a: number, r: number) => ({ x: HX + Math.cos(a) * r, z: HZ + Math.sin(a) * r });
+    this.spots.hcguard0 = { ...gp(gateE + 0.08, 50), rot: 0 };
+    this.spots.hcguard1 = { ...gp(gateE - 0.08, 50), rot: 0 };
+    this.spots.hcguard2 = { ...gp(gateS + 0.08, 50), rot: 0 };
+    this.spots.hcguard3 = { ...gp(gateS - 0.08, 50), rot: 0 };
+    this.spots.corvin = { x: HX + 14, z: HZ - 12, rot: 0 };
+    this.spots.hcfolk = { x: HX, z: HZ + 4, rot: 0 };
+    // practice yard with dummies by the captain
+    for (let i = 0; i < 3; i++) {
+      const x = HX + 18 + i * 2.5, z = HZ - 16, y = this.h(x, z);
+      b.push(x, y, z, 0.3);
+      b.box(0, 0.9, 0, 0.15, 1.8, 0.15, DARKWOOD, 'solid');
+      b.box(0, 1.5, 0, 0.6, 0.7, 0.3, 0xc8b080);
+      b.box(0, 2.0, 0, 0.3, 0.3, 0.3, 0xc8b080);
+      b.box(0, 1.6, 0, 1.2, 0.1, 0.1, DARKWOOD);
+      b.pop();
+    }
+    this.chests.push({ id: 'highcrest_chest', name: 'Town Strongbox', x: KX + Math.sin(kr) * 7 + 3, y: this.h(KX + Math.sin(kr) * 7 + 3, KZ + Math.cos(kr) * 7), z: KZ + Math.cos(kr) * 7, rot: kr,
+      items: [{ id: 'potion_health', qty: 1 }, { id: 'ring_highcrest', qty: 1 }], gold: 40 });
+    // pale knights ride the western roads at night
+    for (const [x, z] of [[-420, 70], [-470, 250], [-300, 60], [-560, 230]] as [number, number][]) this.spawns.push({ type: 'pale_knight', x, z, night: true, group: `paleroad_${x}`, leash: 60 });
+    this.villagePoints.push(new THREE.Vector3(HX, 0, HZ));
+    b.footprint(HX, HZ, 58);
+  }
+
+  private sunfall() {
+    const SX = -170, SZ = 480;
+    const b = this.b;
+    const y = this.h(SX, SZ);
+    b.push(SX, y, SZ, 0.4);
+    b.box(0, 0.1, 0, 26, 0.4, 22, DSTONE, 'walk');
+    // broken cloister walls
+    const walls: [number, number, number, number, number][] = [
+      [-12.6, -2, 0.8, 5, 14], [12.6, 3, 0.8, 3, 12], [-4, -10.6, 16, 6, 0.8], [8, -10.6, 6, 2.5, 0.8], [-8, 10.6, 9, 3, 0.8], [9, 10.6, 5, 4, 0.8],
+    ];
+    for (const [x, z, w, h, d] of walls) b.box(x, h / 2, z, w, h, d, 0xb8b0a0, 'solid');
+    // collapsed bell tower
+    b.box(-9, 4, -7, 4, 8, 4, 0xb8b0a0, 'solid');
+    b.box(-9, 8.6, -7, 3, 1.2, 3, 0xa8a090);
+    for (let i = 0; i < 6; i++) {
+      const x = -6 + (i % 3) * 6, z = i < 3 ? -4 : 4;
+      if (!b.model(i % 2 ? 'column_broken' : 'column', x, 0, z, i % 2 ? 3 : 6.4, i, 'circle')) b.cyl(x, i % 2 ? 1.5 : 3.2, z, 0.5, 0.55, i % 2 ? 3 : 6.4, 0xd0c8b0, 8, true);
+    }
+    // sun altar
+    b.box(0, 0.8, -6, 3.2, 1.2, 2, 0xd8d0b8, 'walk');
+    b.cyl(0, 1.5, -6, 1.0, 1.0, 0.15, 0xffd040, 12, false, true);
+    b.box(0, 4, -8.5, 0.4, 6, 0.4, 0xd8d0b8);
+    b.cyl(0, 7.2, -8.5, 1.4, 1.4, 0.2, 0xffd040, 12, false, true);
+    b.pop();
+    const ax = SX + Math.sin(0.4) * -6, az = SZ + Math.cos(0.4) * -6;
+    this.pickups.push({ id: 'sunstone', item: 'sunstone', qty: 1, x: ax, y: y + 1.6, z: az });
+    this.lights.push({ x: ax, y: y + 3, z: az, color: 0xffd040, intensity: 3, dist: 16, flicker: true, night: false });
+    this.pickups.push({ id: 'crystal_sunfall', item: 'heart_crystal', qty: 1, x: SX - 9 * Math.cos(0.4) - 7 * Math.sin(0.4), y: y + 9.3, z: SZ + 9 * Math.sin(0.4) - 7 * Math.cos(0.4) });
+    this.pickups.push({ id: 'page_sunfall', item: 'legend_page', qty: 1, x: SX + 8, y: y + 0.45, z: SZ + 4 });
+    this.chests.push({ id: 'sunfall_chest', name: 'Monk\'s Reliquary', x: SX + 6, y: y + 0.3, z: SZ - 6, rot: 0.4,
+      items: [{ id: 'sunfall_staff', qty: 1 }, { id: 'potion_magicka', qty: 2 }, { id: 'tome_heal', qty: 1 }], gold: 120 });
+    // a rubble stair to the bell tower top for the crystal
+    b.push(SX, y, SZ, 0.4);
+    for (let i = 0; i < 17; i++) b.box(-9, 9.15 - i * 0.54 - 0.25, -4.75 + i * 0.6, 2.2, 0.5, 0.62, 0xa8a090, 'walk');
+    b.pop();
+    const S = (type: EnemyType, dx: number, dz: number, extra: Partial<SpawnSpec> = {}) => this.spawns.push({ type, x: SX + dx, z: SZ + dz, group: 'sunfall', leash: 35, ...extra });
+    S('sun_warden', 0, -2, { unique: 'sun_warden' });
+    S('ghost', 6, 4); S('ghost', -6, 5); S('skeleton', 9, -3); S('skeleton_archer', -10, 6); S('wight', 4, 8);
+    b.footprint(SX, SZ, 20);
+  }
+
+  private thornwallKeep() {
+    const TX = 520, TZ = -430;
+    const b = this.b;
+    const y = this.h(TX, TZ);
+    // ruined curtain walls around a gate cut into the mountain
+    b.push(TX, y, TZ, 0.3);
+    b.add(new THREE.IcosahedronGeometry(14, 1), 0x7a7874, 0, 0, -16, 0, 0, 0, false, [1.5, 1.1, 1]);
+    b.box(0, 5, -2, 14, 10, 3, 0x8a8478, 'solid');
+    for (const s of [-1, 1]) {
+      b.cyl(s * 8, 7, -2, 2.6, 2.9, 14, 0x8a8478, 10, true);
+      b.box(s * 8, 14.6, -2, 3.4, 1.2, 3.4, 0x7a7468);
+      b.box(s * 15, 2.2, 2, 10, 4.4, 1.4, 0x8a8478, 'solid');
+    }
+    b.box(0, 3, -0.45, 4.4, 6, 0.2, 0x14120e);
+    b.box(0, 2.6, -0.3, 3.2, 5.2, 0.1, 0x5a4a30);
+    b.box(0, 7, -0.4, 6, 1.4, 0.5, 0xd0b050);
+    b.box(0, 7, -0.12, 1.4, 1.4, 0.05, 0xffd040, false, 0, true);
+    for (let i = 0; i < 4; i++) b.box(0, -0.4 + i * 0.25, 2 + (3 - i) * 0.9, 6, 0.5, 1, 0x7a7468, 'walk');
+    // tattered banners
+    for (const s of [-1, 1]) b.box(s * 3.4, 6, -0.4, 1.4, 4, 0.06, 0xe8d8a0);
+    b.pop();
+    this.b.col.addCircle(TX + Math.sin(0.3) * -16, TZ + Math.cos(0.3) * -16, 17, y - 5, y + 14);
+    const dx = TX + Math.sin(0.3) * 0.2, dz = TZ + Math.cos(0.3) * 0.2;
+    this.doors.push({ id: 'thornwall_enter', name: 'Thornwall Keep', verb: 'Enter', x: dx, y, z: dz });
+    for (const s of [-1, 1]) {
+      const fx = TX + Math.cos(0.3) * s * 4.5 + Math.sin(0.3) * 3, fz = TZ - Math.sin(0.3) * s * 4.5 + Math.cos(0.3) * 3;
+      this.flame(fx, this.h(fx, fz) + 1.2, fz, 0.5);
+      this.lights.push({ x: fx, y: this.h(fx, fz) + 2, z: fz, color: 0xffd060, intensity: 2.2, dist: 12, flicker: true, night: false });
+      this.b.push(fx, this.h(fx, fz), fz, 0);
+      this.b.cyl(0, 0.6, 0, 0.4, 0.5, 1.2, DSTONE, 6, true);
+      this.b.pop();
+    }
+    for (let i = 0; i < 14; i++) {
+      const a = this.rng.range(0, Math.PI * 2), r = this.rng.range(10, 26);
+      const x = TX + Math.cos(a) * r, z = TZ + Math.sin(a) * r;
+      if (z < TZ - 6) continue;
+      b.rock(x, this.h(x, z), z, this.rng.range(0.6, 1.6), 0x8a8478);
+    }
+    const S = (type: EnemyType, ddx: number, ddz: number) => this.spawns.push({ type, x: TX + ddx, z: TZ + ddz, group: 'thornwallgate', leash: 35 });
+    S('pale_knight', -6, 12); S('pale_knight', 6, 14); S('skeleton_archer', 0, 20); S('ghost', -12, 18);
+    b.footprint(TX, TZ, 24);
+  }
+
+  private mirefen() {
+    const MX = 540, MZ = 10;
+    const b = this.b;
+    // stagnant pools, reeds and drowned trees
+    for (let i = 0; i < 9; i++) {
+      const a = i * 0.9, r = 6 + (i % 4) * 5;
+      const x = MX + Math.cos(a) * r, z = MZ + Math.sin(a) * r, y = this.h(x, z);
+      b.push(x, y, z, a);
+      b.cyl(0, 0.03, 0, 3 + (i % 3), 3 + (i % 3), 0.06, 0x2a3a26, 10);
+      for (let k = 0; k < 6; k++) b.box(Math.cos(k) * (3 + (i % 3)), 0.6, Math.sin(k * 1.7) * 2.6, 0.06, 1.2, 0.06, 0x6a7a3a);
+      b.pop();
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = this.rng.range(0, Math.PI * 2), r = this.rng.range(8, 32);
+      const x = MX + Math.cos(a) * r, z = MZ + Math.sin(a) * r, y = this.h(x, z);
+      b.push(x, y, z, a);
+      b.cyl(0, 2.5, 0, 0.2, 0.35, 5, 0x3a3428, 5, true);
+      b.add(boxGeo(0.1, 1.6, 0.1), 0x3a3428, 0.4, 4, 0, 0, 0, -0.8);
+      b.add(boxGeo(0.1, 1.2, 0.1), 0x3a3428, -0.3, 3.4, 0.2, 0.4, 0, 0.9);
+      b.pop();
+    }
+    // the hag's hut on stilts
+    const hx = MX - 4, hz = MZ - 12, hy = this.h(hx, hz);
+    b.push(hx, hy, hz, 0.5);
+    for (const sx of [-1.8, 1.8]) for (const sz of [-1.8, 1.8]) b.box(sx, 1.2, sz, 0.25, 2.4, 0.25, 0x3a3020);
+    b.box(0, 2.5, 0, 4.4, 0.2, 4.4, 0x4a3a28, 'walk');
+    b.box(0, 3.9, 0, 3.8, 2.6, 3.8, 0x5a4a30, 'solid');
+    b.roof(0, 5.2, 0, 4.4, 4.6, 2, 0x5a6a3a);
+    b.box(0, 3.6, 1.95, 1, 1.8, 0.1, 0x1a1408);
+    for (let i = 0; i < 5; i++) b.box(0, 0.2 + i * 0.5, 2.6 + (4 - i) * 0.55, 1.2, 0.15, 0.5, 0x4a3a28, 'walk');
+    b.cyl(1.4, 3.0, 2.0, 0.3, 0.25, 0.5, 0x2a2a2e, 8);
+    b.pop();
+    this.lights.push({ x: hx, y: hy + 4.5, z: hz + 2.5, color: 0x80ff60, intensity: 2.5, dist: 14, flicker: true, night: false });
+    this.chests.push({ id: 'hag_chest', name: 'Hag\'s Cauldron Stash', x: hx + 1, y: hy + 2.6, z: hz - 0.5, rot: 0.5,
+      items: [{ id: 'potion_health_grand', qty: 2 }, { id: 'bog_moss', qty: 4 }, { id: 'potion_shadow', qty: 1 }, { id: 'amethyst', qty: 2 }], gold: 95 });
+    this.pickups.push({ id: 'crystal_mirefen', item: 'heart_crystal', qty: 1, x: MX + 14, y: this.h(MX + 14, MZ + 12) + 0.1, z: MZ + 12 });
+    this.pickups.push({ id: 'page_mirefen', item: 'legend_page', qty: 1, x: MX + 6, y: this.h(MX + 6, MZ - 18) + 0.1, z: MZ - 18 });
+    let moss = 0;
+    for (let i = 0; i < 60 && moss < 10; i++) {
+      const a = this.rng.range(0, Math.PI * 2), r = this.rng.range(6, 34);
+      const x = MX + Math.cos(a) * r, z = MZ + Math.sin(a) * r;
+      if (this.blocked(x, z)) continue;
+      this.pickups.push({ id: `bogmoss_${moss++}`, item: 'bog_moss', qty: 1, x, y: this.h(x, z), z });
+    }
+    const S = (type: EnemyType, ddx: number, ddz: number, extra: Partial<SpawnSpec> = {}) => this.spawns.push({ type, x: MX + ddx, z: MZ + ddz, group: 'mirefen', leash: 40, ...extra });
+    S('mire_hag', -4, -6, { unique: 'morwen' });
+    S('bog_lurker', 10, 6); S('bog_lurker', -14, 10); S('zombie', 4, 14); S('zombie', -8, -2); S('zombie', 16, -8);
+    b.footprint(MX - 4, MZ - 12, 6);
+  }
+
+  private blackwater() {
+    const BX = -300, BZ = 480;
+    const b = this.b;
+    // a smugglers' den under a rocky overhang
+    const y = this.h(BX, BZ);
+    b.push(BX, y, BZ, -0.5);
+    b.add(new THREE.IcosahedronGeometry(10, 1), 0x6a6460, 0, 1, -12, 0, 0, 0, false, [1.6, 0.9, 1]);
+    b.box(0, 4.5, -4, 16, 0.6, 6, 0x5a5450);
+    for (const sx of [-6, 0, 6]) b.box(sx, 2.2, -1.5, 0.35, 4.4, 0.35, DARKWOOD, 'solid');
+    b.box(0, 0.05, -2, 16, 0.1, 8, 0x4a4038);
+    b.pop();
+    this.b.col.addCircle(BX + Math.sin(-0.5) * -12, BZ + Math.cos(-0.5) * -12, 13, y - 4, y + 9);
+    this.tent(BX + 8, BZ + 4, 0.8, 0x2a2a3a);
+    this.tent(BX - 8, BZ + 6, -0.6, 0x2a2a3a);
+    this.campfire(BX, BZ + 6, 3);
+    for (let i = 0; i < 8; i++) this.crate(BX - 4 + (i % 4) * 1.1, BZ - 2 + Math.floor(i / 4) * 1.1, 1, i * 0.3);
+    for (let i = 0; i < 5; i++) this.barrel(BX + 4 + (i % 2) * 1.1, BZ - 3 + i * 0.9);
+    this.palisade(BX, BZ + 2, 20, [Math.atan2(410 - BZ, -360 - BX)], 0.16, 2.8);
+    this.chests.push({ id: 'smuggler_chest', name: 'Contraband Chest', x: BX - 2, y, z: BZ - 4, rot: -0.5,
+      items: [{ id: 'mead', qty: 6 }, { id: 'potion_shadow', qty: 2 }, { id: 'amethyst', qty: 1 }, { id: 'ruby', qty: 1 }, { id: 'steel_arrow', qty: 25 }], gold: 180 });
+    this.pickups.push({ id: 'page_blackwater', item: 'legend_page', qty: 1, x: BX + 2, y: this.h(BX + 2, BZ - 3) + 0.9, z: BZ - 3 });
+    const S = (type: EnemyType, ddx: number, ddz: number, extra: Partial<SpawnSpec> = {}) => this.spawns.push({ type, x: BX + ddx, z: BZ + ddz, group: 'smugglers', leash: 35, ...extra });
+    S('smuggler_captain', 0, 0, { unique: 'black_tam' });
+    S('smuggler', 5, 8); S('smuggler', -6, 9); S('smuggler', 9, -1); S('smuggler', -9, 1); S('bandit_archer', 0, 14); S('bandit_archer', 12, 10);
+    b.footprint(BX, BZ, 22);
+  }
+
+  private warcamp() {
+    const WX = -520, WZ = -330;
+    const b = this.b;
+    this.palisade(WX, WZ, 30, [Math.atan2(-280 - WZ, -430 - WX)], 0.14, 4.2);
+    // hide tents and a great war-tent
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.5, r = 18;
+      this.tent(WX + Math.cos(a) * r, WZ + Math.sin(a) * r, -a, 0x6a4a3a);
+    }
+    const gy = this.h(WX, WZ - 10);
+    b.push(WX, gy, WZ - 10, 0);
+    b.cone(0, 3, 0, 6, 6, 0x5a3a2a, 8);
+    b.box(0, 1.2, 5.6, 2, 2.4, 0.3, 0x1a1008);
+    b.box(0, 6.4, 0, 0.2, 2, 0.2, DARKWOOD);
+    b.box(0.6, 6.8, 0, 1.2, 0.8, 0.05, 0x8a1a1a);
+    b.pop();
+    this.b.col.addCircle(WX, WZ - 10, 5.5, gy - 1, gy + 6);
+    // skull poles and a war drum
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2, x = WX + Math.cos(a) * 9, z = WZ + Math.sin(a) * 9, y = this.h(x, z);
+      b.push(x, y, z, a);
+      b.box(0, 1.6, 0, 0.3, 3.2, 0.3, 0x4a3020, 'solid');
+      b.box(0, 3.4, 0, 0.45, 0.45, 0.45, 0xe8e0c8);
+      b.box(0, 2.8, 0, 1.1, 0.14, 0.14, 0x4a3020);
+      b.pop();
+    }
+    const dy = this.h(WX + 6, WZ + 2);
+    b.push(WX + 6, dy, WZ + 2, 0);
+    b.cyl(0, 0.7, 0, 1.1, 1.0, 1.4, 0x6a4a2a, 10, true);
+    b.cyl(0, 1.42, 0, 1.12, 1.12, 0.04, 0xd8c8a0, 10);
+    b.pop();
+    this.campfire(WX, WZ + 4, 3.5);
+    this.chests.push({ id: 'warcamp_chest', name: 'Gorebrand Plunder', x: WX + 3, y: gy, z: WZ - 13, rot: 0,
+      items: [{ id: 'orcish_helmet', qty: 1 }, { id: 'steel_ingot', qty: 4 }, { id: 'potion_health', qty: 2 }, { id: 'gold_ingot', qty: 1 }], gold: 160 });
+    this.pickups.push({ id: 'crystal_warcamp', item: 'heart_crystal', qty: 1, x: WX - 4, y: gy + 0.1, z: WZ - 14 });
+    this.pickups.push({ id: 'page_warcamp', item: 'legend_page', qty: 1, x: WX + 7, y: dy + 1.5, z: WZ + 2 });
+    const S = (type: EnemyType, ddx: number, ddz: number, extra: Partial<SpawnSpec> = {}) => this.spawns.push({ type, x: WX + ddx, z: WZ + ddz, group: 'warcamp', leash: 40, ...extra });
+    S('orc_warlord', 0, -4, { unique: 'ugrak' });
+    S('orc', 8, 6); S('orc', -8, 6); S('orc', 12, -6); S('orc', -12, -4); S('orc', 2, 14);
+    S('goblin', -5, 12); S('goblin_shaman', 6, 12);
+    // a raiding party out near Highcrest's farms
+    this.spawns.push({ type: 'orc', x: -560, z: 20, group: 'orcraid', leash: 40 });
+    this.spawns.push({ type: 'orc', x: -566, z: 26, group: 'orcraid', leash: 40 });
+    b.footprint(WX, WZ, 32);
+  }
+
+  private wennCamp() {
+    const CX = -40, CZ = -470;
+    const y = this.h(CX, CZ);
+    this.tent(CX + 3, CZ - 2, 0.4, 0x7a6a5a);
+    const b = this.b;
+    b.push(CX - 1, y, CZ + 1, 0);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; b.rock(Math.cos(a) * 0.7, 0.1, Math.sin(a) * 0.7, 0.2, 0x4a4a4a, false); }
+    b.box(0, 0.05, 0, 1, 0.1, 1, 0x1a1a1a);
+    b.box(2, 0.15, 2, 1.6, 0.3, 0.6, 0x8a7a6a);
+    b.pop();
+    this.pickups.push({ id: 'wenn_journal', item: 'wenn_journal', qty: 1, x: CX + 1, y: y + 0.35, z: CZ + 3 });
+    this.pickups.push({ id: 'page_wenncamp', item: 'legend_page', qty: 1, x: CX + 4, y: y + 0.1, z: CZ + 1 });
+    this.chests.push({ id: 'wenn_pack', name: 'Wenn\'s Pack', x: CX + 5, y, z: CZ - 1, rot: 0.4, items: [{ id: 'long_bow', qty: 1 }, { id: 'steel_arrow', qty: 20 }, { id: 'antlers', qty: 1 }], gold: 25 });
+    for (const [dx, dz] of [[10, 6], [-8, 9], [6, -10], [-12, -4]]) this.spawns.push({ type: 'ice_wolf', x: CX + dx, z: CZ + dz, group: 'wennwolves', leash: 40 });
+    b.footprint(CX, CZ, 8);
   }
 }

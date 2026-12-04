@@ -7,7 +7,8 @@ export type EnemyType =
   | 'frost_troll' | 'frostjaw'
   | 'deer' | 'stag' | 'fox'
   | 'zombie' | 'ghost' | 'vessa' | 'wyvern'
-  | 'goblin' | 'goblin_shaman' | 'snagtooth' | 'imp' | 'cinder_demon' | 'malgrath';
+  | 'goblin' | 'goblin_shaman' | 'snagtooth' | 'imp' | 'cinder_demon' | 'malgrath'
+  | 'pale_knight' | 'pale_king' | 'sun_warden' | 'orc' | 'orc_warlord' | 'bog_lurker' | 'mire_hag' | 'smuggler' | 'smuggler_captain';
 
 export interface LootEntry { id: string; chance: number; min?: number; max?: number }
 
@@ -131,4 +132,35 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   malgrath: { rig: 'malgrath', id: 'malgrath', name: 'Malgrath of the Rift', model: 'humanoid', health: 560, damage: 28, speed: 4.6, attackRange: 3.4, attackTime: 1.2, cooldown: 1.3,
     sight: 30, xp: 450, armor: 26, boss: true, frost: false, loot: [{ id: 'cinder_maul', chance: 1 }, { id: 'ember_core', chance: 1, min: 2, max: 2 }, { id: 'ruby', chance: 1 }],
     gold: [200, 320], look: { skin: 0x5a1010, cloth: 0x1a0808, pants: 0x1a0808, scale: 2 }, radius: 1.0, poise: 0.85 },
+  // ---------------------------------------------------------- expansion 3
+  pale_knight: { rig: 'pale_knight', id: 'pale_knight', name: 'Pale Knight', model: 'humanoid', health: 120, damage: 16, speed: 4.2, attackRange: 2.5, attackTime: 1.0, cooldown: 1.3,
+    sight: 26, xp: 55, armor: 24, undead: true, loot: [{ id: 'bone_dust', chance: 0.6 }, { id: 'pale_blade', chance: 0.1 }, { id: 'potion_health_minor', chance: 0.3 }], gold: [10, 35],
+    look: { skeleton: true, skin: 0xd8d0b0, thin: 0.8, eyeGlow: 0xffd860 }, weapon: 'steel_sword', shield: 'iron_shield', helmet: 'steel_helmet', radius: 0.45, poise: 0.45 },
+  pale_king: { rig: 'pale_king', id: 'pale_king', name: 'Aurelian, the Pale King', model: 'humanoid', health: 900, damage: 32, speed: 4.4, attackRange: 3.3, attackTime: 1.2, cooldown: 1.2,
+    sight: 32, xp: 800, armor: 34, undead: true, boss: true, frost: true,
+    loot: [{ id: 'crown_pale', chance: 1 }, { id: 'gold_ingot', chance: 1, min: 3, max: 4 }, { id: 'potion_health', chance: 1, min: 2, max: 2 }], gold: [300, 450],
+    look: { skeleton: true, skin: 0xe0d090, thin: 0.95, eyeGlow: 0xffe080, scale: 1.4 }, weapon: 'steel_greatsword', helmet: 'crown_pale', radius: 0.7, poise: 0.9 },
+  sun_warden: { rig: 'sun_warden', id: 'sun_warden', name: 'The Sunfall Warden', model: 'humanoid', health: 420, damage: 22, speed: 4.6, attackRange: 20, attackTime: 1.0, cooldown: 1.5,
+    sight: 30, xp: 360, armor: 10, undead: true, boss: true, ranged: true, caster: 'firebolt',
+    loot: [{ id: 'ectoplasm', chance: 1, min: 3, max: 4 }, { id: 'potion_magicka', chance: 1 }], gold: [60, 120],
+    look: { skeleton: true, skin: 0xfff0c0, thin: 0.6, eyeGlow: 0xffd040 }, radius: 0.5, poise: 0.5 },
+  orc: { rig: 'orc', id: 'orc', name: 'Gorebrand Raider', model: 'humanoid', health: 110, damage: 15, speed: 4.8, attackRange: 2.6, attackTime: 1.0, cooldown: 1.4,
+    sight: 26, xp: 45, armor: 14, loot: [{ id: 'orc_tusk', chance: 0.8 }, { id: 'raw_meat', chance: 0.4 }, { id: 'orcish_waraxe', chance: 0.08 }, { id: 'potion_health_minor', chance: 0.2 }], gold: [6, 30],
+    look: { skin: 0x6a7a4a, cloth: 0x4a3a2a, pants: 0x3a2a1a, scale: 1.1 }, radius: 0.55, poise: 0.4 },
+  orc_warlord: { rig: 'orc_warlord', id: 'orc_warlord', name: 'Ugrak Gorebrand', model: 'humanoid', health: 640, damage: 30, speed: 4.6, attackRange: 3.2, attackTime: 1.2, cooldown: 1.3,
+    sight: 30, xp: 520, armor: 30, boss: true, loot: [{ id: 'gorebrand_cleaver', chance: 1 }, { id: 'orcish_armor', chance: 1 }, { id: 'orc_tusk', chance: 1, min: 2, max: 3 }], gold: [180, 260],
+    look: { skin: 0x5a6a3a, cloth: 0x6a1a1a, pants: 0x2a1a10, scale: 1.4 }, radius: 0.8, poise: 0.85 },
+  bog_lurker: { rig: 'bog_lurker', id: 'bog_lurker', name: 'Bog Lurker', model: 'humanoid', health: 190, damage: 18, speed: 4.2, attackRange: 3.0, attackTime: 1.1, cooldown: 1.6,
+    sight: 22, xp: 85, armor: 8, poison: 4, fireWeak: true, loot: [{ id: 'bog_moss', chance: 1, min: 1, max: 3 }, { id: 'troll_fat', chance: 0.3 }], gold: [0, 10],
+    look: { skin: 0x5a7a4a, cloth: 0x3a4a2a, pants: 0x2a3a1a, scale: 1.6, width: 1.3, hunch: 0.4 }, radius: 0.85, poise: 0.5 },
+  mire_hag: { rig: 'mire_hag', id: 'mire_hag', name: 'Morwen the Mire Hag', model: 'humanoid', health: 460, damage: 20, speed: 4.2, attackRange: 22, attackTime: 1.0, cooldown: 1.3,
+    sight: 30, xp: 420, armor: 12, boss: true, ranged: true, caster: 'frostspike', poison: 3,
+    loot: [{ id: 'hagstone_ring', chance: 1 }, { id: 'bog_moss', chance: 1, min: 3, max: 4 }, { id: 'tome_lightning', chance: 1 }], gold: [90, 160],
+    look: { skin: 0x9aa880, cloth: 0x3a4a2a, pants: 0x1a2010, hair: 0x707060 }, weapon: 'oak_staff', radius: 0.4, poise: 0.5 },
+  smuggler: { rig: 'smuggler', id: 'smuggler', name: 'Blackwater Smuggler', model: 'humanoid', health: 70, damage: 11, speed: 5.0, attackRange: 2.1, attackTime: 0.7, cooldown: 1.1,
+    sight: 26, xp: 30, armor: 8, loot: [{ id: 'mead', chance: 0.35 }, { id: 'potion_shadow', chance: 0.1 }, { id: 'iron_dagger', chance: 0.2 }, { id: 'amethyst', chance: 0.05 }], gold: [8, 30],
+    look: { cloth: 0x2a2a3a, pants: 0x2a2420, hair: 0x1a1410, hairStyle: 1, beard: true }, weapon: 'iron_dagger', radius: 0.4, poise: 0.15 },
+  smuggler_captain: { rig: 'smuggler_captain', id: 'smuggler_captain', name: 'Black Tam', model: 'humanoid', health: 380, damage: 22, speed: 5.4, attackRange: 2.3, attackTime: 0.7, cooldown: 0.9,
+    sight: 28, xp: 300, armor: 18, boss: true, loot: [{ id: 'odo_ledger', chance: 1 }, { id: 'shadowfang', chance: 1 }, { id: 'potion_shadow', chance: 1, min: 2, max: 2 }], gold: [150, 240],
+    look: { cloth: 0x5a1a1a, pants: 0x1a1a1a, hair: 0x101010, hairStyle: 4, beard: true }, weapon: 'iron_dagger', radius: 0.45, poise: 0.55 },
 };

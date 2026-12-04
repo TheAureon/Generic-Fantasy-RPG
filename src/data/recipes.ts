@@ -35,6 +35,11 @@ export const RECIPES: Recipe[] = [
   R('forge', 'steel_armor', [['steel_ingot', 4], ['deer_hide', 1]]),
   R('forge', 'dragonscale_helm', [['dragon_scale', 2], ['steel_ingot', 1]]),
   R('forge', 'dragonscale_armor', [['dragon_scale', 4], ['steel_ingot', 2]]),
+  R('forge', 'orcish_waraxe', [['steel_ingot', 2], ['orc_tusk', 2]]),
+  R('forge', 'orcish_greatsword', [['steel_ingot', 3], ['orc_tusk', 2], ['deer_hide', 1]]),
+  R('forge', 'orcish_helmet', [['steel_ingot', 2], ['orc_tusk', 1]]),
+  R('forge', 'orcish_armor', [['steel_ingot', 4], ['orc_tusk', 3], ['deer_hide', 1]]),
+  R('forge', 'ring_highcrest', [['gold_ingot', 1], ['ruby', 1]]),
   R('forge', 'wyrmfang', [['wyvern_fang', 1], ['steel_ingot', 2], ['deer_hide', 1]]),
   // ---------------------------------------------------------------- alchemy
   R('alchemy', 'potion_health_minor', [['redbloom', 2]]),
@@ -43,11 +48,14 @@ export const RECIPES: Recipe[] = [
   R('alchemy', 'potion_magicka', [['capcrown', 2], ['ectoplasm', 1]]),
   R('alchemy', 'potion_might', [['redbloom', 1], ['bone_dust', 1], ['grave_dust', 1]]),
   R('alchemy', 'potion_shadow', [['capcrown', 1], ['spider_silk', 1], ['ectoplasm', 1]]),
+  R('alchemy', 'potion_health_grand', [['troll_fat', 1], ['bog_moss', 2], ['redbloom', 1]]),
   R('alchemy', 'potion_regen', [['troll_fat', 1], ['frost_salt', 1], ['amethyst', 1]]),
   // ---------------------------------------------------------------- cooking
   R('cooking', 'venison', [['raw_meat', 1]]),
   R('cooking', 'grilled_fish', [['raw_fish', 1]]),
   R('cooking', 'hearty_stew', [['raw_meat', 1], ['capcrown', 1], ['apple', 1]]),
+  R('cooking', 'fish_stew', [['raw_fish', 2], ['capcrown', 1], ['bread', 1]]),
+  R('cooking', 'apple_pie', [['apple', 2], ['bread', 1]]),
   R('cooking', 'honey_cake', [['apple', 1], ['redbloom', 1]]),
 ];
 

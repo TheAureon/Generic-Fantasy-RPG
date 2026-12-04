@@ -40,6 +40,16 @@ export const RIGS: Record<string, RigSpec> = {
   imp: { model: 'imp', height: 1.3, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Punch', 'Headbutt'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 6 },
   cinder_demon: { model: 'demon', height: 2.3, ...BRUTE, emissive: { Demon_Main: 0x401000 } },
   malgrath: { model: 'demon_blue', height: 3.4, ...BRUTE, tints: { BlueDemon_Main: 0x5a1a1a, BlueDemon_Secondary: 0x2a1010 }, emissive: { BlueDemon_Secondary: 0x601800 } },
+  // ---- expansion 3
+  pale_knight: { model: 'skeleton_grunt', height: 2.0, idle: 'Idle', walk: 'Walk', run: 'Run', attack: ['Attack'], death: 'Death', hit: 'HitRecieve', walkRef: 1.6, runRef: 4.5, tintAll: 0xd8cfa8 },
+  pale_king: { model: 'skeleton_grunt', height: 2.8, idle: 'Idle', walk: 'Walk', run: 'Run', attack: ['Attack'], death: 'Death', hit: 'HitRecieve', walkRef: 1.6, runRef: 4.5, tintAll: 0xe8d890 },
+  sun_warden: { model: 'ghost', height: 2.6, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Punch', 'Headbutt'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 5, tintAll: 0xffe8a0 },
+  orc: { model: 'orc_brute', height: 2.0, ...BRUTE, tints: { Orc_Main: 0x6a7a4a, Orc_Secondary: 0x4a3a2a } },
+  orc_warlord: { model: 'orc_brute', height: 2.6, ...BRUTE, tints: { Orc_Main: 0x5a6a3a, Orc_Secondary: 0x6a1a1a } },
+  bog_lurker: { model: 'yeti', height: 2.6, ...BRUTE, tintAll: 0x7a9a5a },
+  mire_hag: { model: 'hooded_adventurer', height: 1.75, ...HERO, idle: 'Idle_Neutral', tints: { LightBrown: 0x3a4a2a, DarkBrown: 0x1a2010, Brown: 0x4a5a2a, Brown2: 0x2a3018, Metal: 0x5a6a4a }, emissive: { White: 0x406020 } },
+  smuggler: { model: 'rogue', height: 1.78, idle: 'Idle', walk: 'Walk', run: 'Run', attack: ['Dagger_Attack', 'Dagger_Attack2'], power: 'Dagger_Attack2', death: 'Death', hit: 'RecieveHit', roll: 'Roll', walkRef: 1.7, runRef: 5.6, rightHand: 'Fist.R', leftHand: 'Fist.L', tints: { Shirt: 0x2a2a3a, Pants: 0x2a2420 } },
+  smuggler_captain: { model: 'rogue', height: 1.95, idle: 'Attacking_Idle', walk: 'Walk', run: 'Run', attack: ['Dagger_Attack', 'Dagger_Attack2'], power: 'Dagger_Attack2', death: 'Death', hit: 'RecieveHit', roll: 'Roll', walkRef: 1.7, runRef: 5.6, rightHand: 'Fist.R', leftHand: 'Fist.L', tints: { Shirt: 0x5a1a1a, Pants: 0x1a1a1a, Hair: 0x101010 } },
   // ---- wildlife
   deer: { model: 'deer', height: 1.55, ...BEAST, attack: ['Attack_Headbutt'] },
   stag: { model: 'stag', height: 2.0, ...BEAST, attack: ['Attack_Headbutt'] },
