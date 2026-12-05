@@ -1,6 +1,9 @@
 import type { Game } from '../game/Game';
 import { HUD } from './HUD';
-import { ITEMS, item, type ItemDef, type ItemType } from '../data/items';
+import { ITEMS, item, RARITY_COLOR, type ItemDef, type ItemType } from '../data/items';
+
+/** item name, tinted by rarity */
+const nm = (d: ItemDef) => (d.rarity ? `<span style="color:${RARITY_COLOR[d.rarity]}">${d.name}</span>` : d.name);
 import { SPELLS, type SpellId } from '../data/spells';
 import { PERKS, RACES, SKILL_DESC, SKILL_IDS, SKILL_NAMES, HAIR_COLORS, CLOTH_COLORS, HAIR_STYLES, type RaceId } from '../data/skills';
 import { QUESTS, TOTAL_CRYSTALS } from '../data/quests';
@@ -340,6 +343,7 @@ export class UI {
   private itemStats(d: ItemDef): string {
     const st = this.g.stats;
     let h = '';
+    if (d.rarity) h += `<div class="stat" style="color:${RARITY_COLOR[d.rarity]};letter-spacing:.12em;text-transform:uppercase;font-size:12px">${d.rarity}</div>`;
     if (d.weapon) {
       const w = d.weapon;
       h += `<div class="stat">Damage <b>${w.damage}${w.fire ? ` (+${w.fire} fire)` : ''}</b></div>`;
@@ -347,6 +351,9 @@ export class UI {
       if (w.kind !== 'bow') h += `<div class="stat">Reach <b>${w.reach.toFixed(1)} m</b></div>`;
       h += `<div class="stat">Type <b>${w.twoHanded ? 'Two-handed' : 'One-handed'} ${w.kind}</b></div>`;
       h += `<div class="stat">Skill <b>${SKILL_NAMES[w.skill]} (${st.skill(w.skill)})</b></div>`;
+      if (w.holy) h += `<div class="stat">Holy <b>+${w.holy} vs undead</b></div>`;
+      if (w.crit) h += `<div class="stat">Critical chance <b>+${Math.round(w.crit * 100)}%</b></div>`;
+      if (w.leech) h += `<div class="stat">Life steal <b>${Math.round(w.leech * 100)}%</b></div>`;
       const cur = this.g.inv.equipped.weapon ? item(this.g.inv.equipped.weapon).weapon : null;
       if (cur && this.g.inv.equipped.weapon !== d.id) {
         const diff = w.damage - cur.damage;
@@ -355,6 +362,12 @@ export class UI {
     }
     if (d.armor) h += `<div class="stat">Armour <b>${d.armor.rating}</b></div><div class="stat">Slot <b>${d.armor.slot === 'head' ? 'Head' : 'Body'}</b></div><div class="stat">Weight class <b>${d.armor.heavy ? 'Heavy' : 'Light'}</b></div>`;
     if (d.shield) h += `<div class="stat">Armour <b>${d.shield.rating}</b></div><div class="stat">Blocks <b>${Math.round(d.shield.block * 100)}%</b></div>`;
+    if (d.armor?.magickaRegen) h += `<div class="stat">Magicka regen <b>+${Math.round(d.armor.magickaRegen * 100)}%</b></div>`;
+    if (d.bonus) {
+      if (d.bonus.health) h += `<div class="stat">Health <b>+${d.bonus.health}</b></div>`;
+      if (d.bonus.magicka) h += `<div class="stat">Magicka <b>+${d.bonus.magicka}</b></div>`;
+      if (d.bonus.stamina) h += `<div class="stat">Stamina <b>+${d.bonus.stamina}</b></div>`;
+    }
     if (d.jewelry) {
       const j = d.jewelry;
       if (j.health) h += `<div class="stat">Health <b>+${j.health}</b></div>`;
@@ -409,10 +422,10 @@ export class UI {
         <div class="cats">${cats.map(([id, n]) => `<div class="cat ${id === this.cat ? 'sel' : ''}" data-a="cat" data-v="${id}">${n}</div>`).join('')}</div>
         ${list.length ? list.map((s) => {
           const d = item(s.id);
-          return `<div class="irow ${inv.isEquipped(s.id) ? 'eq' : ''}" data-a="use" data-v="${s.id}" data-r="${s.id}"><span>${d.name}</span><span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></div>`;
+          return `<div class="irow ${inv.isEquipped(s.id) ? 'eq' : ''}" data-a="use" data-v="${s.id}" data-r="${s.id}"><span>${nm(d)}</span><span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></div>`;
         }).join('') : '<div class="hint">Nothing here.</div>'}
       </div>
-      <div class="col detail">${sel ? `<h3>${sel.name}</h3>${this.itemStats(sel)}${this.hotbarButtons(sel)}` : ''}
+      <div class="col detail">${sel ? `<h3>${nm(sel)}</h3>${this.itemStats(sel)}${this.hotbarButtons(sel)}` : ''}
         <div style="margin-top:18px" class="stat">Carry weight <b style="color:${this.g.player.overEncumbered ? '#f88' : ''}">${Math.round(inv.weight)} / ${Math.round(this.g.player.carryMax)}</b></div>
         <div class="stat">Armour rating <b>${this.g.stats.armorRating}</b></div>
       </div>`;
@@ -427,7 +440,7 @@ export class UI {
         this.selItem = b.dataset.v!;
         const d = item(this.selItem);
         const det = tb.querySelector<HTMLElement>('.detail')!;
-        det.innerHTML = `<h3>${d.name}</h3>${this.itemStats(d)}${this.hotbarButtons(d)}<div style="margin-top:18px" class="stat">Carry weight <b>${Math.round(inv.weight)} / ${Math.round(this.g.player.carryMax)}</b></div><div class="stat">Armour rating <b>${this.g.stats.armorRating}</b></div>`;
+        det.innerHTML = `<h3>${nm(d)}</h3>${this.itemStats(d)}${this.hotbarButtons(d)}<div style="margin-top:18px" class="stat">Carry weight <b>${Math.round(inv.weight)} / ${Math.round(this.g.player.carryMax)}</b></div><div class="stat">Armour rating <b>${this.g.stats.armorRating}</b></div>`;
       });
       b.addEventListener('click', () => { this.g.useItem(b.dataset.v!); this.selItem = b.dataset.v!; this.openJournal('items'); });
       b.addEventListener('contextmenu', (e) => { e.preventDefault(); this.g.dropItem(b.dataset.v!); this.openJournal('items'); });
@@ -686,13 +699,13 @@ export class UI {
           <div><h3><span>${npc.def.name}'s wares</span><span class="gold">${m.gold} gold</span></h3>
             ${m.stock.filter((s) => s.qty > 0).map((s) => {
               const p = g.buyPrice(s.id);
-              return `<div class="irow ${p > g.inv.gold ? 'cant' : ''}" data-buy="${s.id}"><span>${item(s.id).name} <span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></span><span class="price">${p}</span></div>`;
+              return `<div class="irow ${p > g.inv.gold ? 'cant' : ''}" data-buy="${s.id}"><span>${nm(item(s.id))} <span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></span><span class="price">${p}</span></div>`;
             }).join('') || '<div class="hint">Sold out.</div>'}
           </div>
           <div><h3><span>Your goods</span><span class="gold">${g.inv.gold} gold</span></h3>
             ${sell.map((s) => {
               const p = g.sellPrice(s.id);
-              return `<div class="irow ${g.inv.isEquipped(s.id) ? 'eq' : ''} ${p > m.gold ? 'cant' : ''}" data-sell="${s.id}"><span>${item(s.id).name} <span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></span><span class="price">${p}</span></div>`;
+              return `<div class="irow ${g.inv.isEquipped(s.id) ? 'eq' : ''} ${p > m.gold ? 'cant' : ''}" data-sell="${s.id}"><span>${nm(item(s.id))} <span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></span><span class="price">${p}</span></div>`;
             }).join('') || '<div class="hint">Nothing this merchant wants.</div>'}
           </div>
         </div>
@@ -702,7 +715,7 @@ export class UI {
     const det = this.layer.querySelector<HTMLElement>('#tdet')!;
     this.layer.querySelectorAll<HTMLElement>('[data-buy],[data-sell]').forEach((b) => {
       const id2 = b.dataset.buy ?? b.dataset.sell!;
-      b.addEventListener('mouseenter', () => { const d = item(id2); det.innerHTML = `<b>${d.name}</b> — ${this.itemStats(d).replace(/<div class="stat">/g, '<span style="margin-right:14px">').replace(/<\/div>/g, '</span>')}`; });
+      b.addEventListener('mouseenter', () => { const d = item(id2); det.innerHTML = `<b>${nm(d)}</b> — ${this.itemStats(d).replace(/<div class="stat">/g, '<span style="margin-right:14px">').replace(/<\/div>/g, '</span>')}`; });
     });
     this.layer.querySelectorAll<HTMLElement>('[data-buy]').forEach((b) => b.addEventListener('click', () => { g.buy(id, b.dataset.buy!); this.openTrade(id); }));
     this.layer.querySelectorAll<HTMLElement>('[data-sell]').forEach((b) => b.addEventListener('click', () => { g.sell(id, b.dataset.sell!); this.openTrade(id); }));
@@ -776,7 +789,7 @@ export class UI {
       <div class="overlay clear"><div class="panel" style="width:min(460px,92vw);margin-left:40vw">
         <h2>${c.name}</h2>
         ${c.gold > 0 ? `<div class="irow" data-take="__gold"><span class="gold">Gold</span><span class="q">${c.gold}</span></div>` : ''}
-        ${c.items.map((s, i) => `<div class="irow" data-take="${i}"><span>${item(s.id).name}</span><span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></div>`).join('')}
+        ${c.items.map((s, i) => `<div class="irow" data-take="${i}"><span>${nm(item(s.id))}</span><span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></div>`).join('')}
         ${!c.items.length && c.gold <= 0 ? '<div class="hint">Empty.</div>' : ''}
         <div style="display:flex;gap:10px;margin-top:14px"><button class="btn small" data-a="all">Take All [R]</button><button class="btn small" data-a="close">Close [E]</button></div>
       </div></div>`);

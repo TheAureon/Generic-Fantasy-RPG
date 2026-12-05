@@ -19,6 +19,10 @@ export interface WeaponStats {
   frost?: number;
   /** bonus damage against the undead */
   holy?: number;
+  /** extra critical-hit chance (0..1) */
+  crit?: number;
+  /** fraction of damage dealt returned as health */
+  leech?: number;
 }
 
 export interface ArmorStats {
@@ -62,7 +66,17 @@ export interface ItemDef {
   color: number;
   accent?: number;
   unique?: boolean;
+  /** randomly rolled items: the item they were rolled from (used for models) */
+  base?: string;
+  rarity?: Rarity;
+  /** rolled attribute bonuses on any wearable */
+  bonus?: { health?: number; magicka?: number; stamina?: number };
 }
+
+export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+export const RARITY_COLOR: Record<Rarity, string> = { common: '#e8e0d0', uncommon: '#7ed46a', rare: '#5aa8ff', epic: '#c07aff', legendary: '#ffa030' };
+export const baseOf = (def: ItemDef | null | undefined) => (def ? def.base ?? def.id : undefined);
+
 
 const I: ItemDef[] = [
   // ---------------------------------------------------------------- weapons

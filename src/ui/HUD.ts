@@ -269,6 +269,7 @@ export class HUD {
       this.enemyBar.classList.toggle('boss', !!target.def.boss);
       this.enemyName.className = `name${target.def.boss ? ' boss' : ''}`;
       this.enemyName.textContent = target.name;
+      this.enemyName.style.color = target.champ || target.eliteName ? '#ffc860' : '';
       const pct = (target.health / target.maxHealth) * 100;
       this.enemyFill.style.width = pct + '%';
       this.enemyLag.style.width = pct + '%';

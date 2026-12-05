@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { boxGeo, coneGeo, mesh, sphereGeo, uniqueMat, mat } from './Materials';
 import { buildHelmet, buildItemMesh } from './ItemMeshes';
-import { item, type ItemDef } from '../data/items';
+import { item, type ItemDef, baseOf } from '../data/items';
 import { clamp, lerp } from '../core/math';
 
 export interface AnimState {
@@ -286,7 +286,7 @@ export class Humanoid implements CharModel {
       this.armorGroup.add(mesh(boxGeo(0.44 * this.look.width, 0.18, 0.26), mat(acc), 0, 0.15, 0));
       if (def.armor.heavy) this.armorGroup.add(mesh(boxGeo(0.3, 0.2, 0.05), am, 0, 0.32, 0.13));
     }
-    if (def && def.id === 'mage_robe') {
+    if (def && baseOf(def) === 'mage_robe') {
       this.armorGroup.add(mesh(boxGeo(0.46 * this.look.width, 0.5, 0.28), mat(col), 0, -0.2, 0));
       this.armorGroup.add(mesh(boxGeo(0.05, 0.5, 0.01), mat(def.accent ?? 0xd0b050), 0, 0.28, 0.125));
     }

@@ -9,6 +9,11 @@ import { RIGS } from '../data/rigs';
 import { angleDiff, clamp, dampAngle } from '../core/math';
 import type { SpawnSpec } from '../world/Structures';
 import type { ItemStack } from '../game/types';
+import { chance, pick, randomGear, rollRarity, makeItem, randomBase } from '../game/Loot';
+
+export type ChampKind = 'Savage' | 'Hulking' | 'Swift' | 'Vampiric' | 'Ironhide' | 'Blazing';
+const CHAMPS: ChampKind[] = ['Savage', 'Hulking', 'Swift', 'Vampiric', 'Ironhide', 'Blazing'];
+const CHAMP_COLOR: Record<ChampKind, number> = { Savage: 0xff4030, Hulking: 0xffc040, Swift: 0x60e0ff, Vampiric: 0xc02060, Ironhide: 0xc0c8d0, Blazing: 0xff8020 };
 
 export interface HitInfo {
   type: 'melee' | 'arrow' | 'fire' | 'frost' | 'shock';
@@ -16,6 +21,7 @@ export interface HitInfo {
   sneak: boolean;
   fire: number;
   from: THREE.Vector3;
+  crit?: boolean;
 }
 
 type State = 'idle' | 'wander' | 'search' | 'chase' | 'flee' | 'return' | 'dead';
@@ -58,9 +64,17 @@ export class Enemy extends Actor {
   rangedDraw = -1;
   lastHitBy = 0;
 
+  level = 1;
+  /** random champion variant (stronger, glowing, better loot) */
+  champ: ChampKind | null = null;
+  private champScale = 1;
+  private armorBonus = 0;
+  private speedMul = 1;
+
   constructor(game: Game, spec: SpawnSpec, level: number) {
     super(game);
     this.spec = spec;
+    this.level = level;
     this.def = ENEMIES[spec.type];
     const d = this.def;
     const scale = 1 + (level - 1) * 0.07;
@@ -76,6 +90,36 @@ export class Enemy extends Actor {
     this.height = this.model.height;
     game.scene.add(this.model.root);
     this.place(spec);
+    this.maybeChampion();
+  }
+
+  /** ~7% of ordinary hostile spawns roll as a champion */
+  maybeChampion() {
+    const d = this.def;
+    if (this.spec.unique || d.boss || d.passive || this.eliteName || !chance(0.07)) return;
+    this.makeChampion(pick(CHAMPS));
+  }
+
+  makeChampion(kind: ChampKind) {
+    this.champ = kind;
+    this.maxHealth = Math.round(this.maxHealth * 1.8);
+    this.damage *= 1.25;
+    let sc = 1.12;
+    if (kind === 'Savage') this.damage *= 1.35;
+    if (kind === 'Hulking') { this.maxHealth = Math.round(this.maxHealth * 1.6); sc = 1.32; }
+    if (kind === 'Swift') this.speedMul = 1.35;
+    if (kind === 'Ironhide') this.armorBonus = 40;
+    this.health = this.maxHealth;
+    this.champScale = sc;
+    this.model.root.scale.multiplyScalar(sc);
+    this.radius *= sc;
+  }
+
+  private clearChampion() {
+    if (!this.champ) return;
+    this.model.root.scale.multiplyScalar(1 / this.champScale);
+    this.radius = this.def.radius;
+    this.champ = null; this.champScale = 1; this.armorBonus = 0; this.speedMul = 1;
   }
 
   place(spec: SpawnSpec) {
@@ -114,7 +158,7 @@ export class Enemy extends Actor {
   }
 
   eliteName: string | null = null;
-  get name() { return this.eliteName ?? this.def.name; }
+  get name() { return this.eliteName ?? (this.champ ? `${this.champ} ${this.def.name}` : this.def.name); }
 
   /** Turn this enemy into a named elite (bounty target). */
   makeElite(name: string) {
@@ -126,7 +170,7 @@ export class Enemy extends Actor {
     this.radius *= 1.2;
   }
 
-  get xpValue() { return this.def.xp * (this.eliteName ? 4 : 1); }
+  get xpValue() { return this.def.xp * (this.eliteName ? 4 : this.champ ? 2.5 : 1); }
 
   // ------------------------------------------------------------- flying
   private fly = { mode: 'circle' as 'circle' | 'swoop' | 'climb' | 'land' | 'ground', t: 0, angle: Math.random() * 6, swoops: 0, breath: 3, hpMark: 1 };
@@ -214,6 +258,8 @@ export class Enemy extends Actor {
 
   respawn(level: number) {
     const d = this.def;
+    this.clearChampion();
+    this.level = level;
     const scale = 1 + (level - 1) * 0.07;
     this.maxHealth = Math.round(d.health * scale);
     this.health = this.maxHealth;
@@ -228,6 +274,7 @@ export class Enemy extends Actor {
     this.place(this.spec);
     this.model.root.visible = true;
     this.model.root.rotation.set(0, this.yaw, 0);
+    this.maybeChampion();
   }
 
   staggerFor(t: number) {
@@ -247,14 +294,14 @@ export class Enemy extends Actor {
     if ((hit.type === 'fire' || hit.fire) && d.fireWeak) dmg *= 1.5;
     if (hit.type === 'frost' && d.frost) dmg *= 0.5;
     if (hit.type === 'fire' && d.undead) dmg *= 1.2;
-    dmg *= 1 - Math.min(0.6, d.armor / (d.armor + 120));
+    dmg *= 1 - Math.min(0.6, (d.armor + this.armorBonus) / (d.armor + this.armorBonus + 120));
     dmg = Math.max(1, dmg);
     this.health -= dmg;
     this.flash = 1;
     this.lastHitBy = g.time;
     const p = this.pos.clone().add(new THREE.Vector3(0, this.height * 0.6, 0));
     const color = hit.sneak ? '#ff4040' : hit.type === 'fire' || hit.fire ? '#ff9040' : hit.type === 'frost' ? '#a0e0ff' : hit.type === 'shock' ? '#d0b0ff' : '#ffffff';
-    g.effects.text(p, (hit.sneak ? 'Sneak attack! ' : '') + Math.round(dmg), color, hit.power || hit.sneak);
+    g.effects.text(p, (hit.sneak ? 'Sneak attack! ' : hit.crit ? 'Critical! ' : '') + Math.round(dmg), hit.crit ? '#ffd040' : color, hit.power || hit.sneak || hit.crit);
     if (d.undead) g.effects.burst(p, 10, 0xe0d8c0, 3, 0.4, 10, 'puffs');
     else g.effects.blood(p, hit.power ? 16 : 9, d.model === 'spider' ? 0x80a020 : 0xa01010);
     if (hit.type === 'melee') g.audio.play(d.undead ? 'hit' : 'hitFlesh', 0.9);
@@ -321,6 +368,12 @@ export class Enemy extends Actor {
     if (this.def.body && Math.random() < 0.15 && !this.def.boss) this.loot.push({ id: this.def.body, qty: 1 });
     this.gold = Math.floor(this.def.gold[0] + Math.random() * (this.def.gold[1] - this.def.gold[0] + 1));
     if (this.eliteName) { this.gold = this.gold * 3 + 60; this.loot.push({ id: Math.random() < 0.5 ? 'amethyst' : 'potion_health', qty: 1 }); }
+    // random gear: armed foes sometimes carry something rolled; champions, elites and bosses always do
+    const lvl = Math.max(1, this.game.stats.level);
+    if (this.def.boss) this.loot.push({ id: randomGear(lvl + 2, 2, 'rare'), qty: 1 });
+    else if (this.eliteName) this.loot.push({ id: randomGear(lvl + 1, 1.5, 'rare'), qty: 1 });
+    else if (this.champ) { this.loot.push({ id: randomGear(lvl, 1, 'uncommon'), qty: 1 }); this.gold += 15 + Math.floor(Math.random() * 40); }
+    else if (this.def.model === 'humanoid' && chance(0.09)) this.loot.push({ id: makeItem(randomBase(lvl), rollRarity(0, 'uncommon')), qty: 1 });
   }
 
   // -------------------------------------------------------------------- AI
@@ -337,6 +390,10 @@ export class Enemy extends Actor {
     }
     const d = this.def;
     const distP = this.distTo(pl);
+    if (this.champ && distP < 45 && Math.random() < dt * 7) {
+      const a = Math.random() * 6.28, r = this.radius * 0.9;
+      g.effects.burst(new THREE.Vector3(this.pos.x + Math.cos(a) * r, this.pos.y + Math.random() * this.height, this.pos.z + Math.sin(a) * r), 1, CHAMP_COLOR[this.champ], 0.4, 0.9, -1.5, 'glows', 0.3);
+    }
     const sameSpace = pl.indoor === this.indoor;
     this.staggerT = Math.max(0, this.staggerT - dt);
     this.slowT = Math.max(0, this.slowT - dt);
@@ -447,6 +504,7 @@ export class Enemy extends Actor {
       }
     }
     if (this.slowT > 0) speed *= 0.5;
+    speed *= this.speedMul;
     const accel = this.onGround ? 8 : 1;
     this.steer(wx, wz, speed, accel, dt);
     if (speed > 0.2 && this.state !== 'chase' && this.state !== 'search') this.yaw = dampAngle(this.yaw, Math.atan2(wx, wz), 6, dt);
@@ -575,7 +633,8 @@ export class Enemy extends Actor {
         const reach = d.attackRange + pl.radius + 0.5;
         const ang = Math.abs(angleDiff(this.yaw, yawToP));
         if (distP < reach && ang < 1.0 && Math.abs(pl.pos.y - this.pos.y) < 2.5 && pl.indoor === this.indoor) {
-          const dealt = pl.takeHit(this.damage * (this.anim.attackKind === 2 ? 1.3 : 1), this, d.frost && Math.random() < 0.3 ? 'frost' : 'melee');
+          const dealt = pl.takeHit(this.damage * (this.anim.attackKind === 2 ? 1.3 : 1) * (0.85 + Math.random() * 0.3), this, this.champ === 'Blazing' ? 'fire' : d.frost && Math.random() < 0.3 ? 'frost' : 'melee');
+          if (dealt > 0 && this.champ === 'Vampiric') { this.health = Math.min(this.maxHealth, this.health + dealt * 0.6); g.effects.burst(this.pos.clone().setY(this.pos.y + this.height * 0.6), 8, 0xc02060, 2, 0.5, 0, 'glows'); }
           if (dealt > 0 && d.poison) pl.poisoned = Math.max(pl.poisoned, d.poison);
           if (dealt > 0) g.audio.play(d.model === 'humanoid' ? 'hit' : 'hitFlesh', 0.7);
         } else {

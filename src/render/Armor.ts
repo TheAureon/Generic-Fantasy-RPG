@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { ItemDef } from '../data/items';
+import { baseOf } from '../data/items';
 
 /**
  * Bone-attached armour for model characters.
@@ -73,7 +74,7 @@ const qY = (yaw: number) => new THREE.Quaternion().setFromAxisAngle(Y, yaw);
 
 /** Build and attach the armour for `def`. Returns the root objects created. */
 export function buildArmor(def: ItemDef | null, J: Joints): THREE.Object3D[] {
-  const style = def ? STYLE[def.id] ?? 'plate' : 'none';
+  const style = def ? STYLE[baseOf(def)!] ?? 'plate' : 'none';
   if (style === 'none' || !def) return [];
   const out: THREE.Object3D[] = [];
   const put = (bone: string, obj: THREE.Object3D, pos: THREE.Vector3, quat?: THREE.Quaternion) => { J.attach(bone, obj, pos, quat); out.push(obj); };
@@ -218,7 +219,7 @@ export function buildHelmetModel(def: ItemDef): THREE.Group {
     g.add(o);
     return o;
   };
-  switch (def.id) {
+  switch (baseOf(def)) {
     case 'leather_hood': {
       const m = leather(c);
       add(domeGeo(0.16), m, 0, 0.13, -0.01, 0, 0, 0, 1, 1.15, 1.1);

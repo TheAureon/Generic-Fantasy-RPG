@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { ItemDef } from '../data/items';
+import { baseOf } from '../data/items';
 import { box, boxGeo, coneGeo, cylGeo, mat, mesh, sphereGeo } from './Materials';
 import { propObject, type ModelName } from './Assets';
 import { buildHelmetModel } from './Armor';
@@ -88,7 +89,7 @@ export function buildItemMesh(def: ItemDef): THREE.Group {
     return g;
   }
   // library models for a few ground items
-  const lib = LIBRARY_ITEMS[def.id];
+  const lib = LIBRARY_ITEMS[baseOf(def)!];
   if (lib) {
     const o = propObject(lib[0], lib[1]);
     if (o) { g.add(o); return g; }
@@ -151,7 +152,7 @@ export function buildHelmet(def: ItemDef): THREE.Group {
 export function buildBoxHelmet(def: ItemDef): THREE.Group {
   const g = new THREE.Group();
   const c = def.color;
-  switch (def.id) {
+  switch (baseOf(def)) {
     case 'leather_hood':
       g.add(box(0.3, 0.3, 0.3, c, 0, 0.15, -0.01));
       g.add(box(0.26, 0.12, 0.08, c, 0, 0.04, -0.14));
@@ -176,7 +177,7 @@ export function buildBoxHelmet(def: ItemDef): THREE.Group {
       g.add(box(0.29, 0.25, 0.29, c, 0, 0.16, 0));
       g.add(box(0.31, 0.04, 0.31, def.accent ?? c, 0, 0.06, 0));
       g.add(box(0.04, 0.12, 0.03, c, 0, 0.09, 0.15));
-      if (def.id === 'steel_helmet') g.add(box(0.04, 0.08, 0.22, def.accent ?? 0x7a1e1e, 0, 0.32, 0));
+      if (baseOf(def) === 'steel_helmet') g.add(box(0.04, 0.08, 0.22, def.accent ?? 0x7a1e1e, 0, 0.32, 0));
   }
   return g;
 }

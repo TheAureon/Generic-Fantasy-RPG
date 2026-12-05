@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLBCharacter, assetsReady, hasModel, type RigSpec } from './Assets';
 import { Humanoid, type CharModel, type HumanoidLook } from './Characters';
 import { buildItemMesh } from './ItemMeshes';
-import { item } from '../data/items';
+import { item, baseOf } from '../data/items';
 import { RIGS } from '../data/rigs';
 import { mesh, sphereGeo } from './Materials';
 import { buildArmor, buildHelmetModel, type Joints } from './Armor';
@@ -119,10 +119,10 @@ export class GLBHumanoid extends GLBCharacter implements Outfit {
     this.armorParts = buildArmor(def, this.joints);
     if (!pal) return;
     // undercloth: plate wearers get a padded gambeson colour, others keep their own
-    const plate = !!def?.armor?.heavy || def?.id === 'steel_armor' || def?.id === 'silverleaf_armor';
+    const plate = !!def?.armor?.heavy || baseOf(def) === 'steel_armor' || baseOf(def) === 'silverleaf_armor';
     for (const n of pal.cloth) {
       const base = this.baseCloth.get(n) ?? 0xffffff;
-      this.setTint(n, plate ? (n === pal.cloth[0] ? 0x4a3a2c : 0x5a4836) : def?.id === 'mage_robe' ? def.color : def?.id === 'leather_armor' ? new THREE.Color(base).multiplyScalar(0.8).getHex() : base);
+      this.setTint(n, plate ? (n === pal.cloth[0] ? 0x4a3a2c : 0x5a4836) : baseOf(def) === 'mage_robe' ? def!.color : baseOf(def) === 'leather_armor' ? new THREE.Color(base).multiplyScalar(0.8).getHex() : base);
     }
   }
 

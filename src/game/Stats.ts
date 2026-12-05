@@ -23,6 +23,8 @@ export interface Buff {
   damage?: number;
   /** detection range multiplier */
   stealth?: number;
+  /** extra critical-hit chance */
+  crit?: number;
 }
 
 export type Blessing = 'warrior' | 'mage' | 'thief' | null;
@@ -120,7 +122,7 @@ export class Stats {
 
   skill(s: SkillId) { return this.skills[s].level; }
 
-  buffSum(k: 'damage') { return this.buffs.reduce((s, b) => s + (b[k] ?? 0), 0); }
+  buffSum(k: 'damage' | 'crit') { return this.buffs.reduce((s, b) => s + (b[k] ?? 0), 0); }
   get stealthMul() { return this.buffs.reduce((m, b) => m * (b.stealth ?? 1), 1); }
 
   get xpToNext() { return 80 + this.level * 45; }

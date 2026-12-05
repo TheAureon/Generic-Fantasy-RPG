@@ -184,7 +184,10 @@ export class Projectiles {
       let dmg = p.damage;
       const sneak = !e.alerted && p.sneak;
       if (sneak) dmg *= g.stats.has('assassin') ? 4 : 2.5;
-      e.takeDamage(dmg, { type: 'arrow', power: false, sneak, fire: 0, from: g.player.pos });
+      dmg *= 0.88 + Math.random() * 0.24;
+      const crit = !sneak && Math.random() < g.player.critChance(g.player.weapon?.weapon?.crit);
+      if (crit) dmg *= 1.75;
+      e.takeDamage(dmg, { type: 'arrow', power: false, sneak, fire: 0, from: g.player.pos, crit });
       g.stats.useSkill('archery', 2 * (e.def.boss ? 1.5 : 1));
       if (sneak) g.stats.useSkill('sneak', 3);
       g.audio.play('arrowHit', 0.8);

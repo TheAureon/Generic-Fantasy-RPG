@@ -18,7 +18,7 @@ import { Inventory, HOTBAR_SIZE } from './Inventory';
 import { QuestLog, type Reward } from './Quests';
 import { UI } from '../ui/UI';
 import { NPCS, RUMOURS, type DTree } from '../data/npcs';
-import { POIS, WORLD_HALF } from '../data/world';
+import { POIS, WATER_LEVEL, WORLD_HALF } from '../data/world';
 import { ITEMS, item } from '../data/items';
 import { questEvent, type QuestEvent } from '../data/quests';
 import { SPELLS } from '../data/spells';
@@ -33,6 +33,8 @@ import { PostFX, type Quality } from '../render/PostFX';
 import { loadAssets, propObject } from '../render/Assets';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { setWorldTime } from '../render/Wind';
+import { chance, generatedIn, pick, randi, randomGear, registerGenerated } from './Loot';
+import { ENEMIES, type EnemyType } from '../data/enemies';
 
 const SAVE_KEY = 'emberlands_save_v1';
 const SETTINGS_KEY = 'emberlands_settings_v1';
@@ -243,6 +245,7 @@ export class Game implements Notifier {
         action: () => {
           ch.lid.rotation.x = -1.2;
           this.audio.play('open');
+          this.rollChest(ch.container);
           this.ui.openContainer(ch.container, () => { if (!ch.container.items.length && ch.container.gold <= 0) ch.it.name = `${c.name} (Empty)`; });
         },
       });
@@ -328,7 +331,7 @@ export class Game implements Notifier {
       }
       const npc = new NPC(this, def, s);
       this.npcs.push(npc);
-      if (def.merchant) this.merchants[def.id] = { stock: def.merchant.stock.map((x) => ({ ...x })), gold: def.merchant.gold, restockDay: 1 };
+      if (def.merchant) this.merchants[def.id] = { stock: this.rollStock(def.merchant.stock), gold: def.merchant.gold, restockDay: 1 };
       this.addInteractable({
         id: `npc_${def.id}`, kind: 'npc', pos: npc.pos, radius: 3, verb: 'Talk', name: def.title ? `${def.name}, ${def.title}` : def.name, indoor: false, enabled: true,
         action: () => this.talkTo(npc),
@@ -713,6 +716,99 @@ export class Game implements Notifier {
   }
   endTalk() { for (const n of this.npcs) n.talking = false; }
 
+  // ================================================================ RNG
+  /** merchants that sell gear also carry a few randomly rolled pieces */
+  private rollStock(stock: ItemStack[]): ItemStack[] {
+    const out = stock.map((x) => ({ ...x }));
+    if (stock.some((x) => { const d = item(x.id); return d.weapon || d.armor || d.jewelry; })) {
+      const lvl = Math.max(1, this.stats?.level ?? 1);
+      const n = randi(2, 3);
+      for (let i = 0; i < n; i++) out.push({ id: randomGear(lvl, 0.6, 'uncommon'), qty: 1 });
+    }
+    return out;
+  }
+
+  /** the first time a chest is opened it may hold a rolled piece of gear and some extra coin */
+  private rollChest(c: Container) {
+    if (c.rolled) return;
+    c.rolled = true;
+    const lvl = Math.max(1, this.stats.level);
+    if (chance(0.5)) c.items.push({ id: randomGear(lvl, 1, 'uncommon'), qty: 1 });
+    if (chance(0.4)) c.gold += randi(5, 25 + lvl * 4);
+    if (chance(0.2)) c.items.push({ id: pick(['potion_health_minor', 'potion_magicka', 'potion_stamina', 'amethyst', 'ruby', 'garnet']), qty: 1 });
+    c.items = c.items.filter((s) => ITEMS[s.id]);
+  }
+
+  /** knucklebones at the inn: 2d6 each, highest wins, doubles pay triple */
+  playDice(bet: number) {
+    if (this.inv.gold < bet) { this.flags.diceMsg = 'You can\'t cover that bet.'; return; }
+    const a = [randi(1, 6), randi(1, 6)], b = [randi(1, 6), randi(1, 6)];
+    const you = a[0] + a[1], them = b[0] + b[1];
+    let msg = `You roll ${a[0]} and ${a[1]} (${you}). Rolf rolls ${b[0]} and ${b[1]} (${them}). `;
+    if (you > them) {
+      const win = a[0] === a[1] ? bet * 3 : bet;
+      this.inv.gold += win;
+      msg += a[0] === a[1] ? `Doubles! You win ${win} gold.` : `You win ${win} gold.`;
+      this.audio.play('coin', 0.8);
+      if (a[0] === 6 && a[1] === 6) { this.stats.addBuff({ id: 'fortune', name: 'Fortune', time: 300, crit: 0.1 }); msg += ' Double sixes! Fortune smiles on you.'; }
+    } else if (you < them) { this.inv.gold -= bet; msg += `You lose ${bet} gold.`; }
+    else msg += 'A draw. Bets stay put.';
+    this.flags.diceMsg = msg;
+    this.inv.onChange?.();
+  }
+
+  private eventT = 150;
+  /** random encounters on the road: ambushes, roaming champions, hidden caches, omens */
+  private updateEvents(dt: number) {
+    const p = this.player;
+    if (p.indoor || p.dead || p.combatTimer > 0) return;
+    this.eventT -= dt;
+    if (this.eventT > 0) return;
+    this.eventT = 160 + Math.random() * 200;
+    // never inside a settlement
+    if (POIS.some((poi) => poi.kind === 'village' && Math.hypot(poi.x - p.pos.x, poi.z - p.pos.z) < (poi.flatten ?? 60) + 30)) return;
+    const lvl = this.stats.level;
+    const spot = (dist: number) => {
+      for (let i = 0; i < 12; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const x = p.pos.x + Math.cos(a) * dist, z = p.pos.z + Math.sin(a) * dist;
+        if (Math.abs(x) > WORLD_HALF - 20 || Math.abs(z) > WORLD_HALF - 20) continue;
+        const y = this.terrain.heightAt(x, z);
+        if (y > WATER_LEVEL + 0.5 && Math.abs(y - p.pos.y) < 12) return { x, z, y };
+      }
+      return null;
+    };
+    const r = Math.random();
+    if (r < 0.4) {
+      const s = spot(28);
+      if (!s) return;
+      const pack: EnemyType[] = lvl >= 8 ? pick([['orc', 'orc', 'goblin'], ['bandit', 'bandit', 'bandit_archer', 'bandit'], ['smuggler', 'smuggler', 'bandit_archer']] as EnemyType[][])
+        : lvl >= 4 ? pick([['bandit', 'bandit', 'bandit_archer'], ['wolf', 'wolf', 'wolf'], ['goblin', 'goblin', 'goblin_shaman']] as EnemyType[][])
+        : pick([['bandit', 'bandit'], ['wolf', 'wolf']] as EnemyType[][]);
+      pack.forEach((type, i) => this.spawnEnemy({ type, x: s.x + (i % 2) * 2.5, z: s.z + Math.floor(i / 2) * 2.5 }, true));
+      this.notify(pack[0] === 'wolf' ? 'A wolf pack has caught your scent!' : 'Ambush!', 'warn');
+    } else if (r < 0.62) {
+      const s = spot(40);
+      if (!s) return;
+      const type = pick((lvl >= 6 ? ['orc', 'frost_troll', 'pale_knight', 'bandit'] : ['bandit', 'wolf', 'skeleton']).filter((t) => t in ENEMIES)) as EnemyType;
+      const e = this.spawnEnemy({ type, x: s.x, z: s.z }, false);
+      e.spec = { ...e.spec, unique: '__temp' };
+      if (!e.champ) e.makeChampion(pick(['Savage', 'Hulking', 'Swift', 'Vampiric', 'Ironhide', 'Blazing'] as const));
+      this.notify(`You sense a dangerous presence nearby... (${e.name})`, 'warn');
+    } else if (r < 0.85) {
+      const s = spot(18);
+      if (!s) return;
+      const id = randomGear(lvl, 1, 'uncommon');
+      this.addPickup(`drop_cache_${Date.now()}`, id, 1, new THREE.Vector3(s.x, s.y + 0.1, s.z), false);
+      this.effects.ring(new THREE.Vector3(s.x, s.y + 0.2, s.z), 0xffd060, 40, 1.2);
+      this.notify('Something glints in the grass nearby...', 'info'); this.audio.play('discover', 0.5);
+    } else {
+      const good = Math.random() < 0.6;
+      if (good) { this.stats.addBuff({ id: 'fortune', name: 'Fortune', time: 240, crit: 0.12 }); this.notify('A falling star streaks overhead. You feel lucky. (+12% critical chance)', 'level'); }
+      else { this.stats.addBuff({ id: 'illomen', name: 'Ill Omen', time: 180, crit: -0.04, damage: -0.1 }); this.notify('A raven croaks thrice. An ill omen... (-10% damage)', 'warn'); }
+    }
+  }
+
   rentRoom() {
     const free = this.quests.done('heirloom');
     if (!free) {
@@ -738,7 +834,7 @@ export class Game implements Notifier {
     for (const [id, m] of Object.entries(this.merchants)) {
       if (this.day - m.restockDay >= 3) {
         const def = NPCS.find((n) => n.id === id)!.merchant!;
-        m.stock = def.stock.map((x) => ({ ...x }));
+        m.stock = this.rollStock(def.stock);
         m.gold = Math.max(m.gold, def.gold);
         m.restockDay = this.day;
       }
@@ -849,9 +945,9 @@ export class Game implements Notifier {
     this.questEvent({ type: 'kill', enemy: e.def.id, unique: e.spec.unique });
     if (this.player.lock === e) this.player.lock = null;
     if (e.loot.length || e.gold > 0) {
-      const c: Container = { id: `corpse_${e.id}`, name: e.def.name, items: e.loot, gold: e.gold };
+      const c: Container = { id: `corpse_${e.id}`, name: e.name, items: e.loot, gold: e.gold };
       const it = this.addInteractable({
-        id: c.id, kind: 'corpse', pos: e.pos, radius: 2.4, verb: 'Search', name: e.def.name, indoor: e.indoor, enabled: true,
+        id: c.id, kind: 'corpse', pos: e.pos, radius: 2.4, verb: 'Search', name: e.name, indoor: e.indoor, enabled: true,
         action: () => this.ui.openContainer(c, () => { if (!c.items.length && c.gold <= 0) { it.enabled = false; e.looted = true; } }),
       });
       this.corpses.set(e, it);
@@ -997,6 +1093,7 @@ export class Game implements Notifier {
     }
     if (p.indoor) this.regionName = 'Hollowpeak Barrow';
 
+    this.updateEvents(dt);
     // autosave
     this.autosaveT += dt;
     if (this.autosaveT > 240 && p.combatTimer <= 0 && !p.dead) { this.autosaveT = 0; this.saveGame(true); }
@@ -1167,12 +1264,14 @@ export class Game implements Notifier {
       player: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, camYaw: p.camYaw, indoor: p.indoor, view: p.view },
       hours: this.hours, day: this.day,
       discovered: [...this.discovered], collected: [...this.collected].filter((c) => !c.startsWith('drop_')), flags: this.flags,
-      chests: Object.fromEntries(this.chests.map((c) => [c.id, { items: c.container.items, gold: c.container.gold }])),
+      chests: Object.fromEntries(this.chests.map((c) => [c.id, { items: c.container.items, gold: c.container.gold, rolled: c.container.rolled }])),
       merchants: this.merchants,
       enemyMap: Object.fromEntries(this.spawnEnemies.map((e, i) => [this.spawnKey(i), e && e.dead ? this.respawnDay[i] || -1 : 0]).filter(([, v]) => v)),
       bounties: this.bounties.serialize(),
       veins: this.veinRegrow,
     };
+    // randomly rolled items that still exist somewhere are saved with the game
+    (data as Record<string, unknown>).gen = generatedIn(JSON.stringify(data));
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
       if (!silent) this.notify('Game saved.', 'info');
@@ -1185,6 +1284,7 @@ export class Game implements Notifier {
     let data: ReturnType<typeof JSON.parse>;
     try { data = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'); } catch { data = null; }
     if (!data) { this.notify('No saved game found.', 'warn'); return; }
+    registerGenerated(data.gen);
     this.stats.load(data.stats);
     this.inv.load(data.inv);
     this.quests.load(data.quests);
@@ -1208,7 +1308,7 @@ export class Game implements Notifier {
     this.collected = coll;
     for (const c of this.chests) {
       const s = data.chests?.[c.id];
-      if (s) { c.container.items = s.items; c.container.gold = s.gold; }
+      if (s) { c.container.items = s.items; c.container.gold = s.gold; c.container.rolled = !!s.rolled; }
       c.lid.rotation.x = 0;
     }
     if (data.merchants) this.merchants = data.merchants;

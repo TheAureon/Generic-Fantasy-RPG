@@ -10,6 +10,8 @@ export interface Container {
   name: string;
   items: ItemStack[];
   gold: number;
+  /** random bonus loot already rolled */
+  rolled?: boolean;
 }
 
 export type InteractKind = 'chest' | 'door' | 'pickup' | 'npc' | 'stone' | 'corpse' | 'bed' | 'lever';

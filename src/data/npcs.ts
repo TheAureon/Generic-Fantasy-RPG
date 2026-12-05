@@ -129,7 +129,23 @@ export const NPCS: NPCDef[] = [
           { text: 'You look troubled.', next: 'ring', if: (g) => g.quests.stage('heirloom') === 0 },
           { text: 'I found your ring.', next: 'ringBack', if: (g) => g.inv.count('silver_ring') > 0 && !g.quests.done('heirloom') },
           { text: 'Heard any rumours?', next: 'rumour' },
+          { text: 'Fancy a game of knucklebones?', next: 'dice' },
           bye,
+        ],
+      },
+      dice: {
+        text: 'Ha! Always. Two bones each, highest total wins. Roll doubles and win, and I pay you triple. Double sixes, and they say the gods themselves take notice. What\'s your stake?',
+        options: [
+          ...[10, 50, 100, 250].map((bet): DOption => ({ text: `Bet ${bet} gold.`, if: (g) => g.inv.gold >= bet, next: 'diceResult', do: (g) => { g.flags.diceBet = bet; g.playDice(bet); } })),
+          { text: 'Maybe later.', next: 'start' },
+        ],
+      },
+      diceResult: {
+        text: (g) => String(g.flags.diceMsg ?? ''),
+        options: [
+          { text: (g) => `Again. (${g.flags.diceBet} gold)`, if: (g) => g.inv.gold >= Number(g.flags.diceBet ?? 0), next: 'diceResult', do: (g) => g.playDice(Number(g.flags.diceBet)) },
+          { text: 'Change my stake.', next: 'dice' },
+          { text: 'That\'s enough for me.', next: 'start' },
         ],
       },
       ring: {

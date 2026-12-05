@@ -142,6 +142,7 @@ export class Player extends Actor {
       const d = item(id);
       if (d.armor) { armor += d.armor.rating; magickaRegen += d.armor.magickaRegen ?? 0; if (d.armor.heavy) heavy = true; }
       if (d.shield) armor += d.shield.rating;
+      if (d.bonus) { health += d.bonus.health ?? 0; magicka += d.bonus.magicka ?? 0; stamina += d.bonus.stamina ?? 0; }
       if (d.jewelry) { health += d.jewelry.health ?? 0; magicka += d.jewelry.magicka ?? 0; stamina += d.jewelry.stamina ?? 0; armor += d.jewelry.armor ?? 0; }
     }
     st.equip = { armor, health, magicka, stamina, magickaRegen, heavy };
@@ -442,6 +443,12 @@ export class Player extends Actor {
     if (a.t >= 1) { this.attack = null; this.anim.attack = -1; }
   }
 
+  /** chance to land a critical hit: 5% base, more from gear, skills and luck blessings */
+  critChance(weaponCrit = 0) {
+    const st = this.stats;
+    return 0.05 + weaponCrit + (st.blessing === 'thief' ? 0.05 : 0) + st.buffSum('crit');
+  }
+
   private meleeHit(a: Attack) {
     const g = this.game;
     const st = this.stats;
@@ -478,7 +485,13 @@ export class Player extends Actor {
       const sneak = !e.alerted && this.crouch;
       if (sneak) dmg *= st.has('assassin') ? 5 : 3;
       const fire = (w?.fire ?? 0) + (e.def.undead ? w?.holy ?? 0 : 0);
-      e.takeDamage(dmg, { type: 'melee', power: a.power, sneak, fire, from: this.pos });
+      // RNG: a little damage spread, and critical hits
+      dmg *= 0.88 + Math.random() * 0.24;
+      const crit = !sneak && Math.random() < this.critChance(w?.crit);
+      if (crit) dmg *= 1.75;
+      const dealt = e.takeDamage(dmg, { type: 'melee', power: a.power, sneak, fire, from: this.pos, crit });
+      if (crit) { this.shake = 0.3; g.audio.play('parry', 0.5); }
+      if (w?.leech && dealt > 0) { st.health = Math.min(st.maxHealth, st.health + dealt * w.leech); g.effects.heal(this.pos); }
       st.useSkill(skillId, (a.power ? 2.2 : 1.4) * (e.def.boss ? 1.5 : 1));
       if (sneak) st.useSkill('sneak', 4);
       any = true;
