@@ -298,10 +298,12 @@ export class Enemy extends Actor {
     dmg = Math.max(1, dmg);
     this.health -= dmg;
     this.flash = 1;
+    this.punch = hit.power || hit.crit || hit.sneak ? 1 : 0.65;
     this.lastHitBy = g.time;
     const p = this.pos.clone().add(new THREE.Vector3(0, this.height * 0.6, 0));
     const color = hit.sneak ? '#ff4040' : hit.type === 'fire' || hit.fire ? '#ff9040' : hit.type === 'frost' ? '#a0e0ff' : hit.type === 'shock' ? '#d0b0ff' : '#ffffff';
-    g.effects.text(p, (hit.sneak ? 'Sneak attack! ' : hit.crit ? 'Critical! ' : '') + Math.round(dmg), hit.crit ? '#ffd040' : color, hit.power || hit.sneak || hit.crit);
+    g.effects.text(p, (hit.sneak ? 'Sneak attack! ' : hit.crit ? 'Critical! ' : '') + Math.round(dmg), hit.crit ? '#ffd040' : color, hit.power || hit.sneak || hit.crit, hit.crit || hit.sneak ? 'crit' : '');
+    if (hit.crit || hit.sneak) g.juice.crit(p);
     if (d.undead) g.effects.burst(p, 10, 0xe0d8c0, 3, 0.4, 10, 'puffs');
     else g.effects.blood(p, hit.power ? 16 : 9, d.model === 'spider' ? 0x80a020 : 0xa01010);
     if (hit.type === 'melee') g.audio.play(d.undead ? 'hit' : 'hitFlesh', 0.9);

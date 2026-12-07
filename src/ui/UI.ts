@@ -279,6 +279,7 @@ export class UI {
         <div class="setting">Field of view <input type="range" min="55" max="100" step="1" value="${s.fov}" data-s="fov"></div>
         <div class="setting">Master volume <input type="range" min="0" max="1" step="0.05" value="${s.volume}" data-s="volume"></div>
         <div class="setting">Music volume <input type="range" min="0" max="1" step="0.05" value="${s.music}" data-s="music"></div>
+        <div class="setting">Screen shake <input type="range" min="0" max="1" step="0.05" value="${s.screenShake ?? 1}" data-s="screenShake"></div>
         <div class="setting">View distance <input type="range" min="250" max="1000" step="10" value="${s.viewDistance}" data-s="viewDistance"></div>
         <div class="setting">Graphics quality <select data-q="1" class="interactive">${(['low', 'medium', 'high'] as const).map((q) => `<option value="${q}" ${s.quality === q ? 'selected' : ''}>${q[0].toUpperCase() + q.slice(1)}</option>`).join('')}</select></div>
         <div class="setting">Shadows <input type="checkbox" ${s.shadows ? 'checked' : ''} data-c="shadows"></div>

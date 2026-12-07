@@ -60,6 +60,11 @@ export interface FloatText {
   color: string;
   life: number;
   big: boolean;
+  /** extra CSS class: 'crit', 'xp', 'gold' */
+  cls: string;
+  age: number;
+  vx: number;
+  vy: number;
 }
 
 export class Effects {
@@ -111,8 +116,10 @@ export class Effects {
   dust(p: THREE.Vector3, color = 0xb0a080) { this.burst(p, 6, color, 1.2, 0.6, 0.5, 'puffs'); }
   splash(p: THREE.Vector3) { this.burst(p, 16, 0xc0e0ff, 4, 0.6, 12, 'puffs'); }
 
-  text(pos: THREE.Vector3, text: string, color = '#ffffff', big = false) {
-    this.texts.push({ pos: pos.clone(), text, color, life: 1.1, big });
+  text(pos: THREE.Vector3, text: string, color = '#ffffff', big = false, cls = '') {
+    // numbers pop out with a little sideways arc so rapid hits don't stack on top of each other
+    const side = cls === 'xp' || cls === 'gold' ? 0 : (Math.random() - 0.5) * 1.6;
+    this.texts.push({ pos: pos.clone(), text, color, life: cls === 'xp' || cls === 'gold' ? 1.5 : big ? 1.25 : 1.0, big, cls, age: 0, vx: side, vy: cls === 'xp' || cls === 'gold' ? 0.9 : big ? 3.2 : 2.6 });
   }
 
   update(dt: number) {
@@ -122,7 +129,11 @@ export class Effects {
     for (let i = this.texts.length - 1; i >= 0; i--) {
       const t = this.texts[i];
       t.life -= dt;
-      t.pos.y += dt * 1.2;
+      t.age += dt;
+      t.pos.y += t.vy * dt;
+      t.pos.x += t.vx * dt;
+      t.vy = Math.max(0.3, t.vy - dt * 7);
+      t.vx *= Math.exp(-dt * 3);
       if (t.life <= 0) this.texts.splice(i, 1);
     }
   }
