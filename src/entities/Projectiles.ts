@@ -188,12 +188,14 @@ export class Projectiles {
       const crit = !sneak && Math.random() < g.player.critChance(g.player.weapon?.weapon?.crit);
       if (crit) dmg *= 1.75;
       e.takeDamage(dmg, { type: 'arrow', power: false, sneak, fire: 0, from: g.player.pos, crit });
+      g.juice.rangedHit(crit || sneak);
       g.stats.useSkill('archery', 2 * (e.def.boss ? 1.5 : 1));
       if (sneak) g.stats.useSkill('sneak', 3);
       g.audio.play('arrowHit', 0.8);
       this.kill(idx);
     } else {
       this.explode(p, e);
+      if (p.owner === 'player') g.juice.rangedHit(false);
       this.kill(idx);
     }
   }
@@ -203,6 +205,7 @@ export class Projectiles {
     if (p.kind === 'firebolt') {
       g.effects.fire(p.pos, 40);
       g.audio.play('explode', Math.max(0.2, 1 - p.pos.distanceTo(g.player.pos) / 40));
+      g.juice.addShake(Math.max(0, 0.45 - p.pos.distanceTo(g.player.pos) / 40));
       if (p.owner === 'player') {
         for (const e of g.enemies) {
           if (e.dead || e.indoor !== p.indoor) continue;

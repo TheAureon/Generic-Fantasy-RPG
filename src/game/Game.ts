@@ -8,6 +8,7 @@ import { Vegetation } from '../world/Vegetation';
 import { Structures, type LightSpec, type SpawnSpec } from '../world/Structures';
 import { Dungeon, BARROW, CRYPT, THORNWALL, dungeonAt } from '../world/Dungeon';
 import { Bounties } from './Bounties';
+import { Juice } from './Juice';
 import { Effects } from '../render/Effects';
 import { Projectiles } from '../entities/Projectiles';
 import { Player } from '../entities/Player';
@@ -49,6 +50,8 @@ export interface Settings {
   shadows: boolean;
   invertY: boolean;
   quality: Quality;
+  /** 0 = off, 1 = full */
+  screenShake: number;
 }
 
 interface PickupObj { id: string; item: string; qty: number; mesh: THREE.Object3D; it: Interactable; light?: LightSpec & { off?: boolean } }
@@ -87,6 +90,7 @@ export class Game implements Notifier {
   pickups: PickupObj[] = [];
   chests: ChestObj[] = [];
   corpses = new Map<Enemy, Interactable>();
+  juice = new Juice(this);
   merchants: Record<string, { stock: ItemStack[]; gold: number; restockDay: number }> = {};
   discovered = new Set<string>();
   collected = new Set<string>();
@@ -98,7 +102,7 @@ export class Game implements Notifier {
   indoor = false;
   started = false;
   regionName = '';
-  settings: Settings = { sensitivity: 1, fov: 70, volume: 0.7, music: 0.45, viewDistance: 760, shadows: true, invertY: false, quality: 'medium' };
+  settings: Settings = { sensitivity: 1, fov: 70, volume: 0.7, music: 0.45, viewDistance: 760, shadows: true, invertY: false, quality: 'medium', screenShake: 1 };
   post!: PostFX;
   private clock = new THREE.Clock();
   private lightPool: THREE.PointLight[] = [];
@@ -134,7 +138,7 @@ export class Game implements Notifier {
     this.bounties = new Bounties(this);
     this.stats.setNotifier(this);
     this.quests.onReward = (r) => this.reward(r);
-    this.stats.onLevelUp = () => { this.audio.play('levelup'); this.effects?.ring(this.player.pos, 0xffe080, 50, 1.4); };
+    this.stats.onLevelUp = () => { this.audio.play('levelup'); this.effects?.ring(this.player.pos, 0xffe080, 50, 1.4); this.juice.levelUp(this.stats.level); };
     this.inv.onChange = () => { if (this.player?.human) this.player.refreshEquipment(); };
     window.addEventListener('resize', () => this.resize());
     this.resize();
@@ -467,6 +471,7 @@ export class Game implements Notifier {
   }
 
   private resetEnemies() {
+    this.juice.clear();
     for (const e of this.enemies) e.remove();
     for (const c of this.corpses.values()) this.interactables.splice(this.interactables.indexOf(c), 1);
     this.corpses.clear();
@@ -525,6 +530,7 @@ export class Game implements Notifier {
     this.inv.gold += n;
     this.notify(`${n} gold added`, 'info');
     this.audio.play('coin');
+    this.juice.goldGained(n);
   }
 
   reward(r: Reward) {
@@ -938,7 +944,9 @@ export class Game implements Notifier {
   onEnemyKilled(e: Enemy) {
     const st = this.stats;
     st.kills++;
-    st.addXP(e.xpValue * (e.spec.unique === '__temp' ? 0.3 : 1));
+    const xp = e.xpValue * (e.spec.unique === '__temp' ? 0.3 : 1);
+    const bonus = this.juice.kill(e, xp);
+    st.addXP(xp + bonus);
     if (e.spec.unique && e.spec.unique !== '__temp') this.flags[`dead_${e.spec.unique}`] = true;
     const idx = this.spawnEnemies.indexOf(e);
     if (idx >= 0) this.respawnDay[idx] = this.day + 3;
@@ -988,9 +996,12 @@ export class Game implements Notifier {
     const dt = total / steps;
     for (let i = 0; i < steps; i++) {
       if (i > 0) this.input.endFrame(); // key presses and mouse moves count once
-      this.time += dt;
+      const playing = this.started && !this.ui.paused;
+      // hit-stop and slow motion scale world time; the juice timers themselves run on real time
+      const wdt = playing ? this.juice.step(dt) : dt;
+      this.time += wdt;
       setWorldTime(this.time);
-      if (this.started && !this.ui.paused) this.update(dt);
+      if (playing) { this.juice.update(dt); this.update(wdt); }
       else this.idle(dt);
     }
     this.render();
