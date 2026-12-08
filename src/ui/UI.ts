@@ -14,6 +14,8 @@ import * as THREE from 'three';
 import { assetsReady } from '../render/Assets';
 import { dungeonAt } from '../world/Dungeon';
 import { RECIPES, STATION_NAMES, type Station } from '../data/recipes';
+import { ENEMIES, type EnemyType } from '../data/enemies';
+import { BANE_TIERS, PITY_KILLS, untilMidnight, type Deed } from '../game/Goals';
 
 export type Mode = 'none' | 'main' | 'create' | 'journal' | 'pause' | 'dialogue' | 'trade' | 'container' | 'death' | 'wait' | 'loading' | 'craft' | 'board';
 
@@ -80,6 +82,7 @@ export class UI {
       else if (e.code === 'KeyM') this.openJournal('map');
       else if (e.code === 'KeyK') this.openJournal('skills');
       else if (e.code === 'KeyP') this.openJournal('magic');
+      else if (e.code === 'KeyO') this.openJournal('deeds');
       else if (e.code === 'KeyT') this.openWait();
       return;
     }
@@ -92,8 +95,8 @@ export class UI {
       this.toSpellbar(this.selSpell, (parseInt(e.code.slice(5), 10) + 4) % 10);
       return;
     }
-    if (this.mode === 'journal' && (e.code === 'KeyJ' || e.code === 'KeyM' || e.code === 'KeyK' || e.code === 'KeyP')) {
-      const t = { KeyJ: 'quests', KeyM: 'map', KeyK: 'skills', KeyP: 'magic' }[e.code]!;
+    if (this.mode === 'journal' && (e.code === 'KeyJ' || e.code === 'KeyM' || e.code === 'KeyK' || e.code === 'KeyP' || e.code === 'KeyO')) {
+      const t = { KeyJ: 'quests', KeyM: 'map', KeyK: 'skills', KeyP: 'magic', KeyO: 'deeds' }[e.code]!;
       if (this.tab === t) this.close(); else this.openJournal(t);
       return;
     }
@@ -233,6 +236,7 @@ export class UI {
     this.open('pause', `
       <div class="overlay"><div class="panel" style="width:340px">
         <h2>Paused</h2>
+        <div class="pausegoals">${this.g.goals.nextGoals().map((l) => `<div>◇ ${esc(l)}</div>`).join('')}</div>
         <button class="btn" data-a="resume">Resume</button>
         <button class="btn" data-a="save">Save Game</button>
         <button class="btn" data-a="load" ${this.g.saveExists() ? '' : 'disabled'}>Load Game</button>
@@ -257,7 +261,7 @@ export class UI {
       ['W A S D', 'Move'], ['Mouse', 'Look'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['C / Ctrl', 'Sneak'], ['Q / Alt', 'Dodge roll'],
       ['LMB', 'Attack (hold: power attack) / draw bow'], ['RMB', 'Block (tap just before a hit to parry) / aim'], ['F', 'Cast selected spell'],
       ['1–5', 'Hotbar: 1 melee, 2 staff, 3 bow, 4–5 items'], ['6–0', 'Cast the spell on that key'], ['E', 'Interact / talk / loot'], ['Z / MMB', 'Lock on to target'], ['V / Wheel', 'Toggle first / third person, zoom'],
-      ['Tab / I', 'Inventory'], ['P', 'Magic'], ['K', 'Skills & perks'], ['J', 'Quest journal'], ['M', 'Map (click to fast travel)'],
+      ['Tab / I', 'Inventory'], ['P', 'Magic'], ['K', 'Skills & perks'], ['J', 'Quest journal'], ['O', 'Daily deeds & streak'], ['M', 'Map (click to fast travel)'],
       ['T', 'Wait'], ['F5 / F9', 'Quick save / quick load'], ['R', 'Take all (when looting)'], ['Esc', 'Pause'],
     ];
     this.open(this.mode === 'main' ? 'main' : 'pause', `
@@ -302,7 +306,7 @@ export class UI {
   openJournal(tab: string) {
     this.tab = tab;
     this.hud.show(false);
-    const tabs: [string, string][] = [['items', 'Inventory'], ['magic', 'Magic'], ['skills', 'Skills'], ['quests', 'Quests'], ['map', 'Map'], ['char', 'Character']];
+    const tabs: [string, string][] = [['items', 'Inventory'], ['magic', 'Magic'], ['skills', 'Skills'], ['quests', 'Quests'], ['deeds', 'Deeds'], ['codex', 'Codex'], ['map', 'Map'], ['char', 'Character']];
     this.open('journal', `
       <div class="overlay"><div class="panel journal">
         <div class="tabs">${tabs.map(([id, n]) => `<div class="tab ${id === tab ? 'sel' : ''}" data-a="tab" data-v="${id}">${n}</div>`).join('')}
@@ -328,6 +332,8 @@ export class UI {
       case 'magic': this.renderMagic(tb, fh); break;
       case 'skills': this.renderSkills(tb, fh); break;
       case 'quests': this.renderQuests(tb, fh); break;
+      case 'deeds': this.renderDeeds(tb, fh); break;
+      case 'codex': this.renderCodex(tb, fh); break;
       case 'map': this.renderMap(tb, fh); break;
       case 'char': this.renderChar(tb, fh); break;
     }
@@ -533,6 +539,78 @@ export class UI {
     fh.innerHTML = '<span>The tracked quest is shown on your compass with a gold marker.</span>';
     tb.querySelectorAll<HTMLElement>('[data-q]').forEach((b) => b.addEventListener('click', () => { this.selQuest = b.dataset.q!; this.openJournal('quests'); }));
     tb.querySelectorAll<HTMLElement>('[data-track]').forEach((b) => b.addEventListener('click', () => { q.tracked = b.dataset.track!; this.openJournal('quests'); }));
+  }
+
+  private deedRow(d: Deed) {
+    const pct = Math.min(100, (d.count / d.need) * 100);
+    const reward = [d.xp ? `${d.xp} XP` : '', d.gold ? `${d.gold} gold` : '', d.id.startsWith('w') ? 'an epic item' : ''].filter(Boolean).join(' · ');
+    return `<div class="deed ${d.done ? 'done' : ''}"><div class="dt"><span>${esc(d.text)}</span><span>${Math.min(d.count, d.need)}/${d.need}</span></div>
+      <div class="bar"><div class="fill" style="width:${pct}%"></div></div><div class="dr">Reward: ${reward}</div></div>`;
+  }
+
+  private renderDeeds(tb: HTMLElement, fh: HTMLElement) {
+    const G = this.g.goals;
+    G.rollover(false);
+    const s = G.s;
+    const n = s.streak;
+    // the next seven days of the streak, with the gift days marked
+    const pips = Array.from({ length: 7 }, (_, i) => {
+      const day = Math.max(0, n - (n % 7)) + i + 1;
+      const gift = G.streakReward(day);
+      return `<span class="${day <= n ? 'on' : ''} ${gift ? 'gift' : ''} ${gift === 'epic' ? 'epic' : ''}" title="Day ${day}${gift ? `: ${gift} item` : ''}">${day}</span>`;
+    }).join('');
+    const doneToday = s.daily.length > 0 && s.daily.every((d) => d.done);
+    tb.innerHTML = `<div class="col list">
+        <h3><span>Daily deeds</span><span class="dim" style="font-size:14px">new deeds in ${untilMidnight()}</span></h3>
+        ${s.daily.map((d) => this.deedRow(d)).join('')}
+        <h3 style="margin-top:18px"><span>Weekly hunt</span></h3>
+        ${s.weekly.map((d) => this.deedRow(d)).join('')}
+      </div>
+      <div class="col detail">
+        <div class="streak"><div class="sn">${n}</div><div class="sl">day streak</div>
+          <div class="pips">${pips}</div>
+          <div class="hint">${doneToday ? 'Today\'s deeds are done. Come back tomorrow to grow your streak.' : 'Finish all three daily deeds today to grow your streak.'}<br>Each streak day pays gold. Every 3rd day adds a rare item, every 7th an epic one.</div>
+          <div class="stat" style="margin-top:10px">Best streak <b>${s.bestStreak} day${s.bestStreak === 1 ? '' : 's'}</b></div>
+        </div>
+        <h3>Next goals</h3>
+        ${G.nextGoals().map((l) => `<div class="obj">◇ ${esc(l)}</div>`).join('')}
+      </div>`;
+    fh.innerHTML = '<span>Deeds follow your real calendar and reset at midnight. Press O to open this page.</span>';
+  }
+
+  private renderCodex(tb: HTMLElement, fh: HTMLElement) {
+    const G = this.g.goals;
+    const g = this.g;
+    const types = (Object.keys(ENEMIES) as EnemyType[]).filter((t) => !ENEMIES[t].passive);
+    const wild = (Object.keys(ENEMIES) as EnemyType[]).filter((t) => ENEMIES[t].passive);
+    const row = (t: EnemyType) => {
+      const d = ENEMIES[t];
+      const k = G.s.codex[t] ?? 0;
+      if (!k) return `<div class="beast unknown"><div class="bn">???<small>Not yet slain</small></div></div>`;
+      if (d.boss) return `<div class="beast"><div class="bn">${d.name}<small>Slain ×${k}</small></div><div class="stars">♛</div></div>`;
+      const tier = G.baneTier(t);
+      const next = BANE_TIERS[tier];
+      const prev = tier ? BANE_TIERS[tier - 1] : 0;
+      const pct = next ? ((k - prev) / (next - prev)) * 100 : 100;
+      return `<div class="beast"><div class="bn">${d.name}<small>${k} slain${next ? ` · Bane ${'I'.repeat(tier + 1)} at ${next}` : ' · Bane III'}</small></div>
+        <div class="bar"><div class="fill" style="width:${pct}%"></div></div><div class="stars">${'★'.repeat(tier)}${'☆'.repeat(3 - tier)}</div></div>`;
+    };
+    const found = types.filter((t) => (G.s.codex[t] ?? 0) > 0).length;
+    tb.innerHTML = `<div class="col list"><h3><span>Bestiary</span><span class="dim" style="font-size:14px">${found}/${types.length}</span></h3>${types.map(row).join('')}
+        <h3 style="margin-top:14px"><span>Wildlife</span></h3>${wild.map((t) => `<div class="beast ${G.s.codex[t] ? '' : 'unknown'}"><div class="bn">${G.s.codex[t] ? ENEMIES[t].name : '???'}<small>${G.s.codex[t] ?? 0} hunted</small></div></div>`).join('')}</div>
+      <div class="col detail">
+        <h3>Collections</h3>
+        <div class="stat">Places discovered <b>${g.discovered.size}/${POIS.length}</b></div>
+        <div class="stat">Vitality Crystals <b>${g.stats.crystals}/${TOTAL_CRYSTALS}</b></div>
+        <div class="stat">Bestiary entries <b>${found}/${types.length}</b></div>
+        <div class="stat">Banes earned <b>${types.reduce((a, t) => a + (ENEMIES[t].boss ? 0 : G.baneTier(t)), 0)}/${types.filter((t) => !ENEMIES[t].boss).length * 3}</b></div>
+        <div class="stat">Foes defeated <b>${g.stats.kills}</b></div>
+        <h3 style="margin-top:16px">Fortune</h3>
+        <div class="d">If ${PITY_KILLS} foes in a row drop nothing epic, the next one always does.</div>
+        <div class="bar" style="height:8px;margin:8px 0"><div class="fill" style="width:${(G.s.pity / PITY_KILLS) * 100}%;background:linear-gradient(#e0b0ff,#7a3ab0)"></div></div>
+        <div class="stat">Kills since your last epic drop <b>${G.s.pity}/${PITY_KILLS}</b></div>
+      </div>`;
+    fh.innerHTML = '<span>Each Bane tier (5, 25 and 100 kills) grants XP and permanently raises your damage against that foe by 3%, 6% or 10%.</span>';
   }
 
   private buildMapBase(size: number) {

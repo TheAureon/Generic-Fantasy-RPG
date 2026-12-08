@@ -294,6 +294,8 @@ export class Enemy extends Actor {
     if ((hit.type === 'fire' || hit.fire) && d.fireWeak) dmg *= 1.5;
     if (hit.type === 'frost' && d.frost) dmg *= 0.5;
     if (hit.type === 'fire' && d.undead) dmg *= 1.2;
+    dmg *= g.goals.baneMul(d.id as EnemyType);
+    if (hit.crit) g.goals.event('crit');
     dmg *= 1 - Math.min(0.6, (d.armor + this.armorBonus) / (d.armor + this.armorBonus + 120));
     dmg = Math.max(1, dmg);
     this.health -= dmg;

@@ -230,6 +230,7 @@ export class Juice {
   clear() {
     for (const b of this.beams) { this.g.scene.remove(b.group); b.mat.dispose(); b.core.dispose(); }
     this.beams.length = 0;
+    this.g.ui?.hud.hideCombo();
     this.combo = 0; this.comboT = 0; this.trauma = 0; this.fovKick = 0; this.freezeT = 0; this.slowT = 0;
   }
 }
