@@ -63,6 +63,8 @@ export class HUD {
   private hitmark: HTMLElement;
   private comboEl: HTMLElement;
   private comboTimer = 0;
+  private goalEl: HTMLElement;
+  private goalTimer = 0;
   fade: HTMLElement;
   private hotbar: HTMLElement;
   private hotSlots: HTMLElement[] = [];
@@ -114,6 +116,7 @@ export class HUD {
     this.goldfx = el('goldflash', this.root);
     this.hitmark = el('hitmark', this.root);
     this.comboEl = el('combo', this.root);
+    this.goalEl = el('goalcard', this.root);
     this.fade = el('fade', parent);
     this.hotbar = el('hotbar', this.root);
     const gear = el('hgroup', this.hotbar);
@@ -174,6 +177,14 @@ export class HUD {
   /** Queue a big centred title, like a discovery. */
   showBanner(top: string, title: string) { this.bannerQueue.push([top, title]); }
 
+  /** A small card of next goals, shown for a few seconds. */
+  goalCard(title: string, lines: string[]) {
+    if (!lines.length) return;
+    this.goalEl.innerHTML = `<div class="gt">${title}</div>${lines.map((l) => `<div class="gl">◇ ${l.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>`).join('')}`;
+    this.goalEl.classList.add('show');
+    this.goalTimer = 9;
+  }
+
   goldFlash() { this.retrigger(this.goldfx, 'on'); }
 
   hitMarker(crit: boolean) {
@@ -188,6 +199,8 @@ export class HUD {
     this.comboEl.style.opacity = '1';
     this.comboTimer = 4;
   }
+
+  hideCombo() { this.comboTimer = 0; this.comboEl.style.opacity = '0'; }
 
   private retrigger(e: HTMLElement, cls: string) {
     e.classList.remove(cls);
@@ -375,6 +388,10 @@ export class HUD {
       this.tracker.innerHTML = `<div class="qn">${q.name}</div><div class="qo">${txt}</div>`;
     } else this.tracker.innerHTML = '';
 
+    if (this.goalTimer > 0) {
+      this.goalTimer -= dt;
+      if (this.goalTimer <= 0) this.goalEl.classList.remove('show');
+    }
     if (this.comboTimer > 0) {
       this.comboTimer -= dt;
       if (this.comboTimer <= 0) this.comboEl.style.opacity = '0';

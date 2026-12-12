@@ -9,6 +9,7 @@ import { Structures, type LightSpec, type SpawnSpec } from '../world/Structures'
 import { Dungeon, BARROW, CRYPT, THORNWALL, dungeonAt } from '../world/Dungeon';
 import { Bounties } from './Bounties';
 import { Juice } from './Juice';
+import { Goals } from './Goals';
 import { Effects } from '../render/Effects';
 import { Projectiles } from '../entities/Projectiles';
 import { Player } from '../entities/Player';
@@ -91,6 +92,7 @@ export class Game implements Notifier {
   chests: ChestObj[] = [];
   corpses = new Map<Enemy, Interactable>();
   juice = new Juice(this);
+  goals = new Goals(this);
   merchants: Record<string, { stock: ItemStack[]; gold: number; restockDay: number }> = {};
   discovered = new Set<string>();
   collected = new Set<string>();
@@ -250,6 +252,7 @@ export class Game implements Notifier {
           ch.lid.rotation.x = -1.2;
           this.audio.play('open');
           this.rollChest(ch.container);
+          if (!ch.container.opened) { ch.container.opened = true; this.goals.onChestRolled(ch.container.items); }
           this.ui.openContainer(ch.container, () => { if (!ch.container.items.length && ch.container.gold <= 0) ch.it.name = `${c.name} (Empty)`; });
         },
       });
@@ -448,6 +451,7 @@ export class Game implements Notifier {
     this.player.view = 'third';
     this.resetEnemies();
     this.bounties.load(undefined);
+    this.goals.load(undefined);
     this.veinRegrow = {};
     this.refreshVeins();
     this.start();
@@ -531,6 +535,7 @@ export class Game implements Notifier {
     this.notify(`${n} gold added`, 'info');
     this.audio.play('coin');
     this.juice.goldGained(n);
+    this.goals.event('gold', n);
   }
 
   reward(r: Reward) {
@@ -735,7 +740,7 @@ export class Game implements Notifier {
   }
 
   /** the first time a chest is opened it may hold a rolled piece of gear and some extra coin */
-  private rollChest(c: Container) {
+  rollChest(c: Container) {
     if (c.rolled) return;
     c.rolled = true;
     const lvl = Math.max(1, this.stats.level);
@@ -945,6 +950,7 @@ export class Game implements Notifier {
     const st = this.stats;
     st.kills++;
     const xp = e.xpValue * (e.spec.unique === '__temp' ? 0.3 : 1);
+    this.goals.onKill(e);
     const bonus = this.juice.kill(e, xp);
     st.addXP(xp + bonus);
     if (e.spec.unique && e.spec.unique !== '__temp') this.flags[`dead_${e.spec.unique}`] = true;
@@ -1097,6 +1103,7 @@ export class Game implements Notifier {
           this.discovered.add(poi.id);
           this.notify(poi.name, 'discover');
           this.stats.addXP(15);
+          this.goals.event('discover');
           this.questEvent({ type: 'location', id: poi.id });
         }
       }
@@ -1105,6 +1112,7 @@ export class Game implements Notifier {
     if (p.indoor) this.regionName = 'Hollowpeak Barrow';
 
     this.updateEvents(dt);
+    this.goals.update(dt);
     // autosave
     this.autosaveT += dt;
     if (this.autosaveT > 240 && p.combatTimer <= 0 && !p.dead) { this.autosaveT = 0; this.saveGame(true); }
@@ -1275,10 +1283,11 @@ export class Game implements Notifier {
       player: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, camYaw: p.camYaw, indoor: p.indoor, view: p.view },
       hours: this.hours, day: this.day,
       discovered: [...this.discovered], collected: [...this.collected].filter((c) => !c.startsWith('drop_')), flags: this.flags,
-      chests: Object.fromEntries(this.chests.map((c) => [c.id, { items: c.container.items, gold: c.container.gold, rolled: c.container.rolled }])),
+      chests: Object.fromEntries(this.chests.map((c) => [c.id, { items: c.container.items, gold: c.container.gold, rolled: c.container.rolled, opened: c.container.opened }])),
       merchants: this.merchants,
       enemyMap: Object.fromEntries(this.spawnEnemies.map((e, i) => [this.spawnKey(i), e && e.dead ? this.respawnDay[i] || -1 : 0]).filter(([, v]) => v)),
       bounties: this.bounties.serialize(),
+      goals: this.goals.serialize(),
       veins: this.veinRegrow,
     };
     // randomly rolled items that still exist somewhere are saved with the game
@@ -1319,7 +1328,7 @@ export class Game implements Notifier {
     this.collected = coll;
     for (const c of this.chests) {
       const s = data.chests?.[c.id];
-      if (s) { c.container.items = s.items; c.container.gold = s.gold; c.container.rolled = !!s.rolled; }
+      if (s) { c.container.items = s.items; c.container.gold = s.gold; c.container.rolled = !!s.rolled; c.container.opened = !!s.opened; }
       c.lid.rotation.x = 0;
     }
     if (data.merchants) this.merchants = data.merchants;
@@ -1339,6 +1348,7 @@ export class Game implements Notifier {
       }
     });
     this.bounties.load(data.bounties);
+    this.goals.load(data.goals);
     this.veinRegrow = data.veins ?? {};
     this.refreshVeins();
     for (const w of this.structures.wayshrines) { const it = this.interactables.find((x) => x.id === w.id); if (it) it.name = this.flags[`prayed_${w.id}`] ? 'Consecrated Wayshrine' : 'Defiled Wayshrine'; }
@@ -1354,6 +1364,7 @@ export class Game implements Notifier {
     if (this.preview) { this.scene.remove(this.preview.root); this.preview = null; }
     this.start();
     this.notify('Game loaded.', 'info');
+    setTimeout(() => this.ui.hud.goalCard('Welcome back', this.goals.nextGoals()), 1200);
   }
 }
 

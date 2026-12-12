@@ -71,7 +71,7 @@ npm run build:single  # one self-contained dist-single/index.html (open it direc
 | E | Interact / talk / loot |
 | Z or Middle mouse | Lock on |
 | V / Mouse wheel | First/third person · zoom |
-| Tab/I · P · K · J · M | Inventory · Magic · Skills · Quests · Map |
+| Tab/I · P · K · J · O · M | Inventory · Magic · Skills · Quests · Deeds · Map |
 | T | Wait |
 | F5 / F9 | Quick save / quick load |
 | Esc | Pause |
