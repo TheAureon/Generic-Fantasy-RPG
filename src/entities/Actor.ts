@@ -19,6 +19,9 @@ export class Actor {
   anim: AnimState = defaultAnim();
   model!: CharModel;
   flash = 0;
+  /** hit squash, 1 → 0 */
+  punch = 0;
+  private squash = new THREE.Vector2(1, 1);
   indoor = false;
   /** world-space speed of last frame */
   speed = 0;
@@ -111,6 +114,15 @@ export class Actor {
     this.anim.airborne = !this.onGround;
     this.anim.swim = this.swimming;
     this.model.update(this.anim, dt);
+    // squash on hit: undo last frame's factor, then apply this frame's
+    const sc = this.model.root.scale;
+    if (this.squash.x !== 1 || this.squash.y !== 1) { sc.x /= this.squash.x; sc.y /= this.squash.y; sc.z /= this.squash.x; }
+    if (this.punch > 0) {
+      this.punch = Math.max(0, this.punch - dt * 5);
+      const k = this.punch * this.punch;
+      this.squash.set(1 + 0.12 * k, 1 - 0.16 * k);
+      sc.x *= this.squash.x; sc.y *= this.squash.y; sc.z *= this.squash.x;
+    } else this.squash.set(1, 1);
     if (this.flash > 0) {
       this.flash = Math.max(0, this.flash - dt * 4);
       this.model.setFlash(this.flash);

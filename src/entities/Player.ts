@@ -41,26 +41,22 @@ export class Player extends Actor {
   private glider: THREE.Group | null = null;
   private glideBank = 0;
   private glideHintShown = false;
-  /** consecutive hits without being hurt */
-  hitCombo = 0;
-  hitComboT = 0;
   stagger = 0;
   lock: Enemy | null = null;
   iframes = 0;
   lmbHeld = 0;
   lmbConsumed = false;
   spellCd = 0;
+  private fovBase = 0;
   combatTimer = 0;
   fallStartY = 0;
   aiming = false;
   dead = false;
-  shake = 0;
   stepTimer = 0;
   wisp: THREE.PointLight;
   wispTime = 0;
   slowed = 0;
   poisoned = 0;
-  hitstop = 0;
   // first-person viewmodel
   viewScene = new THREE.Scene();
   vmRoot = new THREE.Group();
@@ -102,14 +98,6 @@ export class Player extends Actor {
     const ground = Math.max(g.terrain.heightAt(this.pos.x, this.pos.z), g.col.groundAt(this.pos.x, this.pos.z, this.pos.y), WATER_LEVEL);
     return this.pos.y - ground;
   }
-
-  /** a hit landed: build the combo */
-  registerHit() {
-    this.hitCombo++;
-    this.hitComboT = 3;
-    if (this.hitCombo >= 3) this.game.ui.hud.setCombo(this.hitCombo);
-  }
-  get comboMul() { return 1 + Math.min(0.3, 0.03 * Math.max(0, this.hitCombo - 1)); }
 
   private updateGlider(dt: number) {
     if (!this.gliding) { if (this.glider) this.glider.visible = false; return; }
@@ -224,7 +212,6 @@ export class Player extends Actor {
     this.spellCd -= dt;
     this.stagger = Math.max(0, this.stagger - dt);
     this.slowed = Math.max(0, this.slowed - dt);
-    this.shake = Math.max(0, this.shake - dt * 3);
 
     // ---- look
     const sens = g.settings.sensitivity * 0.0022;
@@ -366,7 +353,7 @@ export class Player extends Actor {
         const dmg = (fall - 7) * 7;
         this.takeDamage(dmg, null, 'fall');
         g.audio.play('land', 1);
-        this.shake = 0.6;
+        g.juice.shake(0.6);
       } else if (fall > 1.2) g.audio.play('land', 0.5);
       this.fallStartY = this.pos.y;
     }
@@ -407,8 +394,6 @@ export class Player extends Actor {
 
     // stats regen
     st.tick(dt, this.combatTimer > 0, this.sprinting || this.gliding, this.blocking);
-    // combo decays after a few seconds without a hit
-    if (this.hitCombo > 0) { this.hitComboT -= dt; if (this.hitComboT <= 0) { this.hitCombo = 0; g.ui.hud.setCombo(0); } }
     this.updateGlider(dt);
 
     // wisplight
@@ -511,7 +496,6 @@ export class Player extends Actor {
 
   private updateAttack(dt: number) {
     const a = this.attack!;
-    if (this.hitstop > 0) { this.hitstop -= dt; return; }
     a.t += dt / a.dur;
     this.anim.attack = Math.min(1, a.t);
     if (!a.hit && a.t >= 0.45) {
@@ -545,7 +529,7 @@ export class Player extends Actor {
     }
     const reach = (w ? w.reach : 1.6) + 0.3;
     const facing = this.view === 'first' ? this.camYaw + Math.PI : this.yaw;
-    let any = false;
+    let any = false, anyCrit = false;
     for (const e of g.enemies) {
       if (e.dead || e.indoor !== this.indoor) continue;
       const d = e.distTo(this) - e.radius;
@@ -567,20 +551,15 @@ export class Player extends Actor {
       dmg *= 0.88 + Math.random() * 0.24;
       const crit = !sneak && Math.random() < this.critChance(w?.crit);
       if (crit) dmg *= 1.75;
-      dmg *= this.comboMul;
       const dealt = e.takeDamage(dmg, { type: 'melee', power: a.power, sneak, fire, from: this.pos, crit });
-      if (dealt > 0) this.registerHit();
-      if (crit) { this.shake = 0.3; g.audio.play('parry', 0.5); }
+      if (crit) anyCrit = true;
       if (w?.leech && dealt > 0) { st.health = Math.min(st.maxHealth, st.health + dealt * w.leech); g.effects.heal(this.pos); }
       st.useSkill(skillId, (a.power ? 2.2 : 1.4) * (e.def.boss ? 1.5 : 1));
       if (sneak) st.useSkill('sneak', 4);
       any = true;
     }
     if (g.breakables.hitArc(this.pos, facing, reach, this.indoor) > 0) any = true;
-    if (any) {
-      this.hitstop = a.power ? 0.08 : 0.04;
-      this.shake = a.power ? 0.35 : 0.15;
-    }
+    if (any) g.juice.meleeHit(a.power, anyCrit);
   }
 
   // ------------------------------------------------------------------- bow
@@ -729,7 +708,7 @@ export class Player extends Actor {
           if (st.has('perfect_parry')) attacker.takeDamage(amount * 0.75, { type: 'melee', power: false, sneak: false, fire: 0, from: this.pos });
         }
         st.useSkill('block', 4);
-        this.shake = 0.2;
+        g.juice.parry(this.handPos());
         return 0;
       }
       const shield = this.inv.equipped.shield ? item(this.inv.equipped.shield).shield! : null;
@@ -756,10 +735,9 @@ export class Player extends Actor {
     if (type === 'frost') { st.stamina = Math.max(0, st.stamina - amount * 0.8); this.slowed = 2; }
     amount = Math.max(0.5, amount);
     st.health -= amount;
-    if (this.hitCombo > 0) { this.hitCombo = 0; g.ui.hud.setCombo(0); }
     this.gliding = false;
     this.flash = 1;
-    this.shake = Math.max(this.shake, Math.min(0.5, amount / 40));
+    g.juice.playerHurt(amount / st.maxHealth);
     g.audio.play('hurt', 0.7);
     g.effects.blood(this.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), 6);
     g.ui.hud.damageFlash(amount / st.maxHealth);
@@ -835,13 +813,21 @@ export class Player extends Actor {
       look.copy(this.pos);
     }
     cam.lookAt(look);
-    if (this.shake > 0) {
-      cam.rotation.z += (Math.random() - 0.5) * this.shake * 0.05;
-      cam.position.x += (Math.random() - 0.5) * this.shake * 0.08;
-      cam.position.y += (Math.random() - 0.5) * this.shake * 0.08;
+    // trauma shake: smooth layered sines instead of per-frame jitter, so it reads as a jolt, not noise
+    const sh = g.juice.shakeAmount();
+    if (sh > 0) {
+      const t = g.time * 31;
+      const n = (o: number) => Math.sin(t + o) * 0.6 + Math.sin(t * 2.17 + o * 1.7) * 0.3 + Math.sin(t * 4.3 + o * 3.1) * 0.1;
+      cam.rotateX(n(0) * sh * 0.035);
+      cam.rotateY(n(11) * sh * 0.035);
+      cam.rotateZ(n(23) * sh * 0.06);
+      cam.position.x += n(37) * sh * 0.1;
+      cam.position.y += n(51) * sh * 0.1;
     }
     const targetFov = g.settings.fov * (this.aiming && (this.bowDraw >= 0 || this.view === 'first') ? 0.6 : this.sprinting ? 1.06 : 1);
-    cam.fov = damp(cam.fov, targetFov, 8, dt);
+    if (!this.fovBase) this.fovBase = cam.fov;
+    this.fovBase = damp(this.fovBase, targetFov, 8, dt);
+    cam.fov = this.fovBase + g.juice.fovKick;
     cam.updateProjectionMatrix();
     // aim point (crosshair ray)
     const ox = cam.position.x, oy = cam.position.y, oz = cam.position.z;

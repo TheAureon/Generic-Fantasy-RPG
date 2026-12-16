@@ -121,7 +121,7 @@ export class Breakables {
     g.effects.burst(c, 22, wood, 4.5, 0.9, 14, 'sparks', 1.6);
     g.effects.burst(c, 10, 0xb8a888, 1.5, 0.8, 1, 'puffs', 1.4);
     g.audio.play(s.kind === 'pot' ? 'block' : 'hit', 0.9);
-    g.player.shake = Math.max(g.player.shake, 0.12);
+    g.juice.shake(0.15);
     this.loot(b, c);
   }
 

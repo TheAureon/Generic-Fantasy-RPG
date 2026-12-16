@@ -2,7 +2,8 @@
 export type Sfx =
   | 'swing' | 'swingHeavy' | 'hit' | 'hitFlesh' | 'block' | 'parry' | 'hurt' | 'step' | 'stepSnow' | 'jump' | 'land'
   | 'pickup' | 'coin' | 'levelup' | 'quest' | 'fire' | 'frost' | 'shock' | 'heal' | 'bowDraw' | 'bowRelease'
-  | 'arrowHit' | 'growl' | 'death' | 'open' | 'door' | 'click' | 'roar' | 'splash' | 'skill' | 'discover' | 'explode' | 'equip' | 'eat';
+  | 'arrowHit' | 'growl' | 'death' | 'open' | 'door' | 'click' | 'roar' | 'splash' | 'skill' | 'discover' | 'explode' | 'equip' | 'eat'
+  | 'crit' | 'kill' | 'combo' | 'loot';
 
 export class AudioSys {
   ctx: AudioContext | null = null;
@@ -97,10 +98,11 @@ export class AudioSys {
     s.start(t, Math.random()); s.stop(t + dur + 0.05);
   }
 
-  play(name: Sfx, vol = 1) {
+  /** `pitch` scales the pitch of the sound; for 'loot' it is the rarity tier (2 rare, 3 epic, 4 legendary). */
+  play(name: Sfx, vol = 1, pitch = 1) {
     if (!this.ctx || vol <= 0.01) return;
     const v = vol;
-    const r = 0.9 + Math.random() * 0.2;
+    const r = (0.9 + Math.random() * 0.2) * (name === 'loot' ? 1 : pitch);
     switch (name) {
       case 'swing': this.burst(0.18, 600 * r, 'bandpass', 0.5 * v, 2500, 0, 2); break;
       case 'swingHeavy': this.burst(0.32, 300 * r, 'bandpass', 0.6 * v, 1400, 0, 2); break;
@@ -136,6 +138,23 @@ export class AudioSys {
       case 'open': this.tone(140, 0.3, 'square', 0.06 * v, 1.6); this.burst(0.3, 600, 'bandpass', 0.3 * v, 300, 0, 3); break;
       case 'door': this.tone(70, 0.8, 'sawtooth', 0.12 * v, 0.6); this.burst(0.8, 300, 'lowpass', 0.4 * v); break;
       case 'click': this.tone(1200, 0.03, 'square', 0.04 * v); break;
+      case 'crit':
+        this.tone(55, 0.3, 'sine', 0.55 * v, 0.5); this.burst(0.16, 700, 'lowpass', 0.8 * v, 120);
+        this.tone(1760 * r, 0.3, 'triangle', 0.16 * v, 1.04, 0.02); this.tone(2640 * r, 0.25, 'sine', 0.1 * v, 1, 0.05);
+        break;
+      case 'kill':
+        this.tone(95, 0.45, 'sine', 0.55 * v, 0.35); this.burst(0.3, 900, 'lowpass', 0.6 * v, 90);
+        this.tone(660 * r, 0.22, 'triangle', 0.1 * v, 1, 0.06); this.tone(990 * r, 0.3, 'sine', 0.08 * v, 1, 0.1);
+        break;
+      case 'combo': this.tone(784 * r, 0.12, 'square', 0.04 * v); this.tone(1175 * r, 0.22, 'triangle', 0.13 * v, 1, 0.05); break;
+      case 'loot': {
+        const tier = Math.max(2, Math.min(4, Math.round(pitch)));
+        const notes = [0, 4, 7, 12, 16, 19, 24].slice(0, 2 + tier);
+        notes.forEach((n, i) => this.tone(523 * Math.pow(2, n / 12), 0.7, 'sine', 0.11 * v, 1, i * 0.07));
+        this.burst(0.9, 6000, 'highpass', 0.12 * v * tier / 2, 9000, 0.05);
+        if (tier >= 4) this.tone(131, 1.2, 'triangle', 0.2 * v, 1, 0);
+        break;
+      }
     }
   }
 

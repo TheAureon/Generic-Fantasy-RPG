@@ -59,6 +59,12 @@ export class HUD {
   private ftexts: HTMLElement;
   private vignette: HTMLElement;
   private lowhp: HTMLElement;
+  private goldfx: HTMLElement;
+  private hitmark: HTMLElement;
+  private comboEl: HTMLElement;
+  private comboTimer = 0;
+  private goalEl: HTMLElement;
+  private goalTimer = 0;
   fade: HTMLElement;
   private hotbar: HTMLElement;
   private hotSlots: HTMLElement[] = [];
@@ -73,24 +79,12 @@ export class HUD {
   private textPool: HTMLElement[] = [];
   private lastEquipKey = '';
 
-  private comboEl!: HTMLElement;
-  setCombo(n: number) {
-    const c = this.comboEl;
-    if (n < 3) { c.classList.remove('show'); return; }
-    const pct = Math.round(Math.min(0.3, 0.03 * (n - 1)) * 100);
-    c.innerHTML = `<b>×${n}</b><span>Combo</span><small>+${pct}% damage</small>`;
-    c.classList.add('show');
-    c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop');
-    c.classList.toggle('hot', n >= 8);
-  }
-
   constructor(private g: Game, parent: HTMLElement) {
     this.root = el('', parent);
     this.root.id = 'hud';
     this.compass = el('compass', this.root);
     this.compassMarks = el('', this.compass);
     el('center', this.compass);
-    this.comboEl = el('combo', this.root);
     this.enemyBar = el('enemybar', this.root);
     this.enemyName = el('name', this.enemyBar);
     const eb = el('bar', this.enemyBar);
@@ -119,6 +113,10 @@ export class HUD {
     this.ftexts = el('', this.root);
     this.vignette = el('vignette', this.root);
     this.lowhp = el('lowhp', this.root);
+    this.goldfx = el('goldflash', this.root);
+    this.hitmark = el('hitmark', this.root);
+    this.comboEl = el('combo', this.root);
+    this.goalEl = el('goalcard', this.root);
     this.fade = el('fade', parent);
     this.hotbar = el('hotbar', this.root);
     const gear = el('hgroup', this.hotbar);
@@ -175,6 +173,40 @@ export class HUD {
   }
 
   showEnemy() { this.enemyTimer = 6; }
+
+  /** Queue a big centred title, like a discovery. */
+  showBanner(top: string, title: string) { this.bannerQueue.push([top, title]); }
+
+  /** A small card of next goals, shown for a few seconds. */
+  goalCard(title: string, lines: string[]) {
+    if (!lines.length) return;
+    this.goalEl.innerHTML = `<div class="gt">${title}</div>${lines.map((l) => `<div class="gl">◇ ${l.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>`).join('')}`;
+    this.goalEl.classList.add('show');
+    this.goalTimer = 9;
+  }
+
+  goldFlash() { this.retrigger(this.goldfx, 'on'); }
+
+  hitMarker(crit: boolean) {
+    this.hitmark.classList.toggle('crit', crit);
+    this.retrigger(this.hitmark, 'on');
+  }
+
+  showCombo(n: number, bonus: number) {
+    this.comboEl.innerHTML = `<span class="cx">×${n}</span><span class="cl">${n >= 6 ? 'Rampage' : n >= 4 ? 'Slaughter' : 'Combo'}</span>${bonus ? `<span class="cb">+${bonus} XP</span>` : ''}`;
+    this.comboEl.classList.toggle('hot', n >= 4);
+    this.retrigger(this.comboEl, 'pop');
+    this.comboEl.style.opacity = '1';
+    this.comboTimer = 4;
+  }
+
+  hideCombo() { this.comboTimer = 0; this.comboEl.style.opacity = '0'; }
+
+  private retrigger(e: HTMLElement, cls: string) {
+    e.classList.remove(cls);
+    void e.offsetWidth;
+    e.classList.add(cls);
+  }
 
   pulseHotbar(i: number) {
     const s = this.hotSlots[i];
@@ -356,6 +388,15 @@ export class HUD {
       this.tracker.innerHTML = `<div class="qn">${q.name}</div><div class="qo">${txt}</div>`;
     } else this.tracker.innerHTML = '';
 
+    if (this.goalTimer > 0) {
+      this.goalTimer -= dt;
+      if (this.goalTimer <= 0) this.goalEl.classList.remove('show');
+    }
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) this.comboEl.style.opacity = '0';
+    }
+
     // floating texts
     const cam = g.camera;
     const W = window.innerWidth, H = window.innerHeight;
@@ -366,11 +407,15 @@ export class HUD {
       let e = this.textPool[i];
       if (!e) { e = el('ftext', this.ftexts); this.textPool.push(e); }
       e.style.display = 'block';
-      e.className = 'ftext' + (t.big ? ' big' : '');
+      e.className = 'ftext' + (t.big ? ' big' : '') + (t.cls ? ' ' + t.cls : '');
       e.style.left = `${(v.x * 0.5 + 0.5) * W}px`;
       e.style.top = `${(-v.y * 0.5 + 0.5) * H}px`;
       e.style.color = t.color;
-      e.style.opacity = String(Math.min(1, t.life * 2));
+      e.style.opacity = String(Math.min(1, t.life * 2.5));
+      // pop: start oversized and snap down to normal size
+      const pop = Math.max(0, 1 - t.age / 0.14);
+      const sc = 1 + pop * pop * (t.big || t.cls === 'crit' ? 1.1 : 0.6);
+      e.style.transform = `translate(-50%, -50%) scale(${sc.toFixed(3)})`;
       e.textContent = t.text;
       i++;
     }

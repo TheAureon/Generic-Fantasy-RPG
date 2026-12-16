@@ -12,6 +12,8 @@ export interface Container {
   gold: number;
   /** random bonus loot already rolled */
   rolled?: boolean;
+  /** opened by the player at least once */
+  opened?: boolean;
 }
 
 export type InteractKind = 'chest' | 'door' | 'pickup' | 'npc' | 'stone' | 'corpse' | 'bed' | 'lever';
