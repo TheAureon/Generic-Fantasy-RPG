@@ -271,6 +271,7 @@ const I: ItemDef[] = [
   { id: 'wenn_journal', name: 'Wenn\'s Journal', type: 'quest', value: 0, weight: 0, color: 0x7a5a3a, desc: '"Day 9. The ice wolves have us pinned. If Bram finds this, tell him the stag was worth it." The last pages are blank.' },
   { id: 'odo_ledger', name: 'Odo\'s Ledger', type: 'quest', value: 0, weight: 0, color: 0x6a3a2a, desc: 'Odo\'s stolen account book, full of crossed-out shipments.' },
   { id: 'sealed_parcel', name: 'Sealed Parcel', type: 'quest', value: 0, weight: 2, color: 0xa08060, desc: 'A heavy parcel from Pell of Highcrest, addressed to Greta the smith in Oakvale.' },
+  { id: 'treasure_map', name: 'Treasure Map', type: 'book', value: 90, weight: 0, color: 0xd8c090, accent: 0xa02a1a, desc: 'A stained, hand-drawn map with a red X. Read it to mark the spot, then go and dig.' },
   { id: 'heart_crystal', name: 'Vitality Crystal', type: 'quest', value: 0, weight: 0, color: 0xff4070 },
 ];
 

@@ -254,7 +254,7 @@ export class UI {
 
   openControls(back: () => void) {
     const rows = [
-      ['W A S D', 'Move'], ['Mouse', 'Look'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['C / Ctrl', 'Sneak'], ['Q / Alt', 'Dodge roll'],
+      ['W A S D', 'Move'], ['Mouse', 'Look'], ['Shift', 'Sprint'], ['Space', 'Jump / glide (in mid-air)'], ['C / Ctrl', 'Sneak'], ['Q / Alt', 'Dodge roll'],
       ['LMB', 'Attack (hold: power attack) / draw bow'], ['RMB', 'Block (tap just before a hit to parry) / aim'], ['F', 'Cast selected spell'],
       ['1–5', 'Hotbar: 1 melee, 2 staff, 3 bow, 4–5 items'], ['6–0', 'Cast the spell on that key'], ['E', 'Interact / talk / loot'], ['Z / MMB', 'Lock on to target'], ['V / Wheel', 'Toggle first / third person, zoom'],
       ['Tab / I', 'Inventory'], ['P', 'Magic'], ['K', 'Skills & perks'], ['J', 'Quest journal'], ['M', 'Map (click to fast travel)'],
@@ -591,6 +591,14 @@ export class UI {
       ctx.fillStyle = id === g.quests.tracked ? '#ffd860' : '#b09040';
       ctx.beginPath(); ctx.moveTo(mx - 7, my - 12); ctx.lineTo(mx + 7, my - 12); ctx.lineTo(mx, my); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+    if (g.treasureSite) {
+      const [tx, ty] = toMap(g.treasureSite.x, g.treasureSite.z);
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(tx - 7, ty - 7); ctx.lineTo(tx + 7, ty + 7); ctx.moveTo(tx + 7, ty - 7); ctx.lineTo(tx - 7, ty + 7); ctx.stroke();
+      ctx.strokeStyle = '#e03020'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('Treasure', tx, ty - 12);
+      ctx.fillStyle = '#ffb090'; ctx.fillText('Treasure', tx, ty - 12);
     }
     const pp = g.player.indoor ? (() => { const d = g.structures.doors.find((x) => x.id === `${dungeonAt(g.player.pos.x)}_enter`)!; return new THREE.Vector3(d.x, 0, d.z); })() : g.player.pos;
     const [px, py] = toMap(pp.x, pp.z);

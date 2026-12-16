@@ -33,6 +33,7 @@ import { PostFX, type Quality } from '../render/PostFX';
 import { loadAssets, propObject } from '../render/Assets';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { setWorldTime } from '../render/Wind';
+import { Breakables } from './Breakables';
 import { chance, generatedIn, pick, randi, randomGear, registerGenerated } from './Loot';
 import { ENEMIES, type EnemyType } from '../data/enemies';
 
@@ -70,6 +71,9 @@ export class Game implements Notifier {
   dungeon!: Dungeon;
   crypt!: Dungeon;
   bounties: Bounties;
+  breakables: Breakables;
+  /** real seconds of slow motion left (finishing blows) */
+  slowmo = 0;
   thornwall!: Dungeon;
   get dungeons() { return [this.dungeon, this.crypt, this.thornwall]; }
   dungeonById(id: string | null) { return this.dungeons.find((d) => d.def.id === id) ?? this.dungeon; }
@@ -132,6 +136,7 @@ export class Game implements Notifier {
     this.input = new Input(canvas);
     this.quests = new QuestLog(this);
     this.bounties = new Bounties(this);
+    this.breakables = new Breakables(this);
     this.stats.setNotifier(this);
     this.quests.onReward = (r) => this.reward(r);
     this.stats.onLevelUp = () => { this.audio.play('levelup'); this.effects?.ring(this.player.pos, 0xffe080, 50, 1.4); };
@@ -251,6 +256,9 @@ export class Game implements Notifier {
       });
       this.chests.push(ch);
     }
+    // smashable crates, barrels and pots
+    this.breakables.build(this.structures.breakables, 'brk_');
+    this.dungeons.forEach((d, i) => this.breakables.build(d.breakables, `brk_d${i}_`));
     // pickups
     for (const p of [...this.structures.pickups, ...this.dungeons.flatMap((d) => d.pickups)]) this.addPickup(p.id, p.item, p.qty, new THREE.Vector3(p.x, p.y, p.z), !!p.indoor);
     // doors
@@ -444,6 +452,9 @@ export class Game implements Notifier {
     this.player.view = 'third';
     this.resetEnemies();
     this.bounties.load(undefined);
+    this.breakables.load(undefined);
+    delete this.flags.treasureX; delete this.flags.treasureZ;
+    this.syncTreasure();
     this.veinRegrow = {};
     this.refreshVeins();
     this.start();
@@ -570,7 +581,98 @@ export class Game implements Notifier {
       this.audio.play('levelup', 0.6);
       return;
     }
+    if (id === 'treasure_map') { this.startTreasure(); return; }
     if (d.desc) this.notify(d.desc, 'info');
+  }
+
+  // ============================================================ treasure maps
+  treasureSite: { x: number; z: number } | null = null;
+  private treasureIt: Interactable | null = null;
+  private treasureMesh: THREE.Object3D | null = null;
+
+  private startTreasure() {
+    if (this.treasureSite) { this.notify('You are already following a treasure map. Dig up that one first.', 'warn'); return; }
+    const p = this.player;
+    const from = p.indoor ? (() => { const d = this.structures.doors.find((x) => x.id === `${dungeonAt(p.pos.x)}_enter`); return d ? { x: d.x, z: d.z } : { x: 0, z: 150 }; })() : { x: p.pos.x, z: p.pos.z };
+    for (let tries = 0; tries < 80; tries++) {
+      const a = Math.random() * Math.PI * 2, r = 120 + Math.random() * 220;
+      const x = from.x + Math.cos(a) * r, z = from.z + Math.sin(a) * r;
+      if (Math.abs(x) > WORLD_HALF - 40 || Math.abs(z) > WORLD_HALF - 40) continue;
+      const h = this.terrain.heightAt(x, z);
+      if (h < WATER_LEVEL + 1) continue;
+      if (Math.abs(this.terrain.heightAt(x + 3, z) - h) > 2 || Math.abs(this.terrain.heightAt(x, z + 3) - h) > 2) continue;
+      if (POIS.some((poi) => Math.hypot(poi.x - x, poi.z - z) < (poi.kind === 'village' ? (poi.flatten ?? 60) + 25 : 30))) continue;
+      if (this.col.pointBlocked(x, h + 1, z)) continue;
+      this.inv.remove('treasure_map', 1);
+      this.flags.treasureX = Math.round(x * 10) / 10;
+      this.flags.treasureZ = Math.round(z * 10) / 10;
+      this.syncTreasure();
+      const dirs = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+      // world: -z is north
+      const ang = Math.atan2(x - from.x, -(z - from.z));
+      const dir = dirs[(Math.round(ang / (Math.PI / 4)) + 8) % 8];
+      this.notify(`The X lies to the ${dir}, about ${Math.round(r / 10) * 10} m away. It's marked on your compass and map.`, 'quest');
+      this.audio.play('quest', 0.6);
+      return;
+    }
+    this.notify('You can\'t make sense of this map here. Try again somewhere else.', 'warn');
+  }
+
+  /** build or remove the dig site from the saved flags */
+  syncTreasure() {
+    const x = this.flags.treasureX as number | undefined, z = this.flags.treasureZ as number | undefined;
+    if (this.treasureMesh) { this.treasureMesh.parent?.remove(this.treasureMesh); this.treasureMesh = null; }
+    if (this.treasureIt) { this.treasureIt.enabled = false; this.interactables.splice(this.interactables.indexOf(this.treasureIt), 1); this.treasureIt = null; }
+    if (typeof x !== 'number' || typeof z !== 'number') { this.treasureSite = null; return; }
+    this.treasureSite = { x, z };
+    const y = this.terrain.heightAt(x, z);
+    const g = new THREE.Group();
+    const mound = new THREE.Mesh(new THREE.SphereGeometry(0.9, 7, 4), mat(0x5a4028));
+    mound.scale.set(1, 0.28, 1);
+    g.add(mound);
+    for (const r of [0.75, -0.75]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 0.16), mat(0xa02a1a));
+      bar.position.y = 0.26; bar.rotation.y = r;
+      g.add(bar);
+    }
+    g.position.set(x, y, z);
+    this.scene.add(g);
+    this.treasureMesh = g;
+    this.treasureIt = this.addInteractable({
+      id: 'treasure_dig', kind: 'chest', pos: new THREE.Vector3(x, y + 0.4, z), radius: 2.6, verb: 'Dig', name: 'Loose Earth', indoor: false, enabled: true,
+      action: () => this.digTreasure(),
+    });
+  }
+
+  private digTreasure() {
+    const site = this.treasureSite;
+    if (!site) return;
+    const lvl = Math.max(1, this.stats.level);
+    const y = this.terrain.heightAt(site.x, site.z);
+    const at = new THREE.Vector3(site.x, y + 0.4, site.z);
+    this.effects.burst(at, 30, 0x5a4028, 5, 1, 12, 'sparks', 1.5);
+    this.effects.burst(at, 12, 0x9a8a6a, 1.5, 1.2, 1, 'puffs', 1.5);
+    this.audio.play('open', 1);
+    delete this.flags.treasureX; delete this.flags.treasureZ;
+    this.syncTreasure();
+    const items: ItemStack[] = [{ id: randomGear(lvl + 1, 2, 'rare'), qty: 1 }];
+    if (chance(0.5)) items.push({ id: randomGear(lvl, 1, 'uncommon'), qty: 1 });
+    items.push({ id: pick(['ruby', 'amethyst', 'amethyst', 'gold_ingot', 'silver_ore']), qty: randi(1, 3) });
+    if (chance(0.6)) items.push({ id: pick(['potion_health', 'potion_magicka', 'potion_might', 'potion_shadow']), qty: 1 });
+    if (chance(0.2)) items.push({ id: 'treasure_map', qty: 1 });
+    const c: Container = { id: `treasure_${Date.now()}`, name: 'Buried Treasure', items: items.filter((s) => ITEMS[s.id]), gold: randi(70, 150) + lvl * 12, rolled: true };
+    this.stats.addXP(40);
+    // sometimes the hoard has guardians
+    if (chance(0.3)) {
+      const type: EnemyType = lvl >= 6 ? pick(['skeleton', 'wight', 'skeleton_archer'] as EnemyType[]) : 'skeleton';
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        this.spawnEnemy({ type: i === 2 ? 'skeleton_archer' : type, x: site.x + Math.cos(a) * 6, z: site.z + Math.sin(a) * 6 }, true);
+      }
+      this.notify('The dead rise to guard their hoard!', 'warn');
+      this.audio.play('roar', 0.6);
+    } else this.notify('You dig up a buried strongbox!', 'discover');
+    this.ui.openContainer(c, () => {});
   }
 
   dropItem(id: string) {
@@ -724,6 +826,7 @@ export class Game implements Notifier {
       const lvl = Math.max(1, this.stats?.level ?? 1);
       const n = randi(2, 3);
       for (let i = 0; i < n; i++) out.push({ id: randomGear(lvl, 0.6, 'uncommon'), qty: 1 });
+      if (chance(0.4)) out.push({ id: 'treasure_map', qty: 1 });
     }
     return out;
   }
@@ -735,6 +838,7 @@ export class Game implements Notifier {
     const lvl = Math.max(1, this.stats.level);
     if (chance(0.5)) c.items.push({ id: randomGear(lvl, 1, 'uncommon'), qty: 1 });
     if (chance(0.4)) c.gold += randi(5, 25 + lvl * 4);
+    if (chance(0.15)) c.items.push({ id: 'treasure_map', qty: 1 });
     if (chance(0.2)) c.items.push({ id: pick(['potion_health_minor', 'potion_magicka', 'potion_stamina', 'amethyst', 'ruby', 'garnet']), qty: 1 });
     c.items = c.items.filter((s) => ITEMS[s.id]);
   }
@@ -938,7 +1042,16 @@ export class Game implements Notifier {
   onEnemyKilled(e: Enemy) {
     const st = this.stats;
     st.kills++;
-    st.addXP(e.xpValue * (e.spec.unique === '__temp' ? 0.3 : 1));
+    const combo = this.player.hitCombo;
+    st.addXP(e.xpValue * (e.spec.unique === '__temp' ? 0.3 : 1) * (combo >= 5 ? 1.25 : 1));
+    // finishing blows on big foes, or on the last of a fight mid-combo, play in slow motion
+    const near = e.distTo(this.player) < 14;
+    const last = !this.enemies.some((o) => o !== e && !o.dead && o.alerted && o.distTo(this.player) < 35);
+    if (near && (e.def.boss || e.eliteName || e.champ || (last && combo >= 4))) {
+      this.slowmo = e.def.boss ? 1.1 : 0.5;
+      this.player.shake = Math.max(this.player.shake, 0.4);
+      if (e.champ || e.eliteName) this.effects.ring(e.pos.clone().setY(e.pos.y + 0.3), 0xffc860, 50, 1.6);
+    }
     if (e.spec.unique && e.spec.unique !== '__temp') this.flags[`dead_${e.spec.unique}`] = true;
     const idx = this.spawnEnemies.indexOf(e);
     if (idx >= 0) this.respawnDay[idx] = this.day + 3;
@@ -990,7 +1103,12 @@ export class Game implements Notifier {
       if (i > 0) this.input.endFrame(); // key presses and mouse moves count once
       this.time += dt;
       setWorldTime(this.time);
-      if (this.started && !this.ui.paused) this.update(dt);
+      if (this.started && !this.ui.paused) {
+        // finishing blows play out in slow motion
+        const slow = this.slowmo > 0;
+        if (slow) this.slowmo -= dt;
+        this.update(slow ? dt * 0.3 : dt);
+      }
       else this.idle(dt);
     }
     this.render();
@@ -1094,6 +1212,7 @@ export class Game implements Notifier {
     if (p.indoor) this.regionName = 'Hollowpeak Barrow';
 
     this.updateEvents(dt);
+    this.breakables.update(dt);
     // autosave
     this.autosaveT += dt;
     if (this.autosaveT > 240 && p.combatTimer <= 0 && !p.dead) { this.autosaveT = 0; this.saveGame(true); }
@@ -1268,6 +1387,7 @@ export class Game implements Notifier {
       merchants: this.merchants,
       enemyMap: Object.fromEntries(this.spawnEnemies.map((e, i) => [this.spawnKey(i), e && e.dead ? this.respawnDay[i] || -1 : 0]).filter(([, v]) => v)),
       bounties: this.bounties.serialize(),
+      broken: this.breakables.serialize(),
       veins: this.veinRegrow,
     };
     // randomly rolled items that still exist somewhere are saved with the game
@@ -1328,6 +1448,8 @@ export class Game implements Notifier {
       }
     });
     this.bounties.load(data.bounties);
+    this.breakables.load(data.broken);
+    this.syncTreasure();
     this.veinRegrow = data.veins ?? {};
     this.refreshVeins();
     for (const w of this.structures.wayshrines) { const it = this.interactables.find((x) => x.id === w.id); if (it) it.name = this.flags[`prayed_${w.id}`] ? 'Consecrated Wayshrine' : 'Defiled Wayshrine'; }

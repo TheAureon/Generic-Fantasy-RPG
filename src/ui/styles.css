@@ -270,3 +270,14 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; letter-spacing: 0.0
 .setting input[type=range] { width: 220px; accent-color: var(--gold); }
 .hint { color: var(--ink-dim); font-size: 14px; font-style: italic; }
 .setting select { background: rgba(0,0,0,0.5); color: var(--ink); border: 1px solid var(--line); border-radius: 3px; font-family: 'Cinzel'; padding: 4px 8px; }
+
+/* ---- combo counter */
+#hud .combo { position: absolute; right: 7%; top: 38%; text-align: right; opacity: 0; transform: translateX(20px); transition: opacity .25s, transform .25s; pointer-events: none; font-family: 'Cinzel', serif; color: #f2e2b0; text-shadow: 0 2px 8px #000, 0 0 2px #000; }
+#hud .combo.show { opacity: 1; transform: none; }
+#hud .combo b { display: block; font-size: 46px; line-height: 1; color: #ffd860; letter-spacing: .02em; }
+#hud .combo span { display: block; font-size: 13px; letter-spacing: .4em; text-transform: uppercase; }
+#hud .combo small { display: block; font-size: 11px; opacity: .75; font-family: inherit; letter-spacing: .1em; }
+#hud .combo.hot b { color: #ff8a40; text-shadow: 0 0 14px #ff5010, 0 2px 8px #000; }
+#hud .combo.pop b { animation: comboPop .22s ease-out; }
+@keyframes comboPop { 0% { transform: scale(1.45); } 100% { transform: scale(1); } }
+#hud .compass .treasure { color: #ff6040 !important; font-weight: 700; }

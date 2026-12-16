@@ -9,6 +9,7 @@ import type { ItemStack } from '../game/types';
 import { coneGeo, mat, mesh, boxGeo, sphereGeo } from '../render/Materials';
 
 export interface ChestSpec { id: string; name: string; x: number; y: number; z: number; rot: number; items: ItemStack[]; gold: number; indoor?: boolean }
+import type { BreakKind, BreakSpec } from '../game/Breakables';
 export interface SpawnSpec { type: EnemyType; x: number; z: number; y?: number; unique?: string; indoor?: boolean; leash?: number; night?: boolean; group?: string }
 export interface PickupSpec { id: string; item: string; qty: number; x: number; y: number; z: number; indoor?: boolean }
 export interface DoorSpec { id: string; name: string; verb: string; x: number; y: number; z: number; indoor?: boolean }
@@ -71,6 +72,7 @@ export class Structures {
     this.blackwater();
     this.warcamp();
     this.wennCamp();
+    this.scatterPots();
     this.group.add(this.b.build());
   }
 
@@ -147,7 +149,10 @@ export class Structures {
 
   barrel(x: number, z: number) {
     const y = this.h(x, z);
-    if (this.b.model(this.rng.chance(0.3) ? 'barrels' : 'barrel', x, y, z, 1.15, this.rng.range(0, 6), 'circle')) return;
+    const cluster = this.rng.chance(0.3);
+    const rot = this.rng.range(0, 6);
+    if (!cluster) { this.breakable('barrel', x, y, z, 1, rot); return; }
+    if (this.b.model('barrels', x, y, z, 1.15, rot, 'circle')) return;
     this.b.push(x, y, z, 0);
     this.b.cyl(0, 0.55, 0, 0.4, 0.4, 1.1, WOOD, 8, true);
     this.b.cyl(0, 0.3, 0, 0.42, 0.42, 0.08, 0x555555, 8);
@@ -155,13 +160,42 @@ export class Structures {
     this.b.pop();
   }
 
+  /** smashable crates, barrels and pots (built by the game, not merged into the static world) */
+  breakables: BreakSpec[] = [];
+  breakable(kind: BreakKind, x: number, y: number, z: number, s = 1, rot = 0) {
+    const w = this.b.toWorld(x, y, z);
+    this.breakables.push({ kind, x: w.x, y: w.y, z: w.z, s, rot: rot + this.b.rot });
+  }
+
+  /** a little cluster of clay pots (world coordinates) */
+  pots(x: number, z: number, n = 3) {
+    for (let i = 0; i < n; i++) {
+      const a = this.rng.range(0, 6.28), r = i === 0 ? 0 : this.rng.range(0.55, 0.9);
+      const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      this.breakables.push({ kind: 'pot', x: px, y: this.h(px, pz), z: pz, s: this.rng.range(0.8, 1.15), rot: this.rng.range(0, 6) });
+    }
+  }
+
+  /** pots around settlements, ruins and camps */
+  private scatterPots() {
+    const spots: [number, number, number][] = [
+      // Oakvale
+      [8, 140, 3], [-14, 158, 2], [20, 168, 3], [-6, 128, 2],
+      // Highcrest market and keep
+      [-502, 150, 3], [-517, 156, 2], [-497, 141, 2], [-525, 128, 3],
+      // Saltmere
+      [392, 246, 3], [378, 258, 2],
+      // Sunfall cloister
+      [-163, 474, 3], [-178, 488, 2], [-160, 490, 2],
+      // camps and lairs
+      [-296, 484, 3], [-304, 476, 2], [-514, -324, 2], [-526, -336, 3], [536, 16, 2], [-36, -466, 2],
+    ];
+    for (const [x, z, n] of spots) this.pots(x, z, n);
+  }
+
   crate(x: number, z: number, s = 1, rot = 0) {
     const y = this.h(x, z);
-    if (this.b.model('crate', x, y, z, 0.8 * s, rot, 'walk')) return;
-    this.b.push(x, y, z, rot);
-    this.b.box(0, 0.45 * s, 0, 0.9 * s, 0.9 * s, 0.9 * s, 0x9a7040, 'walk');
-    this.b.box(0, 0.45 * s, 0.46 * s, 0.95 * s, 0.12, 0.02, DARKWOOD);
-    this.b.pop();
+    this.breakable('crate', x, y, z, s, rot);
   }
 
   campfire(x: number, z: number, lightIntensity = 3) {

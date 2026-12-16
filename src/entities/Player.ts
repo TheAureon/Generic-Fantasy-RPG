@@ -36,6 +36,14 @@ export class Player extends Actor {
   roll: { t: number; dx: number; dz: number } | null = null;
   crouch = false;
   sprinting = false;
+  /** paraglider: open with Space in mid-air */
+  gliding = false;
+  private glider: THREE.Group | null = null;
+  private glideBank = 0;
+  private glideHintShown = false;
+  /** consecutive hits without being hurt */
+  hitCombo = 0;
+  hitComboT = 0;
   stagger = 0;
   lock: Enemy | null = null;
   iframes = 0;
@@ -88,6 +96,49 @@ export class Player extends Actor {
   }
 
   get stats() { return this.game.stats; }
+
+  heightAboveGround() {
+    const g = this.game;
+    const ground = Math.max(g.terrain.heightAt(this.pos.x, this.pos.z), g.col.groundAt(this.pos.x, this.pos.z, this.pos.y), WATER_LEVEL);
+    return this.pos.y - ground;
+  }
+
+  /** a hit landed: build the combo */
+  registerHit() {
+    this.hitCombo++;
+    this.hitComboT = 3;
+    if (this.hitCombo >= 3) this.game.ui.hud.setCombo(this.hitCombo);
+  }
+  get comboMul() { return 1 + Math.min(0.3, 0.03 * Math.max(0, this.hitCombo - 1)); }
+
+  private updateGlider(dt: number) {
+    if (!this.gliding) { if (this.glider) this.glider.visible = false; return; }
+    if (!this.glider) {
+      const g = new THREE.Group();
+      const cloth = mat(0xb0402a, { side: THREE.DoubleSide } as never);
+      const trim = mat(0xe8d8a0);
+      // two angled wing panels and a centre spar
+      for (const sd of [-1, 1]) {
+        const w = mesh(boxGeo(1.4, 0.04, 1.15), cloth, sd * 0.68, -0.12, 0);
+        w.rotation.z = sd * -0.2;
+        g.add(w);
+        const edge = mesh(boxGeo(1.42, 0.06, 0.06), trim, sd * 0.68, -0.1, 0.58);
+        edge.rotation.z = sd * -0.2;
+        g.add(edge);
+        const strut = mesh(boxGeo(0.035, 1.05, 0.035), mat(0x5a3a20), sd * 0.3, -0.62, 0.1);
+        strut.rotation.z = sd * 0.25;
+        g.add(strut);
+      }
+      g.add(mesh(boxGeo(0.08, 0.08, 1.3), mat(0x5a3a20), 0, -0.02, 0));
+      this.game.scene.add(g);
+      this.glider = g;
+    }
+    const o = this.glider;
+    o.visible = this.view !== 'first';
+    o.position.set(this.pos.x, this.pos.y + this.height + 0.55, this.pos.z);
+    o.rotation.set(-0.12, this.yaw, this.glideBank);
+    void dt;
+  }
   get inv() { return this.game.inv; }
 
   buildModel() {
@@ -280,6 +331,30 @@ export class Player extends Actor {
 
     if (inp.keyPressed('Space') && !this.busy) {
       if (this.onGround) { this.vel.y = 7.2; this.onGround = false; g.audio.play('jump', 0.5); st.stamina -= 4; this.crouch = false; }
+      else if (this.gliding) this.gliding = false;
+      else if (!this.swimming && !this.indoor && this.vel.y < 3 && this.heightAboveGround() > 2.2) {
+        if (st.stamina > 4) { this.gliding = true; this.vel.y = Math.max(this.vel.y, -1.5); g.audio.play('swingHeavy', 0.6); this.bowDraw = -1; }
+        else g.notify('Too tired to glide.', 'warn');
+      }
+    }
+    if (this.gliding) {
+      if (this.onGround || this.swimming || this.indoor || st.stamina <= 0 || this.dead) {
+        this.gliding = false;
+        if (st.stamina <= 0 && !this.onGround) g.notify('Your glider folds - out of stamina!', 'warn');
+      } else {
+        // float down slowly and carry forward
+        let gx = wish.x, gz = wish.z;
+        if (Math.hypot(gx, gz) < 0.1) { gx = -Math.sin(this.yaw + Math.PI); gz = -Math.cos(this.yaw + Math.PI); }
+        const turn = angleDiff(Math.atan2(this.vel.x, this.vel.z), Math.atan2(gx, gz));
+        this.glideBank = damp(this.glideBank, clamp(turn * 0.8, -0.5, 0.5), 4, dt);
+        this.steer(gx, gz, 9.5, 2.2, dt);
+        this.vel.y = Math.max(this.vel.y, -2.3);
+        st.stamina -= 3 * dt;
+        this.fallStartY = this.pos.y;
+      }
+    } else if (!this.onGround && !this.swimming && !this.indoor && !this.glideHintShown && this.vel.y < -6 && this.heightAboveGround() > 6) {
+      this.glideHintShown = true;
+      g.notify('Press Space in mid-air to open your glider.', 'info');
     }
 
     if (!this.onGround && !this.swimming) this.fallStartY = Math.max(this.fallStartY, this.pos.y);
@@ -331,7 +406,10 @@ export class Player extends Actor {
     }
 
     // stats regen
-    st.tick(dt, this.combatTimer > 0, this.sprinting, this.blocking);
+    st.tick(dt, this.combatTimer > 0, this.sprinting || this.gliding, this.blocking);
+    // combo decays after a few seconds without a hit
+    if (this.hitCombo > 0) { this.hitComboT -= dt; if (this.hitComboT <= 0) { this.hitCombo = 0; g.ui.hud.setCombo(0); } }
+    this.updateGlider(dt);
 
     // wisplight
     if (this.wispTime > 0) {
@@ -489,13 +567,16 @@ export class Player extends Actor {
       dmg *= 0.88 + Math.random() * 0.24;
       const crit = !sneak && Math.random() < this.critChance(w?.crit);
       if (crit) dmg *= 1.75;
+      dmg *= this.comboMul;
       const dealt = e.takeDamage(dmg, { type: 'melee', power: a.power, sneak, fire, from: this.pos, crit });
+      if (dealt > 0) this.registerHit();
       if (crit) { this.shake = 0.3; g.audio.play('parry', 0.5); }
       if (w?.leech && dealt > 0) { st.health = Math.min(st.maxHealth, st.health + dealt * w.leech); g.effects.heal(this.pos); }
       st.useSkill(skillId, (a.power ? 2.2 : 1.4) * (e.def.boss ? 1.5 : 1));
       if (sneak) st.useSkill('sneak', 4);
       any = true;
     }
+    if (g.breakables.hitArc(this.pos, facing, reach, this.indoor) > 0) any = true;
     if (any) {
       this.hitstop = a.power ? 0.08 : 0.04;
       this.shake = a.power ? 0.35 : 0.15;
@@ -675,6 +756,8 @@ export class Player extends Actor {
     if (type === 'frost') { st.stamina = Math.max(0, st.stamina - amount * 0.8); this.slowed = 2; }
     amount = Math.max(0.5, amount);
     st.health -= amount;
+    if (this.hitCombo > 0) { this.hitCombo = 0; g.ui.hud.setCombo(0); }
+    this.gliding = false;
     this.flash = 1;
     this.shake = Math.max(this.shake, Math.min(0.5, amount / 40));
     g.audio.play('hurt', 0.7);

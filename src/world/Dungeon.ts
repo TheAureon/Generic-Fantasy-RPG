@@ -5,6 +5,7 @@ import type { ChestSpec, DoorSpec, LightSpec, PickupSpec, SpawnSpec } from './St
 import type { EnemyType } from '../data/enemies';
 import type { ItemStack } from '../game/types';
 import { hash2 } from '../core/math';
+import type { BreakSpec } from '../game/Breakables';
 import { boxGeo, mat, mesh } from '../render/Materials';
 
 /**
@@ -146,6 +147,7 @@ export class Dungeon {
   chests: ChestSpec[] = [];
   spawns: SpawnSpec[] = [];
   pickups: PickupSpec[] = [];
+  breakables: BreakSpec[] = [];
   doors: DoorSpec[] = [];
   lights: LightSpec[] = [];
   flames: THREE.Mesh[] = [];
@@ -211,6 +213,19 @@ export class Dungeon {
           this.pickups.push({ id: pk.id, item: pk.item, qty: 1, x: p.x, y: Y + (pk.altar ? 1.3 : 0), z: p.z, indoor: true });
           if (pk.light) this.lights.push({ x: p.x, y: Y + 2.5, z: p.z, color: pk.light, intensity: 3, dist: 14, flicker: true, night: false, indoor: true });
           continue;
+        }
+        // clay pots along the walls
+        if (c === '.' && hash2(i, j, 9) < 0.09) {
+          for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            if (!solid(this.tile(i + di, j + dj))) continue;
+            const off = T / 2 - 0.55;
+            const n = 1 + Math.floor(hash2(i, j, 10) * 3);
+            for (let k = 0; k < n; k++) {
+              const side = (k - (n - 1) / 2) * 0.75;
+              this.breakables.push({ kind: 'pot', x: p.x + di * off + dj * side, y: Y, z: p.z + dj * off + di * side, s: 0.85 + hash2(i + k, j, 11) * 0.3, rot: k, indoor: true });
+            }
+            break;
+          }
         }
         switch (c) {
           case 'E':

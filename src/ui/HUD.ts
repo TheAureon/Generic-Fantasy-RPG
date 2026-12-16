@@ -73,12 +73,24 @@ export class HUD {
   private textPool: HTMLElement[] = [];
   private lastEquipKey = '';
 
+  private comboEl!: HTMLElement;
+  setCombo(n: number) {
+    const c = this.comboEl;
+    if (n < 3) { c.classList.remove('show'); return; }
+    const pct = Math.round(Math.min(0.3, 0.03 * (n - 1)) * 100);
+    c.innerHTML = `<b>×${n}</b><span>Combo</span><small>+${pct}% damage</small>`;
+    c.classList.add('show');
+    c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop');
+    c.classList.toggle('hot', n >= 8);
+  }
+
   constructor(private g: Game, parent: HTMLElement) {
     this.root = el('', parent);
     this.root.id = 'hud';
     this.compass = el('compass', this.root);
     this.compassMarks = el('', this.compass);
     el('center', this.compass);
+    this.comboEl = el('combo', this.root);
     this.enemyBar = el('enemybar', this.root);
     this.enemyName = el('name', this.enemyBar);
     const eb = el('bar', this.enemyBar);
@@ -420,6 +432,9 @@ export class HUD {
       if (Math.hypot(m.x - p.pos.x, m.z - p.pos.z) < 3) continue;
       place(Math.atan2(m.x - p.pos.x, m.z - p.pos.z), '▼', id === g.quests.tracked ? 'quest' : 'quest minor');
     }
+    // buried treasure
+    const tr = g.treasureSite;
+    if (tr && !p.indoor && Math.hypot(tr.x - p.pos.x, tr.z - p.pos.z) > 3) place(Math.atan2(tr.x - p.pos.x, tr.z - p.pos.z), '✕', 'quest treasure');
     // alerted enemies
     for (const e of g.enemies) {
       if (e.dead || !e.alerted || e.indoor !== p.indoor || e.distTo(p) > 40) continue;

@@ -373,6 +373,7 @@ export class Enemy extends Actor {
     if (this.def.boss) this.loot.push({ id: randomGear(lvl + 2, 2, 'rare'), qty: 1 });
     else if (this.eliteName) this.loot.push({ id: randomGear(lvl + 1, 1.5, 'rare'), qty: 1 });
     else if (this.champ) { this.loot.push({ id: randomGear(lvl, 1, 'uncommon'), qty: 1 }); this.gold += 15 + Math.floor(Math.random() * 40); }
+    if (this.def.model === 'humanoid' && !this.def.undead && chance(this.def.boss ? 0.5 : this.champ ? 0.2 : 0.04)) this.loot.push({ id: 'treasure_map', qty: 1 });
     else if (this.def.model === 'humanoid' && chance(0.09)) this.loot.push({ id: makeItem(randomBase(lvl), rollRarity(0, 'uncommon')), qty: 1 });
   }
 
