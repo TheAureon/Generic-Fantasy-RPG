@@ -19,6 +19,7 @@ import { Stats } from './Stats';
 import { Inventory, HOTBAR_SIZE } from './Inventory';
 import { QuestLog, type Reward } from './Quests';
 import { UI } from '../ui/UI';
+import { TouchControls, isTouchDevice } from '../ui/Touch';
 import { NPCS, RUMOURS, type DTree } from '../data/npcs';
 import { POIS, WATER_LEVEL, WORLD_HALF } from '../data/world';
 import { ITEMS, item } from '../data/items';
@@ -123,7 +124,12 @@ export class Game implements Notifier {
   private regionT = 0;
   private fadeBusy = false;
 
+  /** phone or tablet: on-screen controls, lighter default graphics, capped render resolution */
+  readonly touch = isTouchDevice();
+  touchControls: TouchControls | null = null;
+
   constructor(canvas: HTMLCanvasElement) {
+    if (this.touch) Object.assign(this.settings, { quality: 'low', viewDistance: 480, sensitivity: 1 });
     this.loadSettings();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = this.settings.shadows;
@@ -151,10 +157,13 @@ export class Game implements Notifier {
       this.audio.init();
       if (this.started && !this.ui.captures) this.input.lock();
     });
+    // pointer events so the character preview also turns with a finger
     let dragging = false, lastX = 0;
-    canvas.addEventListener('mousedown', (e) => { dragging = true; lastX = e.clientX; });
-    window.addEventListener('mouseup', () => { dragging = false; });
-    window.addEventListener('mousemove', (e) => { if (dragging && this.preview) { this.previewYaw += (e.clientX - lastX) * 0.01; lastX = e.clientX; } });
+    canvas.style.touchAction = 'none';
+    canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; });
+    window.addEventListener('pointerup', () => { dragging = false; });
+    window.addEventListener('pointercancel', () => { dragging = false; });
+    window.addEventListener('pointermove', (e) => { if (dragging && this.preview) { this.previewYaw += (e.clientX - lastX) * 0.01; lastX = e.clientX; } });
     this.input.onKey = (code) => {
       if (!this.started || this.player?.dead) return;
       if (code === 'F5') { this.saveGame(); }
@@ -165,6 +174,7 @@ export class Game implements Notifier {
   // ================================================================== setup
   async init() {
     this.ui = new UI(this);
+    if (this.touch) this.touchControls = new TouchControls(this);
     this.ui.loading('Loading models...');
     await loadAssets((d, t) => this.ui.loading(`Loading models... ${d} / ${t}`));
     this.ui.loading('Shaping the land...');
@@ -215,6 +225,7 @@ export class Game implements Notifier {
     await frame();
     this.player = new Player(this);
     this.post = new PostFX(this.renderer, this.scene, this.camera, this.player.viewScene, this.settings.quality);
+    this.sky.setShadowQuality(this.shadowSize());
     this.resize();
     this.buildWorldObjects();
     this.spawnSpecs = [...this.structures.spawns, ...this.dungeons.flatMap((d) => d.spawns)];
@@ -465,7 +476,7 @@ export class Game implements Notifier {
     this.refreshVeins();
     this.start();
     this.ui.hud.subtitle('Narrator', `${s.name}, after many days on the road, the village of Oakvale lies just ahead. Perhaps someone there needs help...`);
-    setTimeout(() => this.notify('Press Tab for inventory, J for quests, M for the map, Esc for controls.', 'info'), 1500);
+    setTimeout(() => this.notify(this.touch ? 'Left thumb moves, right thumb looks. Bag, Map and Quests are up top; pause for controls.' : 'Press Tab for inventory, J for quests, M for the map, Esc for controls.', 'info'), 1500);
     setTimeout(() => this.notify('Follow the road north to Oakvale.', 'quest'), 3000);
   }
 
@@ -1347,13 +1358,21 @@ export class Game implements Notifier {
 
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
-    // Always the screen's full native resolution: no render scale, no cap.
-    const pr = window.devicePixelRatio || 1;
+    // Desktop: the screen's full native resolution. Phones have 3x screens and far less
+    // GPU, so touch devices cap the render resolution by graphics quality.
+    const dpr = window.devicePixelRatio || 1;
+    const pr = this.touch ? Math.min(dpr, ({ low: 1.25, medium: 1.5, high: 2 } as const)[this.settings.quality] ?? 1.5) : dpr;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.post?.setSize(w, h, pr);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+
+  private shadowSize() {
+    const q = this.settings.quality;
+    if (q === 'high') return this.touch ? 2048 : 4096;
+    return this.touch && q === 'low' ? 1024 : 2048;
   }
 
   applySettings() {
@@ -1362,7 +1381,7 @@ export class Game implements Notifier {
     this.audio.setMusic(s.music);
     this.renderer.shadowMap.enabled = s.shadows;
     this.post.setQuality(s.quality);
-    this.sky.setShadowQuality(s.quality === 'high' ? 4096 : 2048);
+    this.sky.setShadowQuality(this.shadowSize());
     this.sky.sun.castShadow = s.shadows;
     this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
     this.resize();
