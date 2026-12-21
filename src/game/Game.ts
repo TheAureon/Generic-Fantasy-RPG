@@ -36,6 +36,9 @@ import { loadAssets, propObject } from '../render/Assets';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { setWorldTime } from '../render/Wind';
 import { Breakables } from './Breakables';
+import { GroundCover } from '../world/GroundCover';
+import { Wildlife } from '../world/Wildlife';
+import { Traveler } from '../entities/Traveler';
 import { chance, generatedIn, pick, randi, randomGear, registerGenerated } from './Loot';
 import { ENEMIES, type EnemyType } from '../data/enemies';
 
@@ -71,6 +74,8 @@ export class Game implements Notifier {
   weather!: Weather;
   water!: Water;
   vegetation!: Vegetation;
+  groundCover!: GroundCover;
+  wildlife!: Wildlife;
   structures!: Structures;
   dungeon!: Dungeon;
   crypt!: Dungeon;
@@ -202,7 +207,11 @@ export class Game implements Notifier {
     this.vegetation = new Vegetation(this.terrain, this.col);
     this.vegetation.build(this.structures.blocked);
     this.scene.add(this.vegetation.group);
-    this.outdoorGroups = [this.terrain.group, this.vegetation.group, this.structures.group, this.water.mesh];
+    this.groundCover = new GroundCover(this.terrain, this.structures.blocked);
+    this.scene.add(this.groundCover.group);
+    this.wildlife = new Wildlife(this);
+    this.scene.add(this.wildlife.group);
+    this.outdoorGroups = [this.terrain.group, this.vegetation.group, this.groundCover.group, this.structures.group, this.water.mesh];
     this.effects = new Effects(this.scene);
     this.projectiles = new Projectiles(this);
     for (let i = 0; i < 8; i++) {
@@ -348,6 +357,16 @@ export class Game implements Notifier {
       this.addInteractable({
         id: `npc_${def.id}`, kind: 'npc', pos: npc.pos, radius: 3, verb: 'Talk', name: def.title ? `${def.name}, ${def.title}` : def.name, indoor: false, enabled: true,
         action: () => this.talkTo(npc),
+      });
+    }
+    // travellers on the roads
+    for (const t of Traveler.spawnAll(this)) {
+      this.npcs.push(t);
+      const def = t.def;
+      if (def.merchant) this.merchants[def.id] = { stock: this.rollStock(def.merchant.stock), gold: def.merchant.gold, restockDay: 1 };
+      this.addInteractable({
+        id: `npc_${def.id}`, kind: 'npc', pos: t.pos, radius: 3, verb: 'Talk', name: `${def.name}, ${def.title}`, indoor: false, enabled: true,
+        action: () => this.talkTo(t),
       });
     }
   }
@@ -946,7 +965,8 @@ export class Game implements Notifier {
     // restock merchants
     for (const [id, m] of Object.entries(this.merchants)) {
       if (this.day - m.restockDay >= 3) {
-        const def = NPCS.find((n) => n.id === id)!.merchant!;
+        const def = (NPCS.find((n) => n.id === id) ?? this.npcs.find((n) => n.def.id === id)?.def)?.merchant;
+        if (!def) continue;
         m.stock = this.rollStock(def.stock);
         m.gold = Math.max(m.gold, def.gold);
         m.restockDay = this.day;
@@ -1276,6 +1296,9 @@ export class Game implements Notifier {
     this.weather.update(dt, dt * TIME_SCALE, this.camera.position, snow, indoor || !this.started);
     this.sky.update(this.hours, this.camera.position, dt, this.started ? this.weather.intensity : 0, indoor);
     this.water.update(this.time, center, this.sky.daylight);
+    if (!indoor) this.groundCover.update(center.x, center.z);
+    this.groundCover.group.visible = !indoor;
+    this.wildlife.update(dt, center, indoor);
     // fog
     const fog = this.scene.fog as THREE.Fog;
     if (indoor) {

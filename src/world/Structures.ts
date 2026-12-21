@@ -3,7 +3,7 @@ import { Builder } from './Builder';
 import type { Terrain } from './Terrain';
 import type { Collision } from './Collision';
 import { RNG } from '../core/math';
-import { ROADS } from '../data/world';
+import { POIS, ROADS, WATER_LEVEL, WORLD_HALF } from '../data/world';
 import type { EnemyType } from '../data/enemies';
 import type { ItemStack } from '../game/types';
 import { coneGeo, mat, mesh, boxGeo, sphereGeo } from '../render/Materials';
@@ -39,7 +39,7 @@ export class Structures {
   wayshrines: { id: string; x: number; y: number; z: number }[] = [];
   private rng = new RNG(77);
 
-  constructor(private terrain: Terrain, col: Collision) {
+  constructor(private terrain: Terrain, private col: Collision) {
     this.b = new Builder(col);
   }
 
@@ -73,6 +73,8 @@ export class Structures {
     this.warcamp();
     this.wennCamp();
     this.scatterPots();
+    this.wilds();
+    this.signposts();
     this.group.add(this.b.build());
   }
 
@@ -1195,6 +1197,297 @@ export class Structures {
       this.spawns.push({ type: 'ghost', x: x + 4, z: z + 3, group: `wayshrine${i}`, leash: 20 });
       this.spawns.push({ type: 'ghost', x: x - 4, z: z - 2, group: `wayshrine${i}`, leash: 20 });
     });
+  }
+
+
+  // ============================================================ the wilds
+  /**
+   * Small sites scattered between the towns so the countryside always has
+   * something on the horizon: ruined towers, standing stones, abandoned carts,
+   * hunters' camps, graves, wayside shrines, woodpiles and old wells.
+   */
+  /** wilderness landmarks, for the world map and debugging */
+  readonly wildSites: { kind: string; x: number; z: number }[] = [];
+
+  private wilds() {
+    const rng = new RNG(9137);
+    const T = this.terrain;
+    const placed: { x: number; z: number }[] = [];
+    const kinds = ['tower', 'stones', 'cart', 'camp', 'graves', 'shrine', 'woodpile', 'well', 'statue', 'cart', 'camp', 'stones'] as const;
+    let n = 0;
+    for (let tries = 0; tries < 4000 && n < 64; tries++) {
+      const x = rng.range(-WORLD_HALF + 60, WORLD_HALF - 60), z = rng.range(-WORLD_HALF + 60, WORLD_HALF - 60);
+      const h = T.heightAt(x, z);
+      if (h < WATER_LEVEL + 1.5 || T.slopeAt(x, z) > 0.12) continue;
+      if (POIS.some((p) => Math.hypot(p.x - x, p.z - z) < (p.kind === 'village' ? p.flatten + 45 : 70))) continue;
+      if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < 85)) continue;
+      if (this.blocked(x, z)) continue;
+      const road = T.roadDistanceAt(x, z);
+      const b = T.biomeAt(x, z);
+      let kind = kinds[n % kinds.length] as string;
+      // carts sit by the road; everything else keeps off it
+      if (kind === 'cart' && (road < 6 || road > 16)) continue;
+      if (kind !== 'cart' && road < 9) continue;
+      if (b.snow > 0.6 && (kind === 'woodpile' || kind === 'well' || kind === 'camp')) kind = 'stones';
+      placed.push({ x, z });
+      this.wildSites.push({ kind, x, z });
+      const rot = rng.range(0, Math.PI * 2);
+      const id = `wild${n}`;
+      switch (kind) {
+        case 'tower': this.wildTower(id, x, z, rng); break;
+        case 'stones': this.wildStones(id, x, z, rng); break;
+        case 'cart': this.wildCart(id, x, z, rot, rng); break;
+        case 'camp': this.wildCamp(id, x, z, rot, rng); break;
+        case 'graves': this.wildGraves(id, x, z, rot, rng); break;
+        case 'shrine': this.wildShrine(x, z, rot); break;
+        case 'woodpile': this.wildWoodpile(x, z, rot, rng); break;
+        case 'well': this.wildWell(x, z, rng); break;
+        case 'statue': this.wildStatue(id, x, z, rot, rng); break;
+      }
+      n++;
+    }
+  }
+
+  private wildTower(id: string, x: number, z: number, rng: RNG) {
+    const b = this.b, y = this.h(x, z);
+    b.footprint(x, z, 9);
+    b.push(x, y, z, rng.range(0, 6));
+    const R = 4, n = 14;
+    for (let i = 0; i < n; i++) {
+      if (i === 3) continue; // doorway
+      const a = (i / n) * Math.PI * 2;
+      const hgt = i > 7 && i < 12 ? rng.range(5, 9) : rng.range(1.2, 4);
+      const lx = Math.cos(a) * R, lz = Math.sin(a) * R;
+      b.push(lx, 0, lz, -a + Math.PI / 2);
+      b.box(0, hgt / 2 - 0.5, 0, 1.95, hgt + 1, 0.9, i % 2 ? 0x8a8680 : 0x7e7a74, 'solid');
+      b.pop();
+    }
+    for (let i = 0; i < 9; i++) b.rock(rng.range(-7, 7), 0, rng.range(-7, 7), rng.range(0.3, 0.8), 0x7a7672, i % 3 === 0);
+    b.pop();
+    this.crate(x + 1.5, z - 1);
+    if (rng.chance(0.6)) this.chests.push({ id: `${id}_chest`, name: 'Mossy Chest', x: x - 1.5, y, z: z + 1.2, rot: rng.range(0, 6), items: [], gold: Math.floor(rng.range(10, 40)) });
+    if (rng.chance(0.6)) {
+      const t: EnemyType[] = rng.chance(0.5) ? ['skeleton', 'skeleton_archer'] : ['bandit', 'bandit_archer'];
+      t.forEach((type, i) => this.spawns.push({ type, x: x + 6 + i * 2, z: z + 5, leash: 30 }));
+    }
+  }
+
+  private wildStones(id: string, x: number, z: number, rng: RNG) {
+    const b = this.b, y = this.h(x, z);
+    b.footprint(x, z, 10);
+    const n = 7 + Math.floor(rng.next() * 3), R = rng.range(5, 7);
+    for (let i = 0; i < n; i++) {
+      if (rng.chance(0.15)) continue;
+      const a = (i / n) * Math.PI * 2;
+      const sx = x + Math.cos(a) * R, sz = z + Math.sin(a) * R;
+      const sy = this.h(sx, sz);
+      const hgt = rng.range(2.2, 3.8);
+      b.push(sx, sy, sz, -a);
+      b.box(0, hgt / 2 - 0.3, 0, 1.0, hgt, 0.6, 0x8a8a86, 'solid', 0);
+      b.pop();
+    }
+    // a fallen lintel and a flat altar stone
+    b.box(x, y + 0.35, z, 2.2, 0.5, 1.2, 0x7a7874, 'walk');
+    this.lights.push({ x, y: y + 1.5, z, color: 0x80a0ff, intensity: 1.4, dist: 10, flicker: true, night: true });
+    if (rng.chance(0.5)) this.pickups.push({ id: `${id}_gem`, item: rng.chance(0.5) ? 'amethyst' : 'ruby', qty: 1, x, y: y + 0.62, z });
+    if (rng.chance(0.4)) this.spawns.push({ type: 'ghost', x: x + 3, z: z - 3, night: true, leash: 25 });
+  }
+
+  private wildCart(id: string, x: number, z: number, rot: number, rng: RNG) {
+    const b = this.b, y = this.h(x, z);
+    b.footprint(x, z, 5);
+    b.push(x, y, z, rot);
+    // tipped cart: bed, sides, wheels (one fallen off) and shafts
+    b.push(0, 0.75, 0, 0);
+    b.box(0, 0, 0, 1.6, 0.12, 2.6, 0x7a5232, 'solid');
+    b.box(0.78, 0.3, 0, 0.08, 0.5, 2.6, 0x6a4428);
+    b.box(-0.78, 0.3, 0, 0.08, 0.5, 2.6, 0x6a4428);
+    b.box(0, 0.3, -1.28, 1.6, 0.5, 0.08, 0x6a4428);
+    b.pop();
+    for (const [wx, wz] of [[0.9, 0.8], [0.9, -0.8], [-0.9, -0.8]]) {
+      b.push(wx, 0.5, wz, 0);
+      b.add(new THREE.CylinderGeometry(0.5, 0.5, 0.1, 10), 0x4a3220, 0, 0, 0, 0, 0, Math.PI / 2);
+      b.pop();
+    }
+    b.add(new THREE.CylinderGeometry(0.5, 0.5, 0.1, 10), 0x4a3220, -1.6, 0.06, 1.2, 0, 0.6, 0);
+    b.box(0.4, 0.35, 2.2, 0.08, 0.08, 2, 0x5a3a20, false, 0.2);
+    b.box(-0.4, 0.15, 2.3, 0.08, 0.08, 2, 0x5a3a20, false, -0.1);
+    b.pop();
+    const c = Math.cos(rot), s = Math.sin(rot);
+    const at = (lx: number, lz: number) => [x + lx * c + lz * s, z - lx * s + lz * c] as const;
+    const [c1x, c1z] = at(2.2, 0.5); this.crate(c1x, c1z, 0.9, rot);
+    const [c2x, c2z] = at(-2.4, -1.5); this.barrel(c2x, c2z);
+    const [p1x, p1z] = at(1.8, -2.2); this.pots(p1x, p1z, 2);
+    if (rng.chance(0.55)) {
+      const [cx, cz] = at(-2.5, 1.5);
+      this.chests.push({ id: `${id}_chest`, name: 'Merchant\'s Strongbox', x: cx, y: this.h(cx, cz), z: cz, rot, items: [{ id: 'bread', qty: 2 }], gold: Math.floor(rng.range(15, 60)) });
+    }
+    const foe: EnemyType = rng.chance(0.5) ? 'bandit' : 'wolf';
+    for (let i = 0; i < 2 + (rng.chance(0.4) ? 1 : 0); i++) this.spawns.push({ type: i === 2 && foe === 'bandit' ? 'bandit_archer' : foe, x: x + rng.range(-10, 10), z: z + rng.range(-10, 10), leash: 35 });
+  }
+
+  private wildCamp(id: string, x: number, z: number, rot: number, rng: RNG) {
+    const b = this.b;
+    b.footprint(x, z, 7);
+    this.campfire(x, z, 2.5);
+    const c = Math.cos(rot), s = Math.sin(rot);
+    const at = (lx: number, lz: number) => [x + lx * c + lz * s, z - lx * s + lz * c] as const;
+    const [tx, tz] = at(0, 4); this.tent(tx, tz, rot + Math.PI, rng.chance(0.5) ? 0x7a6a4a : 0x5a6a4a);
+    // log benches
+    for (const [lx, lz, r] of [[2.2, 0, Math.PI / 2], [-2.2, 0, Math.PI / 2], [0, -2.3, 0]] as const) {
+      const [bx, bz] = at(lx, lz);
+      const by = this.h(bx, bz);
+      b.push(bx, by, bz, rot + r);
+      b.add(new THREE.CylinderGeometry(0.22, 0.25, 1.8, 6), 0x6a4a2a, 0, 0.22, 0, 0, 0, Math.PI / 2);
+      b.pop();
+    }
+    // drying rack with pelts
+    const [rx, rz] = at(-3.5, 3); const ry = this.h(rx, rz);
+    b.push(rx, ry, rz, rot);
+    b.box(-0.8, 0.9, 0, 0.08, 1.8, 0.08, 0x4a3220); b.box(0.8, 0.9, 0, 0.08, 1.8, 0.08, 0x4a3220);
+    b.box(0, 1.75, 0, 1.8, 0.07, 0.07, 0x4a3220);
+    b.box(-0.35, 1.3, 0, 0.6, 0.8, 0.04, 0x8a6a4a); b.box(0.4, 1.35, 0, 0.5, 0.7, 0.04, 0x6a5a4a);
+    b.pop();
+    const [px, pz] = at(2.5, 3.2); this.pots(px, pz, 2);
+    if (rng.chance(0.7)) {
+      const [cx, cz] = at(1.2, 4.6);
+      this.chests.push({ id: `${id}_pack`, name: 'Traveller\'s Pack', x: cx, y: this.h(cx, cz), z: cz, rot: rot + Math.PI, items: [{ id: rng.chance(0.5) ? 'venison' : 'raw_meat', qty: 2 }, { id: 'iron_arrow', qty: 8 }], gold: Math.floor(rng.range(5, 25)) });
+    }
+  }
+
+  private wildGraves(id: string, x: number, z: number, rot: number, rng: RNG) {
+    const b = this.b, y = this.h(x, z);
+    b.footprint(x, z, 7);
+    b.push(x, y, z, rot);
+    const n = 3 + Math.floor(rng.next() * 4);
+    for (let i = 0; i < n; i++) {
+      const lx = (i % 3 - 1) * 2.2, lz = Math.floor(i / 3) * 3 - 1.5;
+      const tilt = rng.range(-0.15, 0.15);
+      if (rng.chance(0.5)) {
+        b.box(lx, 0.5, lz, 0.75, 1.0, 0.18, 0x8a8a88, 'solid', tilt);
+        b.box(lx, 1.0, lz, 0.5, 0.2, 0.18, 0x8a8a88, false, tilt);
+      } else {
+        b.box(lx, 0.6, lz, 0.12, 1.2, 0.12, 0x5a4a3a, false, tilt); // wooden marker
+        b.box(lx, 0.85, lz, 0.6, 0.1, 0.1, 0x5a4a3a, false, tilt);
+      }
+      b.box(lx, 0.06, lz + 1.0, 0.9, 0.12, 1.6, 0x4a3a2a); // grave mound
+    }
+    b.pop();
+    // a broken fence around them
+    for (let i = 0; i < 4; i++) {
+      const a0 = rot + (i / 4) * Math.PI * 2 + Math.PI / 4, a1 = a0 + Math.PI / 2 * 0.8;
+      if (rng.chance(0.3)) continue;
+      this.fence(x + Math.cos(a0) * 6, z + Math.sin(a0) * 6, x + Math.cos(a1) * 6, z + Math.sin(a1) * 6, 0x5a4a3a);
+    }
+    this.spawns.push({ type: 'zombie', x: x + 2, z: z + 2, night: true, leash: 25 });
+    if (rng.chance(0.5)) this.spawns.push({ type: 'skeleton', x: x - 2, z: z - 1, night: true, leash: 25 });
+    if (rng.chance(0.5)) this.pickups.push({ id: `${id}_dust`, item: 'grave_dust', qty: 2, x: x + 0.5, y: this.h(x + 0.5, z) + 0.05, z });
+  }
+
+  private wildShrine(x: number, z: number, rot: number) {
+    const b = this.b, y = this.h(x, z);
+    b.footprint(x, z, 4);
+    b.push(x, y, z, rot);
+    b.box(0, 0.25, 0, 1.6, 0.5, 1.6, 0x8a8680, 'walk');
+    b.box(0, 1.2, 0, 0.7, 1.5, 0.5, 0x9a968e, 'solid');
+    b.roof(0, 2.0, 0, 1.0, 1.2, 0.5, 0x6a3a2a);
+    b.box(0, 1.15, 0.27, 0.35, 0.45, 0.04, 0xd8b040, false, 0, true);
+    b.cyl(0.55, 0.55, 0.45, 0.05, 0.05, 0.12, 0xf0e8d0, 6);
+    b.cyl(-0.55, 0.55, 0.45, 0.05, 0.05, 0.12, 0xf0e8d0, 6);
+    b.pop();
+    this.lights.push({ x, y: y + 1, z, color: 0xffc060, intensity: 1.6, dist: 8, flicker: true, night: true });
+    this.pots(x + Math.cos(rot) * 1.6, z - Math.sin(rot) * 1.6, 2);
+  }
+
+  private wildWoodpile(x: number, z: number, rot: number, rng: RNG) {
+    const b = this.b, y = this.h(x, z);
+    b.footprint(x, z, 5);
+    b.push(x, y, z, rot);
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 4 - row; i++) {
+      b.add(new THREE.CylinderGeometry(0.22, 0.22, 2.4, 6), row % 2 ? 0x7a5232 : 0x6a4428, (i - (3 - row) / 2) * 0.46, 0.22 + row * 0.4, 0, Math.PI / 2, 0, 0);
+    }
+    b.pop();
+    this.col.addBox(x, z, 2.2, 1.0, rot, y - 0.5, y + 1.2, false);
+    // chopping block with an axe in it
+    const cx = x + Math.cos(rot) * 2.5, cz = z - Math.sin(rot) * 2.5, cy = this.h(cx, cz);
+    b.push(cx, cy, cz, rng.range(0, 6));
+    b.cyl(0, 0.3, 0, 0.35, 0.4, 0.6, 0x8a6a42, 8, true);
+    b.box(0, 0.95, 0.1, 0.05, 0.8, 0.05, 0x5a3a20, false, 0);
+    b.box(0, 0.62, 0.1, 0.06, 0.2, 0.3, 0x9a9a9a);
+    b.pop();
+    this.barrel(x - Math.cos(rot) * 2.4, z + Math.sin(rot) * 2.4);
+  }
+
+  private wildWell(x: number, z: number, rng: RNG) {
+    const b = this.b, y = this.h(x, z);
+    b.footprint(x, z, 4);
+    b.push(x, y, z, rng.range(0, 6));
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      b.box(Math.cos(a) * 0.95, 0.4, Math.sin(a) * 0.95, 0.62, 0.8, 0.3, i % 2 ? 0x8a8680 : 0x7a7670, 'solid', -a + Math.PI / 2);
+    }
+    b.cyl(0, 0.05, 0, 0.8, 0.8, 0.1, 0x1a2a30, 10);
+    b.box(-1.1, 1.2, 0, 0.12, 2.4, 0.12, 0x5a3a20); b.box(1.1, 1.2, 0, 0.12, 2.4, 0.12, 0x5a3a20);
+    b.box(0, 2.3, 0, 2.4, 0.1, 0.1, 0x5a3a20);
+    b.roof(0, 2.45, 0, 2.6, 1.6, 0.6, 0x7a5a3a);
+    b.pop();
+    this.pots(x + 2, z + 1, 2);
+  }
+
+  private wildStatue(id: string, x: number, z: number, rot: number, rng: RNG) {
+    const b = this.b, y = this.h(x, z);
+    b.footprint(x, z, 6);
+    b.push(x, y, z, rot);
+    b.box(0, 0.4, 0, 2.4, 0.8, 2.4, 0x8a8680, 'walk');
+    // a knight's statue, toppled: legs on the plinth, torso in the grass
+    b.box(-0.3, 1.3, 0, 0.35, 1.0, 0.4, 0x9a968e, 'solid'); b.box(0.3, 1.3, 0, 0.35, 1.0, 0.4, 0x9a968e, 'solid');
+    b.box(0, 0.45, 2.8, 1.1, 0.9, 1.9, 0x9a968e, 'solid', 0.3);
+    b.box(0.2, 0.35, 4.2, 0.6, 0.6, 0.6, 0x9a968e, 'solid', 0.5);
+    b.box(-1.4, 0.15, 3.2, 0.2, 0.2, 2.6, 0x8a8a8a, false, 0.8); // stone sword
+    b.pop();
+    for (let i = 0; i < 5; i++) b.rock(x + rng.range(-4, 4), y, z + rng.range(-4, 4), rng.range(0.25, 0.6), 0x8a8680, false);
+    if (rng.chance(0.4)) this.pickups.push({ id: `${id}_coin`, item: 'gold_ingot', qty: 1, x: x + 0.8, y: y + 0.85, z: z - 0.6 });
+  }
+
+  /** signposts where roads leave the settlements */
+  private signposts() {
+    const named = (x: number, z: number) => {
+      let best = POIS[0], bd = Infinity;
+      for (const p of POIS) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
+      return best;
+    };
+    let k = 0;
+    for (const road of ROADS) {
+      if (road.length < 2) continue;
+      for (const [end, prev, far] of [[road[0], road[1], road[road.length - 1]], [road[road.length - 1], road[road.length - 2], road[0]]] as const) {
+        const from = named(end[0], end[1]);
+        const dist = from.kind === 'village' ? from.flatten + 12 : 30;
+        // walk out along the road until clear of the settlement
+        const dx = prev[0] - end[0], dz = prev[1] - end[1];
+        const l = Math.hypot(dx, dz);
+        if (l < dist + 5) continue;
+        const t = dist / l;
+        const nx = -dz / l, nz = dx / l;
+        const sx = end[0] + dx * t + nx * 3.6, sz = end[1] + dz * t + nz * 3.6;
+        if (this.h(sx, sz) < WATER_LEVEL + 0.5) continue;
+        const dest = named(far[0], far[1]);
+        if (dest === from) continue;
+        const y = this.h(sx, sz);
+        const b = this.b;
+        b.push(sx, y, sz, Math.atan2(dx, dz));
+        b.box(0, 1.3, 0, 0.14, 2.6, 0.14, 0x4a3220, 'solid');
+        // two arrow boards: onward, and back home
+        b.box(0, 2.25, 0.45, 0.06, 0.26, 0.9, 0xb89a6a);
+        b.box(0, 2.25, 0.95, 0.06, 0.16, 0.16, 0xb89a6a, false, Math.PI / 4);
+        b.box(0, 1.85, -0.4, 0.06, 0.26, 0.8, 0xa88a5a);
+        b.box(0, 1.85, -0.85, 0.06, 0.16, 0.16, 0xa88a5a, false, Math.PI / 4);
+        b.box(0, 2.6, 0, 0.2, 0.08, 0.2, 0x4a3220);
+        b.pop();
+        b.footprint(sx, sz, 1.5);
+        k++;
+      }
+    }
+    void k;
   }
 
   // ============================================================ expansion 3
