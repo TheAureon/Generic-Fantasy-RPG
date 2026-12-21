@@ -50,6 +50,14 @@ export const RIGS: Record<string, RigSpec> = {
   mire_hag: { model: 'hooded_adventurer', height: 1.75, ...HERO, idle: 'Idle_Neutral', tints: { LightBrown: 0x3a4a2a, DarkBrown: 0x1a2010, Brown: 0x4a5a2a, Brown2: 0x2a3018, Metal: 0x5a6a4a }, emissive: { White: 0x406020 } },
   smuggler: { model: 'rogue', height: 1.78, idle: 'Idle', walk: 'Walk', run: 'Run', attack: ['Dagger_Attack', 'Dagger_Attack2'], power: 'Dagger_Attack2', death: 'Death', hit: 'RecieveHit', roll: 'Roll', walkRef: 1.7, runRef: 5.6, rightHand: 'Fist.R', leftHand: 'Fist.L', tints: { Shirt: 0x2a2a3a, Pants: 0x2a2420 } },
   smuggler_captain: { model: 'rogue', height: 1.95, idle: 'Attacking_Idle', walk: 'Walk', run: 'Run', attack: ['Dagger_Attack', 'Dagger_Attack2'], power: 'Dagger_Attack2', death: 'Death', hit: 'RecieveHit', roll: 'Roll', walkRef: 1.7, runRef: 5.6, rightHand: 'Fist.R', leftHand: 'Fist.L', tints: { Shirt: 0x5a1a1a, Pants: 0x1a1a1a, Hair: 0x101010 } },
+  // ---- expansion 4
+  frost_wight: { model: 'skeleton_grunt', height: 2.0, idle: 'Idle', walk: 'Walk', run: 'Run', attack: ['Attack'], death: 'Death', hit: 'HitRecieve', walkRef: 1.6, runRef: 4.5, tintAll: 0xa8c8e8 },
+  rime_archer: { model: 'skeleton', height: 1.85, idle: 'Skeleton_Idle', walk: 'Skeleton_Running', run: 'Skeleton_Running', attack: ['Skeleton_Attack'], death: 'Skeleton_Death', walkRef: 2.4, runRef: 4.5, tintAll: 0xb8d8f8 },
+  rime_king: { model: 'skeleton_grunt', height: 2.9, idle: 'Idle', walk: 'Walk', run: 'Run', attack: ['Attack'], death: 'Death', hit: 'HitRecieve', walkRef: 1.6, runRef: 4.5, tintAll: 0x88b8f0 },
+  greymaw: { model: 'wolf', height: 1.75, ...BEAST, attack: ['Attack'], tints: { Main: 0x6a707a, Main_Light: 0xb8c0c8 } },
+  giant: { model: 'orc_brute', height: 4.2, ...BRUTE, tints: { Orc_Main: 0xb09a80, Orc_Secondary: 0x5a4a32 } },
+  ash_wraith: { model: 'ghost', height: 1.9, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Punch', 'Headbutt'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 5, tintAll: 0xff9a60 },
+  ashen_reeve: { model: 'ghost', height: 2.8, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Punch', 'Headbutt'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 5, tintAll: 0xff6a30 },
   // ---- wildlife
   deer: { model: 'deer', height: 1.55, ...BEAST, attack: ['Attack_Headbutt'] },
   stag: { model: 'stag', height: 2.0, ...BEAST, attack: ['Attack_Headbutt'] },

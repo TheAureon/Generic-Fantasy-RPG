@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Simplex2, clamp, lerp, smoothstep, hash2 } from '../core/math';
-import { CELL, LAKE, POIS, ROADS, WATER_LEVEL, WORLD_HALF } from '../data/world';
+import { CELL, LAKE, PASS_ROADS, POIS, ROADS, WATER_LEVEL, WORLD_HALF } from '../data/world';
 
 export interface BiomeWeights {
   snow: number;
@@ -35,6 +35,45 @@ export class Terrain {
         const x = -WORLD_HALF + i * CELL;
         const z = -WORLD_HALF + j * CELL;
         this.heights[j * N + i] = this.shapedHeight(x, z, this.roadDist[j * N + i]);
+      }
+    }
+    this.cutPasses();
+  }
+
+  /** Grade the mountain passes: a smooth climb from one end to the other, cut into the rock. */
+  private cutPasses() {
+    for (const road of PASS_ROADS) {
+      const lens: number[] = [0];
+      for (let k = 1; k < road.length; k++) lens.push(lens[k - 1] + Math.hypot(road[k][0] - road[k - 1][0], road[k][1] - road[k - 1][1]));
+      const L = lens[lens.length - 1];
+      const a = road[0], z1 = road[road.length - 1];
+      const hA = this.shapedHeight(a[0], a[1], 99), hB = this.shapedHeight(z1[0], z1[1], 99);
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const [x, z] of road) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
+      const pad = 30;
+      const i0 = Math.max(0, Math.floor((minX - pad + WORLD_HALF) / CELL)), i1 = Math.min(N - 1, Math.ceil((maxX + pad + WORLD_HALF) / CELL));
+      const j0 = Math.max(0, Math.floor((minZ - pad + WORLD_HALF) / CELL)), j1 = Math.min(N - 1, Math.ceil((maxZ + pad + WORLD_HALF) / CELL));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const x0 = -WORLD_HALF + i * CELL, zz0 = -WORLD_HALF + j * CELL;
+        // same meander jitter as the road itself
+        const x = x0 + this.noise2.noise(x0 * 0.01, zz0 * 0.01) * 8;
+        const z = zz0 + this.noise2.noise(zz0 * 0.01 + 50, x0 * 0.01) * 8;
+        let best = 1e9, along = 0;
+        for (let k = 0; k < road.length - 1; k++) {
+          const sx = road[k][0], sz = road[k][1], dx = road[k + 1][0] - sx, dz = road[k + 1][1] - sz;
+          const l2 = dx * dx + dz * dz;
+          const t = clamp(((x - sx) * dx + (z - sz) * dz) / l2, 0, 1);
+          const px = sx + dx * t - x, pz = sz + dz * t - z;
+          const d = px * px + pz * pz;
+          if (d < best) { best = d; along = lens[k] + Math.sqrt(l2) * t; }
+        }
+        const d = Math.sqrt(best);
+        if (d > 18) continue;
+        const u = along / L;
+        const grade = lerp(hA, hB, u * u * (3 - 2 * u)) - 0.3;
+        const w = 1 - smoothstep(6, 18, d);
+        const idx = j * N + i;
+        this.heights[idx] = lerp(this.heights[idx], grade, w);
       }
     }
   }

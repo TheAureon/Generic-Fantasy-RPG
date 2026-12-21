@@ -28,6 +28,8 @@ const CULLS: { title: string; desc: string; targets: EnemyType[]; need: number; 
   { title: 'Tusks for Coin', desc: 'Gorebrand raiders threaten the west. Kill 3 orcs.', targets: ['orc'], need: 3, gold: 170 },
   { title: 'Ashen Riders', desc: 'Pale Knights ride the western roads at night. Destroy 2 of them.', targets: ['pale_knight'], need: 2, gold: 160 },
   { title: 'Drain the Bog', desc: 'Bog Lurkers prowl the Mirefen. Slay 2 of them.', targets: ['bog_lurker'], need: 2, gold: 150 },
+  { title: 'Cold Dead', desc: 'The rimebound walk the northern roads. Destroy 3 of them.', targets: ['frost_wight', 'rime_archer'], need: 3, gold: 180 },
+  { title: 'Ashes to Ashes', desc: 'Ash Wraiths drift from Ashvale. Banish 3 of them.', targets: ['ash_wraith'], need: 3, gold: 170 },
   { title: 'Goblin Trouble', desc: 'Goblins raid the eastern shores. Kill 5 goblins.', targets: ['goblin', 'goblin_shaman'], need: 5, gold: 110 },
 ];
 
@@ -42,6 +44,9 @@ const ELITES: { name: string; type: EnemyType; x: number; z: number; gold: numbe
   { name: 'Sir Hollow', type: 'pale_knight', x: 300, z: -200, gold: 300, where: 'the road to the Cinder Rift' },
   { name: 'The Sludge', type: 'bog_lurker', x: 600, z: 160, gold: 260, where: 'the marshes east of Webwood' },
   { name: 'Knife-Eyed Nessa', type: 'smuggler', x: -200, z: 560, gold: 220, where: 'the far southern hills' },
+  { name: 'Jarl-Bane', type: 'frost_wight', x: 400, z: -520, gold: 300, where: 'the road to Frostholm' },
+  { name: 'Cinderwisp', type: 'ash_wraith', x: -640, z: 520, gold: 260, where: 'the woods past Ashvale' },
+  { name: 'Whitefang', type: 'ice_wolf', x: 680, z: -700, gold: 240, where: 'the snowfields east of Frostholm' },
 ];
 
 export class Bounties {

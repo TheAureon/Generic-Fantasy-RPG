@@ -238,9 +238,76 @@ export const QUESTS: Record<string, QuestDef> = {
       100: { text: 'You have received a Warden blessing.' },
     },
   },
+  // ---------------------------------------------------------- expansion 4: the frozen north
+  rimebound: {
+    id: 'rimebound', name: 'The Rimebound King', giver: 'sigrun', kind: 'side',
+    summary: 'Jarl Sigrun of Frostholm says the wells freeze in summer and the dead walk down from Rimehold Barrow at night. Hrodmar, the first king of the north, has woken in his tomb, and his Heart of Winter feeds the cold.',
+    stages: {
+      10: { text: 'Enter Rimehold Barrow, west of Frostholm.', marker: poi('rimehold') },
+      20: { text: 'Defeat Hrodmar the Rimebound.', marker: (g) => g.enemyPos('hrodmar') },
+      30: { text: 'Take the Heart of Winter from Hrodmar\'s altar.', marker: (g) => g.pickupPos('heart_of_winter') },
+      40: { text: 'Bring the Heart of Winter to Jarl Sigrun in Frostholm.', marker: npc('sigrun') },
+      100: { text: 'The Rimebound King sleeps again. Frostholm\'s wells run clear.' },
+    },
+  },
+  greymaw: {
+    id: 'greymaw', name: 'The Wolf-King', giver: 'ragna', kind: 'side',
+    summary: 'Ragna the huntress has tracked Greymaw, a wolf the size of a horse, to the snowfields west of Frostholm. She wants his pelt, and she wants him gone.',
+    stages: {
+      10: { text: 'Hunt down Greymaw in the snowfields south-west of Frostholm.', marker: (g) => g.enemyPos('greymaw') },
+      20: { text: 'Bring Greymaw\'s pelt to Ragna in Frostholm.', marker: npc('ragna') },
+      100: { text: 'Greymaw\'s pelt hangs in Ragna\'s yard.' },
+    },
+  },
+  coldforge: {
+    id: 'coldforge', name: 'Salt for the Forge', giver: 'ulf', kind: 'side',
+    summary: 'Ulf, the smith of Frostholm, quenches his blades in frost salts. His stock has run dry. Ice wolves, imps and the rimebound dead all carry them.',
+    stages: {
+      10: { text: 'Bring 5 Frost Salts to Ulf in Frostholm.', marker: npc('ulf') },
+      100: { text: 'Ulf\'s forge is hissing again.' },
+    },
+  },
+  skald: {
+    id: 'skald', name: 'A Taste of the South', giver: 'eirik', kind: 'misc',
+    summary: 'Eirik the skald of Frostholm swears Oakvale mead is the finest drink in the land, and he has not tasted it in ten years.',
+    stages: {
+      10: { text: 'Bring 3 bottles of mead to Eirik in Frostholm. Rolf sells it in Oakvale.', marker: npc('eirik') },
+      100: { text: 'Eirik has his mead, and a new song about you.' },
+    },
+  },
+  wightcull: {
+    id: 'wightcull', name: 'Cold Watch', giver: 'torvald', kind: 'side',
+    summary: 'Captain Torvald\'s guards are exhausted by the rimebound dead that come down to Frostholm at night.',
+    stages: {
+      10: { text: 'Destroy rimebound dead around Frostholm and Rimehold' },
+      20: { text: 'Report to Captain Torvald in Frostholm.', marker: npc('torvald') },
+      100: { text: 'Frostholm\'s guards sleep a little easier.' },
+    },
+  },
+  giant: {
+    id: 'giant', name: 'The Giant\'s Toll', giver: 'fenna', kind: 'side',
+    summary: 'A giant called Old Grumbold has made his home east of Saltmere and takes a cow from the village every week as his "toll". Fenna wants it stopped.',
+    stages: {
+      10: { text: 'Defeat Old Grumbold at Grumbold\'s Rest, east of Saltmere.', marker: poi('giantsrest') },
+      20: { text: 'Return to Fenna in Saltmere.', marker: npc('fenna') },
+      100: { text: 'Saltmere keeps its cattle.' },
+    },
+  },
+  ashvale: {
+    id: 'ashvale', name: 'Embers of Ashvale', giver: 'caddoc', kind: 'side',
+    summary: 'Ashvale burned forty years ago, and its people have never rested. Brother Caddoc believes that if their keepsakes are gathered and the Reeve who locked the doors is put down, the village can finally sleep.',
+    stages: {
+      10: { text: 'Gather keepsakes from the ashes of Ashvale', marker: (g) => g.nearestPickup('ashvale_memento') },
+      20: { text: 'Destroy the Ashen Reeve in the burned chapel.', marker: (g) => g.enemyPos('reeve') ?? g.poiPos('ashvale') },
+      30: { text: 'Return to Brother Caddoc.', marker: npc('caddoc') },
+      100: { text: 'The fires of Ashvale have gone out at last.' },
+    },
+  },
 };
 
-export const TOTAL_CRYSTALS = 13;
+export const TOTAL_MEMENTOS = 4;
+
+export const TOTAL_CRYSTALS = 15;
 export const TOTAL_PAGES = 6;
 
 /** Central quest logic, reacting to game events. */
@@ -277,6 +344,20 @@ export function questEvent(g: Game, ev: QuestEvent) {
       if (ev.unique === 'sun_warden') g.notify('The Warden fades. The Sunstone lies unguarded.', 'quest');
       if (ev.unique === 'ugrak') { if (q.stage('orcs') === 0) q.start('orcs'); if (q.stage('orcs') < 20) q.set('orcs', 20); }
       if (ev.unique === 'morwen') { if (q.stage('hag') === 0) q.start('hag'); if (q.stage('hag') < 20) q.set('hag', 20); }
+      if (ev.unique === 'hrodmar') { if (q.stage('rimebound') === 0) q.start('rimebound'); if (q.stage('rimebound') < 30) q.set('rimebound', 30); }
+      if (ev.unique === 'greymaw') { if (q.stage('greymaw') === 0) q.start('greymaw'); if (q.stage('greymaw') < 20) q.set('greymaw', 20); }
+      if (ev.unique === 'grumbold') { if (q.stage('giant') === 0) q.start('giant'); if (q.stage('giant') < 20) q.set('giant', 20); }
+      if (ev.unique === 'reeve') {
+        g.flags.reeveDead = true;
+        if (q.stage('ashvale') === 0) q.start('ashvale');
+        if (q.stage('ashvale') === 20) q.set('ashvale', 30);
+        else if (q.stage('ashvale') === 10) g.notify('The Reeve is gone. Gather the rest of the keepsakes.', 'quest');
+      }
+      if ((ev.enemy === 'frost_wight' || ev.enemy === 'rime_archer') && q.stage('wightcull') === 10) {
+        const n = q.incr('wightcull');
+        if (n >= 6) q.set('wightcull', 20);
+        else g.notify(`Rimebound destroyed: ${n}/6`, 'quest');
+      }
       if (ev.unique === 'black_tam') { if (q.stage('smugglers') === 0) q.start('smugglers'); if (q.stage('smugglers') < 20) q.set('smugglers', 20); }
       g.bounties.onKill(ev.enemy, ev.unique);
       break;
@@ -304,6 +385,14 @@ export function questEvent(g: Game, ev: QuestEvent) {
         if (n >= TOTAL_PAGES && q.stage('pages') === 10) q.set('pages', 20);
         else if (q.stage('pages') === 10) g.notify(`Pages of the Legend: ${n}/${TOTAL_PAGES}`, 'quest');
       }
+      if (ev.item === 'heart_of_winter') { if (q.stage('rimebound') === 0) q.start('rimebound'); if (q.stage('rimebound') < 40) q.set('rimebound', 40); }
+      if (ev.item === 'ashvale_memento') {
+        if (q.stage('ashvale') === 0) q.start('ashvale');
+        const n = g.inv.count('ashvale_memento');
+        if (n >= TOTAL_MEMENTOS && q.stage('ashvale') === 10) q.set('ashvale', g.flags.reeveDead ? 30 : 20);
+        else if (q.stage('ashvale') === 10) g.notify(`Keepsakes of Ashvale: ${n}/${TOTAL_MEMENTOS}`, 'quest');
+      }
+      if (ev.item === 'frost_salt' && q.stage('coldforge') === 10 && g.inv.count('frost_salt') === 5) g.notify('You have enough Frost Salts for Ulf.', 'quest');
       if (ev.item === 'bandit_letter') g.notify('The letter speaks of the Ember. Elder Maren should hear of this.', 'quest');
       break;
     }
@@ -312,6 +401,7 @@ export function questEvent(g: Game, ev: QuestEvent) {
       if (ev.id === 'barrow_inside' && q.stage('ember') === 0) { q.start('ember'); q.set('ember', 30); }
       if (ev.id === 'stones' && q.stage('stones') === 0) q.start('stones');
       if (ev.id === 'thornwall_inside' && q.stage('legend') > 0 && q.stage('legend') <= 40) q.set('legend', 50);
+      if (ev.id === 'rimehold_inside') { if (q.stage('rimebound') === 0) q.start('rimebound'); if (q.stage('rimebound') < 20) q.set('rimebound', 20); }
       if (ev.id === 'crypt_inside') { if (q.stage('vessa') === 0) q.start('vessa'); if (q.stage('vessa') < 20) q.set('vessa', 20); }
       break;
     }

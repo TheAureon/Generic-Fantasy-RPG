@@ -296,8 +296,47 @@ export class Dungeon {
   }
 }
 
+export const RIMEHOLD: DungeonDef = {
+  id: 'rimehold', name: 'Rimehold Barrow', origin: new THREE.Vector3(2600, 0, 0),
+  wall: [0.42, 1.0, 1.12], floor: [0.36, 1.0, 1.1], torch: 0x70c8ff,
+  map: [
+    '##########################',
+    '#########X..K..H##########',
+    '########..........########',
+    '#######T.P..aa..P.T#######',
+    '########..........########',
+    '#########.N....N.#########',
+    '###########....###########',
+    '###########.T..###########',
+    '####....####..####...C####',
+    '###..N..T##....##T.N...###',
+    '###.A....................#',
+    '###......P...P...P..A...##',
+    '####..####...O...####..###',
+    '#####.####.......####.####',
+    '####...###...W...###...###',
+    '####.c.###########.c.A.###',
+    '####...#####....###...####',
+    '#####.......N.N.......####',
+    '###########......#########',
+    '##########T......T########',
+    '###########.W..W.#########',
+    '############....##########',
+    '############.N..##########',
+    '############.E..##########',
+    '##########################',
+  ],
+  enemies: { N: { type: 'frost_wight' }, A: { type: 'rime_archer' }, W: { type: 'wight' }, K: { type: 'rime_king', unique: 'hrodmar' } },
+  chests: {
+    C: { id: 'rimehold_chest', name: 'Frozen Coffer', items: [{ id: 'potion_health', qty: 2 }, { id: 'frost_salt', qty: 3 }, { id: 'frostholm_axe', qty: 1 }], gold: 110 },
+    X: { id: 'rimehold_bosschest', name: 'Hoard of the Rime Kings', items: [{ id: 'gold_ingot', qty: 3 }, { id: 'potion_regen', qty: 2 }, { id: 'amethyst', qty: 2 }, { id: 'tome_frost', qty: 1 }], gold: 450 },
+  },
+  pickups: { a: { id: 'heart_of_winter', item: 'heart_of_winter', altar: true, light: 0x60d0ff }, H: { id: 'crystal_rimehold', item: 'heart_crystal' } },
+};
+
 /** Which dungeon a world x-coordinate belongs to (dungeons sit east of the map). */
 export function dungeonAt(x: number): string | null {
+  if (x > 2500) return 'rimehold';
   if (x > 2300) return 'thornwall';
   if (x > 2100) return 'crypt';
   if (x > 1500) return 'barrow';

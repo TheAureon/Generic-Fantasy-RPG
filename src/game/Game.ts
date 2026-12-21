@@ -6,7 +6,7 @@ import { Collision } from '../world/Collision';
 import { Sky, Water, Weather } from '../world/Sky';
 import { Vegetation } from '../world/Vegetation';
 import { Structures, type LightSpec, type SpawnSpec } from '../world/Structures';
-import { Dungeon, BARROW, CRYPT, THORNWALL, dungeonAt } from '../world/Dungeon';
+import { Dungeon, BARROW, CRYPT, THORNWALL, RIMEHOLD, dungeonAt } from '../world/Dungeon';
 import { Bounties } from './Bounties';
 import { Juice } from './Juice';
 import { Goals } from './Goals';
@@ -82,7 +82,8 @@ export class Game implements Notifier {
   bounties: Bounties;
   breakables: Breakables;
   thornwall!: Dungeon;
-  get dungeons() { return [this.dungeon, this.crypt, this.thornwall]; }
+  rimehold!: Dungeon;
+  get dungeons() { return [this.dungeon, this.crypt, this.thornwall, this.rimehold]; }
   dungeonById(id: string | null) { return this.dungeons.find((d) => d.def.id === id) ?? this.dungeon; }
   dungeonGroup(x: number) { return this.dungeonById(dungeonAt(x)).group; }
   effects!: Effects;
@@ -202,6 +203,9 @@ export class Game implements Notifier {
     this.thornwall = new Dungeon(this.col, THORNWALL);
     this.thornwall.build();
     this.scene.add(this.thornwall.group);
+    this.rimehold = new Dungeon(this.col, RIMEHOLD);
+    this.rimehold.build();
+    this.scene.add(this.rimehold.group);
     this.ui.loading('Growing forests...');
     await frame();
     this.vegetation = new Vegetation(this.terrain, this.col);
@@ -348,7 +352,10 @@ export class Game implements Notifier {
       const spot = this.structures.spots[def.spot] ?? this.structures.spots.villageCenter;
       let s = spot;
       if (def.wander > 20) {
-        const p = this.structures.villagePoints[Math.floor(Math.random() * this.structures.villagePoints.length)];
+        // wanderers start somewhere in their own town, not in whichever village the dice pick
+        const near = this.structures.villagePoints.filter((v) => Math.hypot(v.x - spot.x, v.z - spot.z) < 110);
+        const pool = near.length ? near : this.structures.villagePoints;
+        const p = pool[Math.floor(Math.random() * pool.length)];
         s = { x: p.x, z: p.z, rot: 0 };
       }
       const npc = new NPC(this, def, s);
@@ -545,6 +552,15 @@ export class Game implements Notifier {
   boardPos() { return this.structures.board; }
   chestPos(id: string) { const c = this.chests.find((x) => x.id === id); return c ? c.mesh.position : null; }
   enemyPos(unique: string) { const e = this.enemies.find((x) => x.spec.unique === unique && !x.dead); return e ? e.pos : null; }
+  nearestPickup(item: string) {
+    let best: THREE.Vector3 | null = null, bd = Infinity;
+    for (const p of this.pickups) {
+      if (p.item !== item) continue;
+      const d = p.mesh.position.distanceToSquared(this.player.pos);
+      if (d < bd) { bd = d; best = p.mesh.position; }
+    }
+    return best;
+  }
   pickupPos(id: string) { const p = this.pickups.find((x) => x.id === id); return p ? p.mesh.position : null; }
   pickRumour() { return RUMOURS[Math.floor(Math.random() * RUMOURS.length)]; }
 
@@ -991,6 +1007,8 @@ export class Game implements Notifier {
       case 'crypt_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('crypt')); break;
       case 'thornwall_enter': this.audio.play('door'); this.fadeOut(() => this.enterDungeon('thornwall')); break;
       case 'thornwall_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('thornwall')); break;
+      case 'rimehold_enter': this.audio.play('door'); this.fadeOut(() => this.enterDungeon('rimehold')); break;
+      case 'rimehold_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('rimehold')); break;
       case 'claw_door':
         if (this.flags.clawOpen) return;
         if (this.inv.count('barrow_key') > 0) {
@@ -1007,7 +1025,7 @@ export class Game implements Notifier {
     }
   }
 
-  enterDungeon(which: 'barrow' | 'crypt' | 'thornwall' = 'barrow') {
+  enterDungeon(which: 'barrow' | 'crypt' | 'thornwall' | 'rimehold' = 'barrow') {
     const d = this.dungeonById(which);
     this.player.indoor = true;
     this.player.pos.copy(d.entry);
@@ -1020,7 +1038,7 @@ export class Game implements Notifier {
     this.saveGame(true);
   }
 
-  exitDungeon(which: 'barrow' | 'crypt' | 'thornwall' = 'barrow') {
+  exitDungeon(which: 'barrow' | 'crypt' | 'thornwall' | 'rimehold' = 'barrow') {
     const door = this.structures.doors.find((d) => d.id === `${which}_enter`)!;
     const off = which !== 'barrow' ? new THREE.Vector3(0, 0, 4.5) : new THREE.Vector3(0, 0, 6);
     this.player.indoor = false;

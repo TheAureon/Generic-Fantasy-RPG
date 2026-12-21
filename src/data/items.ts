@@ -273,6 +273,33 @@ const I: ItemDef[] = [
   { id: 'sealed_parcel', name: 'Sealed Parcel', type: 'quest', value: 0, weight: 2, color: 0xa08060, desc: 'A heavy parcel from Pell of Highcrest, addressed to Greta the smith in Oakvale.' },
   { id: 'treasure_map', name: 'Treasure Map', type: 'book', value: 90, weight: 0, color: 0xd8c090, accent: 0xa02a1a, desc: 'A stained, hand-drawn map with a red X. Read it to mark the spot, then go and dig.' },
   { id: 'heart_crystal', name: 'Vitality Crystal', type: 'quest', value: 0, weight: 0, color: 0xff4070 },
+
+  // ------------------------------------------------------------------- expansion 4: the frozen north
+  { id: 'winterhowl', name: 'Winterhowl', type: 'weapon', value: 2200, weight: 20, unique: true, color: 0xa8d0f0, accent: 0x2a3a5a,
+    desc: 'Hrodmar\'s greatsword, rimed with ice that never melts. Freezes for 12 extra frost damage.',
+    weapon: { kind: 'greatsword', damage: 34, speed: 0.74, reach: 3.0, twoHanded: true, skill: 'twoHanded', frost: 12 } },
+  { id: 'grumbolds_toll', name: 'Grumbold\'s Toll', type: 'weapon', value: 1400, weight: 26, unique: true, color: 0x6a5032, accent: 0x9a9a9a,
+    desc: 'An old giant\'s club, cut down to a size a person can swing. Barely.',
+    weapon: { kind: 'warhammer', damage: 40, speed: 0.56, reach: 3.0, twoHanded: true, skill: 'twoHanded' } },
+  { id: 'frostholm_axe', name: 'Frostholm Bearded Axe', type: 'weapon', value: 240, weight: 11, color: 0xb8c0c8, accent: 0x4a3220,
+    weapon: { kind: 'axe', damage: 17, speed: 1.0, reach: 2.3, twoHanded: false, skill: 'oneHanded', frost: 3 } },
+  { id: 'frostholm_bow', name: 'Frostholm Yew Bow', type: 'weapon', value: 280, weight: 8, color: 0x6a4a2a, accent: 0xd8e8f0,
+    weapon: { kind: 'bow', damage: 17, speed: 1.0, reach: 0, twoHanded: true, skill: 'archery' } },
+  { id: 'frostholm_armor', name: 'Frostholm Mail', type: 'armor', value: 420, weight: 26, color: 0x9aa4ae, accent: 0x6a4a2a, armor: { slot: 'body', rating: 33, heavy: true } },
+  { id: 'frostholm_helm', name: 'Wolf-Crested Helm', type: 'armor', value: 260, weight: 5, color: 0x9aa4ae, accent: 0x8a909a, base: 'horned_helm', armor: { slot: 'head', rating: 14, heavy: true } },
+  { id: 'rime_crown', name: 'The Rime Crown', type: 'armor', value: 950, weight: 2, unique: true, color: 0xc8e8ff, accent: 0x60d0ff, base: 'crown_pale',
+    desc: 'Hrodmar\'s crown of frozen silver. Cold to the touch, even by a fire.', armor: { slot: 'head', rating: 16, heavy: false } },
+  { id: 'ring_frostholm', name: 'Jarl\'s Ring', type: 'jewelry', value: 420, weight: 0, color: 0xe0e8f0, accent: 0x60b0ff, jewelry: { slot: 'ring', health: 25, stamina: 25 } },
+  { id: 'amulet_hearth', name: 'Hearthstone Pendant', type: 'jewelry', value: 380, weight: 0, unique: true, color: 0xd0b050, accent: 0xff8030,
+    desc: 'A warm stone on a leather cord, from Saltmere\'s hearth.', jewelry: { slot: 'amulet', health: 30, armor: 6 } },
+  { id: 'ring_ashvale', name: 'Ring of Remembrance', type: 'jewelry', value: 360, weight: 0, unique: true, color: 0xb0a080, accent: 0xff6020, jewelry: { slot: 'ring', magicka: 40, health: 10 } },
+  { id: 'frost_mead', name: 'Frostholm Honey Mead', type: 'food', value: 22, weight: 0.5, color: 0xe0b040, effect: { stamina: 60, health: 20, duration: 20 } },
+  { id: 'smoked_salmon', name: 'Smoked Salmon', type: 'food', value: 14, weight: 0.4, color: 0xe08060, effect: { health: 35, duration: 12 } },
+  { id: 'greymaw_pelt', name: 'Greymaw\'s Pelt', type: 'misc', value: 300, weight: 6, color: 0x7a808a, desc: 'The huge grey pelt of the wolf-king of the north.' },
+  { id: 'giant_toe', name: 'Giant\'s Toe', type: 'misc', value: 60, weight: 2, color: 0xb09a80, desc: 'Alchemists pay well for these. Do not ask why.' },
+  { id: 'ashvale_memento', name: 'Ashvale Memento', type: 'quest', value: 0, weight: 0, color: 0xb08a5a, desc: 'A small keepsake pulled from the ashes of Ashvale: a toy, a locket, a carved spoon.' },
+  { id: 'reeve_seal', name: 'The Reeve\'s Seal', type: 'quest', value: 0, weight: 0, color: 0x8a5a2a, desc: 'The blackened seal of Ashvale\'s last reeve, still warm.' },
+  { id: 'heart_of_winter', name: 'Heart of Winter', type: 'quest', value: 0, weight: 1, color: 0x80d8ff, desc: 'A shard of blue ice, cold enough to burn. It beats, slowly.' },
 ];
 
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(I.map((i) => [i.id, i]));

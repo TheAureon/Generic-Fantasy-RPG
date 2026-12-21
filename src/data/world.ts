@@ -43,6 +43,17 @@ export const POIS: POI[] = [
   { id: 'blackwater', name: 'Blackwater Den', kind: 'camp', x: -300, z: 480, flatten: 28, discover: 50 },
   { id: 'warcamp', name: 'Gorebrand Warcamp', kind: 'camp', x: -520, z: -330, flatten: 36, discover: 60 },
   { id: 'wenncamp', name: "Wenn's Last Camp", kind: 'camp', x: -40, z: -470, flatten: 14, discover: 35 },
+  // ---- expansion 4: the frozen north
+  { id: 'frostholm', name: 'Frostholm', kind: 'village', x: 600, z: -620, flatten: 52, discover: 70 },
+  { id: 'rimehold', name: 'Rimehold Barrow', kind: 'dungeon', x: 220, z: -600, flatten: 26, discover: 50 },
+  { id: 'ashvale', name: 'Ashvale', kind: 'ruin', x: -560, z: 600, flatten: 36, discover: 55 },
+  { id: 'giantsrest', name: "Grumbold's Rest", kind: 'camp', x: 640, z: 280, flatten: 28, discover: 50 },
+];
+
+/** Mountain roads cut as graded passes: the terrain is levelled along them from one end's height to the other's. */
+export const PASS_ROADS: [number, number][][] = [
+  [[520, -430], [560, -530], [600, -620]],
+  [[140, -430], [180, -520], [220, -600]],
 ];
 
 export const LAKE = { x: 250, z: 230, r: 105 };
@@ -82,4 +93,9 @@ export const ROADS: [number, number][][] = [
   [[-420, 330], [-360, 410], [-300, 480]],
   [[-330, -230], [-430, -280], [-520, -330]],
   [[70, -200], [20, -330], [-40, -470]],
+  // ---- expansion 4
+  [[-300, 480], [-430, 560], [-560, 600]],
+  [[385, 250], [520, 265], [640, 280]],
 ];
+
+ROADS.push(...PASS_ROADS);

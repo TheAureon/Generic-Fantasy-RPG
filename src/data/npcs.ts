@@ -414,12 +414,22 @@ export const NPCS: NPCDef[] = [
         options: [
           { text: 'You look worried.', next: 'gob', if: (g) => g.quests.stage('goblins') === 0 },
           { text: 'Snagtooth is dead.', next: 'gobDone', if: (g) => g.quests.stage('goblins') === 20 },
+          { text: 'Anything else troubling Saltmere?', next: 'giant', if: (g) => g.quests.done('goblins') && g.quests.stage('giant') === 0 },
+          { text: 'Old Grumbold won\'t take any more cattle.', next: 'giantDone', if: (g) => g.quests.stage('giant') === 20 },
           bye,
         ],
       },
       gob: {
         text: 'Goblins. A whole warren of them south of here, at Gnarlroot. They raid our racks at night and cut the nets for sport. Their "king", Snagtooth, has grown bold. If he falls, the rest will scatter.',
         options: [{ text: 'I\'ll deal with Snagtooth.', end: true, do: (g) => g.quests.start('goblins') }, bye],
+      },
+      giant: {
+        text: 'A giant. Old Grumbold, folk call him. He camps east of the village and every week he takes a cow as his "toll". We\'re down to six. One more winter of this and Saltmere starves.',
+        options: [{ text: 'I\'ll pay Grumbold a visit.', end: true, do: (g) => g.quests.start('giant') }, bye],
+      },
+      giantDone: {
+        text: 'You killed a GIANT? I\'ll be telling this one to my grandchildren. Here, the hearthstone from my mother\'s house. It\'s kept us warm for fifty years.',
+        options: [{ text: 'Thank you, Fenna.', end: true, do: (g) => g.quests.complete('giant', { gold: 350, xp: 520, items: [['amulet_hearth', 1]] }) }],
       },
       gobDone: {
         text: 'Ha! The whole village will feast tonight. Here - silver from the last good season, and the best fish you\'ll ever eat.',
@@ -674,6 +684,191 @@ export const NPCS: NPCDef[] = [
     id, name, spot: 'hcfolk', wander: 32, rig, look: { cloth, skin: [0xe0ac80, 0xf1c9a5, 0xc68858][i], hair: [0x5a3a20, 0xd0b060, 0x1a1a1a][i], hairStyle: i + 1, beard: false, pants: 0x3a3a2a },
     barks: ['Have you seen the archive? Edda never sleeps.', 'Pell\'s pies are the best in the west.', 'My brother saw a Pale Knight. White as bone, he said.', 'The temple bell rings at dawn.'],
   })),
+  // ---- expansion 4: Frostholm
+  {
+    id: 'sigrun', rig: 'elder', name: 'Jarl Sigrun', title: 'Jarl of Frostholm', spot: 'sigrun', wander: 2,
+    look: { skin: 0xf1d0b5, hair: 0xe0c890, hairStyle: 2, beard: false, cloth: 0x2a4a7a, pants: 0x3a2a20 },
+    barks: ['The north does not forgive weakness.', 'Mind the ice on the steps.', 'My grandmother held this hall against worse than wights.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('rimebound') === 40 ? 'You carry the cold with you. Is that... the Heart?'
+          : g.quests.done('rimebound') ? 'Welcome, friend of Frostholm. The hall is yours whenever you need it.'
+          : 'A southerner, this far north? Speak, then. The fire is warm and my patience is short.',
+        options: [
+          { text: 'I have the Heart of Winter.', next: 'done', if: (g) => g.quests.stage('rimebound') === 40 && g.inv.count('heart_of_winter') > 0 },
+          { text: 'Your people look frightened.', next: 'quest', if: (g) => g.quests.stage('rimebound') === 0 },
+          { text: 'Tell me about Frostholm.', next: 'town' },
+          { text: 'Who was Hrodmar?', next: 'hrodmar' },
+          bye,
+        ],
+      },
+      town: {
+        text: 'Frostholm is the last hall before the ice. We trade furs and salmon south, and in return the south mostly leaves us alone. Ulf keeps our blades sharp, Ragna keeps our larders full, and Eirik keeps our spirits up, more or less.',
+        options: [{ text: 'I see.', next: 'start' }],
+      },
+      hrodmar: {
+        text: 'The first king of the north. He drove the giants out of these valleys and was buried with the Heart of Winter, a stone that holds the cold itself. The songs say he will wake when the north needs him. The songs did not mention that he would wake angry.',
+        options: [{ text: 'Go on.', next: 'start' }],
+      },
+      quest: {
+        text: 'Our wells froze in midsummer. Then the dead came down from Rimehold Barrow, wearing the old kings\' iron. Hrodmar is awake, and the Heart of Winter feeds his cold. Go into the barrow, put him back in his grave, and bring me the Heart so it can be sealed.',
+        options: [{ text: 'I will go to Rimehold.', end: true, do: (g) => g.quests.start('rimebound') }, bye],
+      },
+      done: {
+        text: 'Ice that beats like a heart. I will have it sealed in lead and sunk in the deepest lake. You have saved this hall, southerner. Wear my ring, so every northerner knows it.',
+        options: [{ text: 'Thank you, Jarl.', end: true, do: (g) => { g.inv.remove('heart_of_winter', 1); g.quests.complete('rimebound', { gold: 550, xp: 950, items: [['ring_frostholm', 1], ['frost_mead', 3]] }); g.flags.friendOfFrostholm = true; } }],
+      },
+    },
+  },
+  {
+    id: 'torvald', rig: 'guard', name: 'Captain Torvald', title: 'Captain of the Watch', spot: 'torvald', wander: 4, guard: true,
+    look: { skin: 0xe0ac80, hair: 0xa05a2a, hairStyle: 1, beard: true, cloth: 0x2a4a7a, pants: 0x3a3a3a },
+    weapon: 'frostholm_axe', shield: 'iron_shield', helmet: 'frostholm_helm', body: 'frostholm_armor',
+    barks: ['Eyes on the barrow road.', 'Three nights without sleep. Four, maybe.', 'Frostholm stands.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('wightcull') === 20 ? 'The lads say the nights have gone quiet. That your doing?' : 'Captain Torvald. If you can swing that thing, I have work for you.',
+        options: [
+          { text: 'What work?', next: 'quest', if: (g) => g.quests.stage('wightcull') === 0 },
+          { text: 'The rimebound dead are thinned out.', next: 'done', if: (g) => g.quests.stage('wightcull') === 20 },
+          bye,
+        ],
+      },
+      quest: {
+        text: 'The rimebound. Dead men in old iron, walking down from Rimehold every night. My guards can hold the gate, but we cannot hunt them. Destroy six of them, around the town or in the barrow itself, and I will see you paid.',
+        options: [{ text: 'Six it is.', end: true, do: (g) => g.quests.start('wightcull') }, bye],
+      },
+      done: {
+        text: 'Good work. Take this axe, Ulf made it for me and I never use it. And the coin.',
+        options: [{ text: 'Thanks, Captain.', end: true, do: (g) => g.quests.complete('wightcull', { gold: 260, xp: 320, items: [['frostholm_axe', 1]] }) }],
+      },
+    },
+  },
+  {
+    id: 'ulf', rig: 'villager', name: 'Ulf', title: 'Blacksmith', spot: 'ulf', wander: 2,
+    look: { skin: 0xf1c9a5, hair: 0xd8c890, hairStyle: 0, beard: true, cloth: 0x3a3a3a, pants: 0x2a2a2a, scale: 1.08 },
+    merchant: { stock: [{ id: 'frostholm_axe', qty: 2 }, { id: 'steel_sword', qty: 1 }, { id: 'steel_greatsword', qty: 1 }, { id: 'frostholm_armor', qty: 1 }, { id: 'frostholm_helm', qty: 1 },
+      { id: 'iron_shield', qty: 2 }, { id: 'steel_ingot', qty: 8 }, { id: 'iron_ingot', qty: 10 }, { id: 'frost_salt', qty: 1 }],
+      gold: 900, buys: ['weapon', 'armor', 'shield', 'misc'] },
+    barks: ['Cold steel is honest steel.', 'Hand me that tongs. No, the other tongs.', 'Frost salts make the edge sing.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('coldforge') === 10 && g.inv.count('frost_salt') >= 5 ? 'Is that frost salt I smell? Hand it over, quick, before it melts.' : 'Ulf\'s forge. Northern steel, made in the cold, made to last.',
+        options: [
+          trade('ulf'),
+          { text: 'Here are 5 Frost Salts.', next: 'done', if: (g) => g.quests.stage('coldforge') === 10 && g.inv.count('frost_salt') >= 5 },
+          { text: 'Your forge seems quiet.', next: 'quest', if: (g) => g.quests.stage('coldforge') === 0 },
+          bye,
+        ],
+      },
+      quest: {
+        text: 'No salt. I quench in frost salts, it gives the steel that blue edge. Ice wolves carry it in their bellies, and the rimebound dead have it crusted in their bones. Bring me five and I will make you something worth wearing.',
+        options: [{ text: 'Five frost salts. Got it.', end: true, do: (g) => g.quests.start('coldforge') }, bye],
+      },
+      done: {
+        text: 'Ah, that\'s the stuff. Here, I had this mail on the anvil waiting for the right quench. It\'s yours.',
+        options: [{ text: 'Fine work, Ulf.', end: true, do: (g) => { g.inv.remove('frost_salt', 5); g.quests.complete('coldforge', { gold: 80, xp: 250, items: [['frostholm_armor', 1]] }); } }],
+      },
+    },
+  },
+  {
+    id: 'eirik', rig: 'townsman', name: 'Eirik', title: 'Skald & Innkeeper', spot: 'eirik', wander: 3,
+    look: { skin: 0xe0ac80, hair: 0x8a4a2a, hairStyle: 3, beard: true, cloth: 0x7a3a2a, pants: 0x3a2a1a },
+    merchant: { stock: [{ id: 'frost_mead', qty: 6 }, { id: 'smoked_salmon', qty: 8 }, { id: 'bread', qty: 6 }, { id: 'cheese', qty: 4 }, { id: 'venison', qty: 4 }, { id: 'potion_health_minor', qty: 3 }],
+      gold: 400, buys: ['food', 'misc', 'book'] },
+    barks: ['A song for a coin! Or a coin for silence.', 'Sit, sit. The mead is cold, the fire is not.', 'Have you heard the one about the giant and the goat?'],
+    dialogue: {
+      start: {
+        text: 'Welcome to the mead hall of Frostholm! Eirik, skald, innkeeper and the best singer between here and the ice.',
+        options: [
+          trade('eirik', 'What are you serving?'),
+          { text: 'Here, three bottles of Oakvale mead.', next: 'done', if: (g) => g.quests.stage('skald') === 10 && g.inv.count('mead') >= 3 },
+          { text: 'You look like a man who misses something.', next: 'quest', if: (g) => g.quests.stage('skald') === 0 },
+          { text: 'Sing me a song.', next: 'song' },
+          bye,
+        ],
+      },
+      song: {
+        text: (g) => g.quests.done('rimebound') ? '"The southerner came with the sun at their back, and put the old king back in the black..." It\'s a work in progress.'
+          : '"Hrodmar, Hrodmar, king of the snow, sleeps under Rimehold, sleeps far below..." It used to be a lullaby. Nobody sings it to children now.',
+        options: [{ text: 'Lovely.', next: 'start' }],
+      },
+      quest: {
+        text: 'Oakvale mead. Ten years since I tasted it. Rolf at the Oakvale inn brews it with clover honey. Our mead is fine, but it is not THAT. Bring me three bottles and I will pay you in our best.',
+        options: [{ text: 'I\'ll bring you some.', end: true, do: (g) => g.quests.start('skald') }, bye],
+      },
+      done: {
+        text: 'Oh. Oh, that\'s it. That\'s the taste. Here, take some of ours in return, and I\'ll be writing you into a song before the night is out.',
+        options: [{ text: 'Enjoy it.', end: true, do: (g) => { g.inv.remove('mead', 3); g.quests.complete('skald', { gold: 120, xp: 160, items: [['frost_mead', 4], ['smoked_salmon', 3]] }); } }],
+      },
+    },
+  },
+  {
+    id: 'ragna', rig: 'townswoman', name: 'Ragna', title: 'Huntress', spot: 'ragna', wander: 4,
+    look: { skin: 0xf1c9a5, hair: 0xd8d0c0, hairStyle: 2, beard: false, cloth: 0x5a4a3a, pants: 0x3a2a1a },
+    weapon: 'long_bow',
+    merchant: { stock: [{ id: 'frostholm_bow', qty: 1 }, { id: 'long_bow', qty: 1 }, { id: 'steel_arrow', qty: 60 }, { id: 'iron_arrow', qty: 80 }, { id: 'leather_armor', qty: 1 }, { id: 'venison', qty: 4 }, { id: 'treasure_map', qty: 1 }],
+      gold: 500, buys: ['misc', 'food', 'ammo', 'weapon'] },
+    barks: ['Snow tells you everything, if you can read it.', 'Greymaw took two of my dogs this winter.', 'Quiet. You\'ll scare the game.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('greymaw') === 20 ? 'You smell of wolf. A big wolf.' : 'Ragna. I hunt. You want arrows or advice? Arrows cost less.',
+        options: [
+          trade('ragna'),
+          { text: 'Here is Greymaw\'s pelt.', next: 'done', if: (g) => g.quests.stage('greymaw') === 20 && g.inv.count('greymaw_pelt') > 0 },
+          { text: 'Advice, then.', next: 'quest', if: (g) => g.quests.stage('greymaw') === 0 },
+          bye,
+        ],
+      },
+      quest: {
+        text: 'Here\'s some: stay out of the snowfields to the south-west. A wolf called Greymaw runs there, big as a horse and older than me. He leads a pack of ice wolves and he has learned to hunt people. If you\'re foolish enough to go after him, bring me his pelt.',
+        options: [{ text: 'I\'ll hunt him.', end: true, do: (g) => g.quests.start('greymaw') }, bye],
+      },
+      done: {
+        text: 'By the old gods. He was even bigger than I thought. Take my best bow, and this helm. The crest is wolf-hair. Seems fitting.',
+        options: [{ text: 'Good hunting, Ragna.', end: true, do: (g) => { g.inv.remove('greymaw_pelt', 1); g.quests.complete('greymaw', { gold: 250, xp: 380, items: [['frostholm_bow', 1], ['frostholm_helm', 1]] }); } }],
+      },
+    },
+  },
+  ...[0, 1, 2].map((i): NPCDef => ({
+    id: `fhguard${i}`, name: 'Frostholm Guard', rig: 'guard', spot: `fhguard${i}`, wander: 1.5, guard: true,
+    look: { skin: [0xf1c9a5, 0xe0ac80, 0xf1d0b5][i], hair: [0xd8c890, 0x8a4a2a, 0x3a2a1a][i], hairStyle: 1, beard: true, cloth: 0x2a4a7a, pants: 0x3a3a3a },
+    weapon: 'frostholm_axe', shield: 'iron_shield', helmet: 'iron_helmet', body: 'frostholm_armor',
+    barks: ['Cold enough for you, southerner?', 'Wights on the barrow road again.', 'The Jarl\'s hall is up the hill.', 'Don\'t go near the snowfields alone.'],
+  })),
+  ...([['solvi', 'Solvi', 0x5a6a7a, 'villager'], ['asa', 'Asa', 0x7a4a5a, 'townswoman']] as [string, string, number, string][]).map(([id, name, cloth, rig], i): NPCDef => ({
+    id, name, spot: 'fhfolk', wander: 28, rig, look: { cloth, skin: [0xf1c9a5, 0xf1d0b5][i], hair: [0xd8c890, 0xa05a2a][i], hairStyle: i + 1, beard: i === 0, pants: 0x3a3a2a },
+    barks: ['The salmon run is late this year.', 'Eirik\'s songs get longer every winter.', 'My father saw Hrodmar\'s ghost once. Or a very tall snowdrift.', 'Ulf can forge anything, if you bring him the salt.'],
+  })),
+  // ---- Ashvale
+  {
+    id: 'caddoc', rig: 'elder', name: 'Brother Caddoc', title: 'Wandering Priest', spot: 'caddoc', wander: 3,
+    look: { skin: 0xc68858, hair: 0x9a9a9a, hairStyle: 0, beard: true, cloth: 0x5a4a3a, pants: 0x3a2a20 },
+    barks: ['They are still here. Can you feel them?', 'Forty years. Forty years and the ash is still warm.', 'Rest, little ones. Rest.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('ashvale') === 30 ? 'The air has changed. It is lighter. You did it, didn\'t you?' : 'Peace, traveller. Few come to Ashvale. Fewer leave without nightmares.',
+        options: [
+          { text: 'The Reeve is gone, and I have the keepsakes.', next: 'done', if: (g) => g.quests.stage('ashvale') === 30 },
+          { text: 'What happened here?', next: 'story' },
+          { text: 'How can I help?', next: 'quest', if: (g) => g.quests.stage('ashvale') === 0 },
+          bye,
+        ],
+      },
+      story: {
+        text: 'A fever came to Ashvale. The Reeve, the man meant to protect them, barred the doors of the sick houses and set them alight, to save the rest. The fire took the rest too. He burned with them, in the chapel, and he has never stopped guarding his doors.',
+        options: [{ text: 'How can I help?', next: 'quest', if: (g) => g.quests.stage('ashvale') === 0 }, { text: 'That is terrible.', next: 'start' }],
+      },
+      quest: {
+        text: 'The dead hold on to small things. A toy, a locket. Gather four keepsakes from the ashes of the houses, and put down the Reeve in his chapel. Then I can say the rites, and they can finally go.',
+        options: [{ text: 'I\'ll do it.', end: true, do: (g) => g.quests.start('ashvale') }, bye],
+      },
+      done: {
+        text: 'Then let us begin. ... There. Did you hear it? Like a breath let out. Take this ring. It belonged to the Reeve\'s daughter. She would want someone kind to have it.',
+        options: [{ text: 'Rest well, Ashvale.', end: true, do: (g) => { g.inv.remove('ashvale_memento', 4); if (g.inv.count('reeve_seal')) g.inv.remove('reeve_seal', 1); g.quests.complete('ashvale', { gold: 200, xp: 480, items: [['ring_ashvale', 1]] }); } }],
+      },
+    },
+  },
   // ---- guards & villagers
   ...[0, 1, 2, 3, 4].map((i): NPCDef => ({
     id: `guard${i}`, name: 'Oakvale Guard', rig: 'guard', spot: `guard${i}`, wander: 1.5, guard: true,
@@ -721,4 +916,9 @@ export const RUMOURS = [
   'There\'s an old monastery south of Oakvale, Sunfall. Burned a century ago. They say the abbot still walks there.',
   'Pages of some old chronicle keep turning up in odd places. The archivist in Highcrest pays for them.',
   'The Mirefen bog moss makes the strongest healing draughts, if you can stand the smell.',
+  'Far to the north-east, past Thornwall, there\'s a hall called Frostholm. Hardy folk. They say their wells froze in summer.',
+  'A giant has made camp east of Saltmere. Takes a cow a week, and nobody dares say no.',
+  'Ashvale, in the far south-west, burned forty years back. They say the fires still glow at night.',
+  'Hunters in the north speak of a wolf called Greymaw, big as a horse.',
+  'Eirik the skald of Frostholm would sell his own boots for a bottle of Oakvale mead.',
 ];

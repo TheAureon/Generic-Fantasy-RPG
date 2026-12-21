@@ -72,6 +72,10 @@ export class Structures {
     this.blackwater();
     this.warcamp();
     this.wennCamp();
+    this.frostholm();
+    this.rimeholdEntrance();
+    this.ashvale();
+    this.giantsRest();
     this.scatterPots();
     this.wilds();
     this.signposts();
@@ -1199,6 +1203,267 @@ export class Structures {
     });
   }
 
+
+
+  // ============================================================ expansion 4: the frozen north
+  private frostholm() {
+    const FX = 600, FZ = -620;
+    const b = this.b;
+    const polar = (deg: number, r: number) => ({ x: FX + Math.cos((deg * Math.PI) / 180) * r, z: FZ + Math.sin((deg * Math.PI) / 180) * r });
+    const face = (x: number, z: number) => Math.atan2(FX - x, FZ - z);
+    const SNOW = 0xe8eef4, TIMBER = 0x5a4632, DARK = 0x3a2a1c;
+    const gate = Math.atan2(-530 - FZ, 560 - FX);
+    this.palisade(FX, FZ, 46, [gate], 0.11, 4.2);
+    // gate towers
+    for (const s of [-1, 1]) {
+      const a = gate + s * 0.15;
+      const tx = FX + Math.cos(a) * 46, tz = FZ + Math.sin(a) * 46, ty = this.h(tx, tz);
+      b.push(tx, ty, tz, 0);
+      for (const [px, pz] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) b.box(px, 3.2, pz, 0.35, 6.4, 0.35, DARK, 'solid');
+      b.box(0, 5.2, 0, 3.4, 0.3, 3.4, TIMBER, 'walk');
+      b.roof(0, 6.6, 0, 3.8, 3.8, 1.6, SNOW);
+      b.pop();
+      this.flame(tx, ty + 6, tz, 0.4);
+      this.lights.push({ x: tx, y: ty + 6.2, z: tz, color: 0xffa040, intensity: 2, dist: 14, flicker: true, night: true });
+    }
+    // ---- the Jarl's longhouse, across the square from the gate
+    const lp = polar((gate * 180) / Math.PI + 180, 22);
+    const lr = face(lp.x, lp.z);
+    const ly = this.h(lp.x, lp.z);
+    b.push(lp.x, ly, lp.z, lr);
+    b.box(0, 0.1, 0, 12, 1.2, 22, 0x6a6a68, 'walk');
+    b.box(0, 3.0, 0, 10, 5, 20, TIMBER, 'solid');
+    for (let i = -4; i <= 4; i++) b.box(5.05, 3.0, i * 2.2, 0.25, 5, 0.3, DARK);
+    for (let i = -4; i <= 4; i++) b.box(-5.05, 3.0, i * 2.2, 0.25, 5, 0.3, DARK);
+    b.roof(0, 5.5, 0, 21, 12.4, 4.6, 0x4a3a2a);
+    b.roof(0, 5.75, 0, 20.4, 12.8, 4.5, SNOW);
+    // carved gable posts with dragon heads
+    for (const sz of [-1, 1]) {
+      b.box(0, 9.2, sz * 10.4, 0.4, 3.6, 0.4, DARK);
+      b.box(0, 10.8, sz * 10.9, 0.35, 0.5, 1.2, DARK);
+      b.box(0, 10.5, sz * 11.4, 0.3, 0.3, 0.3, 0xd0a040, false, 0, true);
+    }
+    b.box(0, 2.2, 10.05, 2.6, 4, 0.2, 0x2a1a10);
+    b.box(0, 4.5, 10.1, 3.4, 0.5, 0.4, DARK);
+    for (const sx of [-1, 1]) b.box(sx * 2.6, 3.4, 10.1, 1.2, 3.2, 0.06, 0x2a4a7a);
+    for (let i = 0; i < 4; i++) b.box(0, 0.6 - i * 0.2, 11.2 + i * 0.7, 5 - i * 0.2, 0.3, 0.8, 0x7a7870, 'walk');
+    b.pop();
+    b.footprint(lp.x, lp.z, 15);
+    const lf = { x: lp.x + Math.sin(lr) * 14, z: lp.z + Math.cos(lr) * 14 };
+    this.spots.sigrun = { x: lf.x, z: lf.z, rot: lr };
+    for (const s of [-1, 1]) {
+      const bx = lf.x + Math.cos(lr) * s * 4, bz = lf.z - Math.sin(lr) * s * 4;
+      b.push(bx, this.h(bx, bz), bz, 0);
+      b.cyl(0, 0.6, 0, 0.45, 0.55, 1.2, DSTONE, 6, true);
+      b.pop();
+      this.flame(bx, this.h(bx, bz) + 1.25, bz, 0.5);
+      this.lights.push({ x: bx, y: this.h(bx, bz) + 2, z: bz, color: 0xffa040, intensity: 2.3, dist: 12, flicker: true, night: true });
+    }
+    this.chests.push({ id: 'frostholm_chest', name: 'Jarl\'s Coffer', x: lf.x + Math.cos(lr) * 2, y: this.h(lf.x, lf.z), z: lf.z - Math.sin(lr) * 2 - Math.cos(lr) * 1.5, rot: lr,
+      items: [{ id: 'frost_mead', qty: 2 }, { id: 'potion_health', qty: 1 }], gold: 60 });
+    // ---- homes with snowy roofs
+    const g0 = (gate * 180) / Math.PI;
+    const homes: [number, number][] = [[g0 + 50, 30], [g0 + 85, 33], [g0 + 120, 32], [g0 - 50, 30], [g0 - 85, 33], [g0 - 125, 31]];
+    homes.forEach(([a, r], i) => {
+      const p = polar(a, r);
+      if (this.terrain.roadDistanceAt(p.x, p.z) < 5 || this.blocked(p.x, p.z)) return;
+      this.cottage(p.x, p.z, face(p.x, p.z), 7 + (i % 2), 6, SNOW, i % 2 ? 0x7a6650 : 0x8a7458);
+    });
+    // ---- mead hall (the skald's)
+    const mp = polar(g0 + 155, 30);
+    this.cottage(mp.x, mp.z, face(mp.x, mp.z), 11, 8, SNOW, 0x6a5440, 1);
+    const mr = face(mp.x, mp.z);
+    this.spots.eirik = { x: mp.x + Math.sin(mr) * 6.5, z: mp.z + Math.cos(mr) * 6.5, rot: mr };
+    this.lamp(mp.x + Math.sin(mr) * 5 + Math.cos(mr) * 3, mp.z + Math.cos(mr) * 5 - Math.sin(mr) * 3);
+    for (let i = 0; i < 4; i++) this.barrel(mp.x + Math.sin(mr) * 5 - Math.cos(mr) * (3 + i * 0.9), mp.z + Math.cos(mr) * 5 + Math.sin(mr) * (3 + i * 0.9));
+    // ---- forge
+    const fp = polar(g0 - 155, 26);
+    this.forge(fp.x, fp.z, face(fp.x, fp.z));
+    const fr = face(fp.x, fp.z);
+    this.spots.ulf = { x: fp.x + Math.sin(fr) * 2.5, z: fp.z + Math.cos(fr) * 2.5, rot: fr };
+    this.stations.push({ id: 'station_forge_fh', kind: 'forge', x: fp.x, y: this.h(fp.x, fp.z), z: fp.z });
+    // ---- hunter's yard: tent, drying racks, pelts
+    const hp = polar(g0 + 30, 18);
+    this.tent(hp.x, hp.z, face(hp.x, hp.z) + Math.PI, 0x7a6a5a);
+    this.spots.ragna = { x: hp.x + Math.sin(face(hp.x, hp.z)) * 3, z: hp.z + Math.cos(face(hp.x, hp.z)) * 3, rot: face(hp.x, hp.z) };
+    for (let i = 0; i < 2; i++) {
+      const rx = hp.x + Math.cos(face(hp.x, hp.z)) * (3.5 + i * 2.4), rz = hp.z - Math.sin(face(hp.x, hp.z)) * (3.5 + i * 2.4), ry = this.h(rx, rz);
+      b.push(rx, ry, rz, face(hp.x, hp.z));
+      b.box(-0.9, 1, 0, 0.1, 2, 0.1, DARK); b.box(0.9, 1, 0, 0.1, 2, 0.1, DARK); b.box(0, 1.9, 0, 1.9, 0.08, 0.08, DARK);
+      b.box(-0.35, 1.4, 0, 0.6, 0.9, 0.04, i ? 0xd8dce0 : 0x8a6a4a); b.box(0.4, 1.45, 0, 0.55, 0.8, 0.04, 0x6a5a4a);
+      b.pop();
+    }
+    // ---- central fire, market stall and lamps
+    this.campfire(FX, FZ, 3);
+    this.stations.push({ id: 'station_cooking_fh', kind: 'cooking', x: FX, y: this.h(FX, FZ), z: FZ });
+    const st = polar(g0 - 30, 14), sr = face(st.x, st.z), sy = this.h(st.x, st.z);
+    b.push(st.x, sy, st.z, sr);
+    for (const sx of [-1.4, 1.4]) for (const sz of [-0.9, 0.9]) b.box(sx, 1.2, sz, 0.12, 2.4, 0.12, DARK);
+    b.box(0, 0.9, 0.6, 3, 0.12, 1, TIMBER, 'solid');
+    b.roof(0, 2.4, 0, 3.4, 2.4, 0.8, 0x2a4a7a);
+    b.box(-0.6, 1.05, 0.6, 0.6, 0.2, 0.4, 0xe08060); b.box(0.6, 1.05, 0.6, 0.6, 0.2, 0.4, 0xd8dce0);
+    b.pop();
+    this.spots.fhfolk = { x: FX + 6, z: FZ + 4, rot: 0 };
+    for (const [dx, dz] of [[10, -8], [-10, 8], [16, 16], [-16, -6], [20, -18], [-20, 18]]) this.lamp(FX + dx, FZ + dz);
+    this.crate(st.x + 2.5, st.z + 1); this.crate(st.x + 3.2, st.z + 2, 0.8, 0.5);
+    // guards and captain
+    const gp = (a: number, r: number) => ({ x: FX + Math.cos(a) * r, z: FZ + Math.sin(a) * r });
+    this.spots.fhguard0 = { ...gp(gate + 0.09, 42), rot: 0 };
+    this.spots.fhguard1 = { ...gp(gate - 0.09, 42), rot: 0 };
+    this.spots.fhguard2 = { ...gp(gate + Math.PI * 0.6, 30), rot: 0 };
+    this.spots.torvald = { ...gp(gate + 0.5, 30), rot: 0 };
+    this.villagePoints.push(new THREE.Vector3(FX, 0, FZ));
+    b.footprint(FX, FZ, 48);
+    // the rimebound dead creep down from the barrow at night; Greymaw's pack roams the snowfields
+    for (const [x, z] of [[520, -560], [650, -540], [430, -600], [560, -700]] as [number, number][]) this.spawns.push({ type: 'frost_wight', x, z, night: true, group: `rimenight_${x}`, leash: 50 });
+    this.spawns.push({ type: 'greymaw', x: 470, z: -720, unique: 'greymaw', group: 'greymawpack', leash: 60 });
+    for (const [dx, dz] of [[8, 5], [-7, 6], [5, -8]]) this.spawns.push({ type: 'ice_wolf', x: 470 + dx, z: -720 + dz, group: 'greymawpack', leash: 60 });
+  }
+
+  private rimeholdEntrance() {
+    const RX = 220, RZ = -600;
+    const y = this.h(RX, RZ);
+    const b = this.b;
+    b.push(RX, y, RZ, 0);
+    b.add(new THREE.IcosahedronGeometry(13, 1), 0xc8d4e0, 0, 0, -13, 0, 0, 0, false, [1.5, 0.85, 1.2]);
+    // a long low barrow-hall front of black stone, rimed with ice
+    b.box(0, 3.2, 0, 11, 6.4, 2.2, 0x4a4e56, 'solid');
+    b.roof(0, 6.4, 0, 2.6, 13, 2.6, 0xd8e4f0);
+    for (const s of [-1, 1]) {
+      b.box(s * 4.2, 3.6, 1.4, 1.4, 7.2, 1.4, 0x3a3e46, 'solid');
+      b.cone(s * 4.2, 8.2, 1.4, 0.9, 2, 0xd8e4f0, 6);
+    }
+    b.box(0, 2.6, 1.15, 3.6, 5, 0.2, 0x101418);
+    b.box(0, 2.3, 1.25, 2.8, 4.4, 0.1, 0x3a4a5a);
+    b.box(0, 5.4, 1.3, 1.2, 1.2, 0.06, 0x80d8ff, false, Math.PI / 4, true);
+    for (let i = 0; i < 4; i++) b.box(0, -0.3 + i * 0.22, 2.6 + (3 - i) * 0.9, 6, 0.5, 1, 0x5a5e66, 'walk');
+    b.pop();
+    this.b.col.addCircle(RX, RZ - 13, 16, y - 5, y + 11);
+    this.doors.push({ id: 'rimehold_enter', name: 'Rimehold Barrow', verb: 'Enter', x: RX, y, z: RZ + 1.6 });
+    // standing stones down the approach, with cold blue fires
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
+      const x = RX + s * 5.5, z = RZ + 7 + i * 5, sy = this.h(x, z);
+      b.push(x, sy, z, s * 0.1);
+      b.box(0, 1.4, 0, 0.9, 2.8 + (i % 2) * 0.6, 0.6, 0x5a5e66, 'solid');
+      b.pop();
+      if (i === 0) {
+        this.flame(x, sy + 3.2, z, 0.45);
+        this.lights.push({ x, y: sy + 3.4, z, color: 0x60c0ff, intensity: 2.2, dist: 14, flicker: true, night: false });
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = this.rng.range(0, Math.PI * 2), r = this.rng.range(10, 24);
+      const x = RX + Math.cos(a) * r, z = RZ + Math.sin(a) * r;
+      if (z < RZ - 4) continue;
+      b.rock(x, this.h(x, z), z, this.rng.range(0.5, 1.4), 0xb8c4d0);
+    }
+    b.footprint(RX, RZ, 24);
+    const S = (type: EnemyType, dx: number, dz: number) => this.spawns.push({ type, x: RX + dx, z: RZ + dz, group: 'rimeholdgate', leash: 35 });
+    S('frost_wight', -5, 14); S('frost_wight', 5, 16); S('rime_archer', 0, 24);
+  }
+
+  private ashvale() {
+    const AX = -560, AZ = 600;
+    const b = this.b;
+    const polar = (deg: number, r: number) => ({ x: AX + Math.cos((deg * Math.PI) / 180) * r, z: AZ + Math.sin((deg * Math.PI) / 180) * r });
+    const face = (x: number, z: number) => Math.atan2(AX - x, AZ - z);
+    const CHAR = 0x2a2420, BURNT = 0x3a3430;
+    // burned-out houses: blackened shells, fallen beams, no roofs
+    const homes: [number, number][] = [[20, 22], [80, 24], [140, 22], [200, 25], [260, 23], [320, 21]];
+    const fronts: { x: number; z: number }[] = [];
+    homes.forEach(([a, r], i) => {
+      const p = polar(a, r);
+      const rot = face(p.x, p.z);
+      const y = this.h(p.x, p.z);
+      b.push(p.x, y, p.z, rot);
+      const w = 7, d = 5.5;
+      b.box(0, 0.15, 0, w + 0.4, 0.3, d + 0.4, 0x4a4440, 'walk');
+      b.box(-w / 2, 1.2, 0, 0.35, 2.4 - (i % 3) * 0.4, d, BURNT, 'solid');
+      b.box(w / 2, 0.9, 0, 0.35, 1.8, d, BURNT, 'solid');
+      b.box(0, 1.4, -d / 2, w, 2.8, 0.35, BURNT, 'solid');
+      b.box(-2.2, 0.8, d / 2, 2.4, 1.6, 0.35, BURNT, 'solid');
+      b.box(2.4, 1.3, d / 2, 2.2, 2.6, 0.35, BURNT, 'solid');
+      for (const [cx, cz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2]]) b.box(cx, 2.2, cz, 0.35, 4.4 - (i % 2), 0.35, CHAR);
+      b.box(0.5, 0.5, 0.4, 0.25, 0.25, 6, CHAR, false, 0.5);
+      b.box(-1, 1.1, -0.6, 0.25, 0.25, 5, CHAR, false, -0.3);
+      b.pop();
+      b.footprint(p.x, p.z, 5);
+      fronts.push({ x: p.x + Math.sin(rot) * 0.5, z: p.z + Math.cos(rot) * 0.5 });
+      if (i % 2 === 0) { this.flame(p.x + Math.sin(rot) * -1.5, y + 0.3, p.z + Math.cos(rot) * -1.5, 0.35); this.lights.push({ x: p.x, y: y + 1, z: p.z, color: 0xff5010, intensity: 1.4, dist: 8, flicker: true, night: true }); }
+    });
+    // four keepsakes in the ashes
+    [0, 2, 3, 5].forEach((hi, k) => {
+      const f = fronts[hi];
+      this.pickups.push({ id: `ashvale_memento${k}`, item: 'ashvale_memento', qty: 1, x: f.x, y: this.h(f.x, f.z) + 0.35, z: f.z });
+    });
+    // the chapel, half-collapsed, where the Reeve keeps his vigil
+    const cy = this.h(AX, AZ);
+    b.push(AX, cy, AZ, 0.4);
+    b.box(0, 0.2, 0, 9, 0.4, 13, 0x5a5450, 'walk');
+    b.box(-4.3, 2.6, 0, 0.5, 5.2, 12, BURNT, 'solid');
+    b.box(4.3, 1.6, -2, 0.5, 3.2, 8, BURNT, 'solid');
+    b.box(0, 3.6, -6.3, 9, 7.2, 0.5, BURNT, 'solid');
+    b.box(0, 8.6, -6.3, 2.6, 3, 0.5, BURNT);
+    b.box(0, 8.4, -6.3, 1.2, 1.2, 0.6, 0x101010);
+    b.box(-2, 0.6, -4.6, 3, 1.2, 1, 0x6a6460, 'walk');
+    b.pop();
+    b.footprint(AX, AZ, 10);
+    this.lights.push({ x: AX, y: cy + 3, z: AZ, color: 0xff6020, intensity: 2.2, dist: 16, flicker: true, night: true });
+    // Brother Caddoc keeps a lonely camp by the road in
+    const cp = polar(-35, 34), cr = face(cp.x, cp.z);
+    this.tent(cp.x, cp.z, cr + Math.PI, 0x6a5a4a);
+    this.campfire(cp.x + Math.sin(cr) * 3, cp.z + Math.cos(cr) * 3, 2.4);
+    this.spots.caddoc = { x: cp.x + Math.sin(cr) * 5, z: cp.z + Math.cos(cr) * 5, rot: cr };
+    // dead trees
+    for (let i = 0; i < 12; i++) {
+      const a = this.rng.range(0, Math.PI * 2), r = this.rng.range(14, 34);
+      const x = AX + Math.cos(a) * r, z = AZ + Math.sin(a) * r, y = this.h(x, z);
+      if (this.blocked(x, z)) continue;
+      b.push(x, y, z, a);
+      b.cyl(0, 2, 0, 0.12, 0.25, 4, CHAR, 5, true);
+      b.box(0.5, 3, 0, 1.2, 0.12, 0.12, CHAR, false, 0.6);
+      b.box(-0.4, 2.4, 0.1, 0.9, 0.1, 0.1, CHAR, false, -0.8);
+      b.pop();
+    }
+    b.footprint(AX, AZ, 38);
+    for (const [a, r, night] of [[40, 16, false], [170, 18, false], [250, 14, true], [300, 26, true], [100, 30, true]] as [number, number, boolean][]) {
+      const p = polar(a, r);
+      this.spawns.push({ type: 'ash_wraith', x: p.x, z: p.z, night, group: `ashvale_${a}`, leash: 35 });
+    }
+    this.spawns.push({ type: 'ashen_reeve', x: AX, z: AZ - 2, unique: 'reeve', group: 'ashvalereeve', leash: 30 });
+  }
+
+  private giantsRest() {
+    const GX = 640, GZ = 280;
+    const b = this.b;
+    const y = this.h(GX, GZ);
+    // a giant's hearth: ring of boulders, a spit big enough for a cow
+    b.push(GX, y, GZ, 0);
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; b.rock(Math.cos(a) * 3.2, 0.3, Math.sin(a) * 3.2, 0.8, 0x6a6660, true); }
+    b.box(0, 0.1, 0, 4.6, 0.2, 4.6, 0x1a1410);
+    for (const s of [-1, 1]) { b.box(s * 3.6, 2.2, 0, 0.4, 4.4, 0.4, DARKWOOD, 'solid', s * 0.2); }
+    b.box(0, 4.1, 0, 8, 0.3, 0.3, DARKWOOD);
+    b.box(0, 3.4, 0, 2.6, 1.3, 1.2, 0x8a4a2a);
+    // fur bed and a lean-to of whole tree trunks
+    b.box(-9, 0.3, -6, 7, 0.6, 4, 0x6a5a48, 'walk', 0.3);
+    for (let i = 0; i < 6; i++) b.add(new THREE.CylinderGeometry(0.35, 0.45, 11, 6), 0x5a4030, -9 + (i - 2.5) * 1.3, 3.2, -9, -0.6, 0.3, 0);
+    // bone piles
+    for (let i = 0; i < 9; i++) b.rock(6 + (i % 3) * 1.4, 0.2, 5 + Math.floor(i / 3) * 1.2, 0.35, 0xe8e0c8, false);
+    for (let i = 0; i < 5; i++) b.box(8 + i * 0.4, 0.3, 8, 2.2, 0.18, 0.18, 0xe8e0c8, false, i * 0.7);
+    // a cage, empty but for a ruined cart wheel
+    b.push(9, 0, -7, 0.4);
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; b.box(Math.cos(a) * 1.4, 1.4, Math.sin(a) * 1.4, 0.12, 2.8, 0.12, DARKWOOD, 'solid'); }
+    b.roof(0, 2.8, 0, 3.2, 3.2, 0.8, 0x5a4a32);
+    b.pop();
+    b.pop();
+    this.flame(GX, y + 0.5, GZ, 1.0);
+    this.lights.push({ x: GX, y: y + 2, z: GZ, color: 0xff8030, intensity: 3, dist: 20, flicker: true, night: false });
+    this.chests.push({ id: 'giant_hoard', name: 'Giant\'s Hoard', x: GX - 8, y: this.h(GX - 8, GZ - 3), z: GZ - 3, rot: 0.5,
+      items: [{ id: 'cheese', qty: 4 }, { id: 'giant_toe', qty: 1 }, { id: 'potion_health', qty: 2 }], gold: 180 });
+    this.pickups.push({ id: 'crystal_giantsrest', item: 'heart_crystal', qty: 1, x: GX - 9, y: this.h(GX - 9, GZ - 6) + 0.7, z: GZ - 6 });
+    b.footprint(GX, GZ, 18);
+    this.spawns.push({ type: 'giant', x: GX + 4, z: GZ + 3, unique: 'grumbold', group: 'grumbold', leash: 40 });
+  }
 
   // ============================================================ the wilds
   /**

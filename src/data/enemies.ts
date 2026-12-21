@@ -8,7 +8,8 @@ export type EnemyType =
   | 'deer' | 'stag' | 'fox'
   | 'zombie' | 'ghost' | 'vessa' | 'wyvern'
   | 'goblin' | 'goblin_shaman' | 'snagtooth' | 'imp' | 'cinder_demon' | 'malgrath'
-  | 'pale_knight' | 'pale_king' | 'sun_warden' | 'orc' | 'orc_warlord' | 'bog_lurker' | 'mire_hag' | 'smuggler' | 'smuggler_captain';
+  | 'pale_knight' | 'pale_king' | 'sun_warden' | 'orc' | 'orc_warlord' | 'bog_lurker' | 'mire_hag' | 'smuggler' | 'smuggler_captain'
+  | 'frost_wight' | 'rime_archer' | 'rime_king' | 'greymaw' | 'giant' | 'ash_wraith' | 'ashen_reeve';
 
 export interface LootEntry { id: string; chance: number; min?: number; max?: number }
 
@@ -163,4 +164,28 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   smuggler_captain: { rig: 'smuggler_captain', id: 'smuggler_captain', name: 'Black Tam', model: 'humanoid', health: 380, damage: 22, speed: 5.4, attackRange: 2.3, attackTime: 0.7, cooldown: 0.9,
     sight: 28, xp: 300, armor: 18, boss: true, loot: [{ id: 'odo_ledger', chance: 1 }, { id: 'shadowfang', chance: 1 }, { id: 'potion_shadow', chance: 1, min: 2, max: 2 }], gold: [150, 240],
     look: { cloth: 0x5a1a1a, pants: 0x1a1a1a, hair: 0x101010, hairStyle: 4, beard: true }, weapon: 'iron_dagger', radius: 0.45, poise: 0.55 },
+  // ---------------------------------------------------------- expansion 4: the frozen north
+  frost_wight: { rig: 'frost_wight', id: 'frost_wight', name: 'Rimebound Wight', model: 'humanoid', health: 135, damage: 17, speed: 4.1, attackRange: 2.5, attackTime: 1.0, cooldown: 1.3,
+    sight: 26, xp: 60, armor: 20, undead: true, frost: true, loot: [{ id: 'bone_dust', chance: 0.6 }, { id: 'frost_salt', chance: 0.35 }, { id: 'potion_health_minor', chance: 0.25 }], gold: [8, 30],
+    look: { skeleton: true, skin: 0xc8dcf0, thin: 0.8, eyeGlow: 0x80d8ff }, weapon: 'steel_axe', shield: 'iron_shield', helmet: 'iron_helmet', radius: 0.45, poise: 0.45 },
+  rime_archer: { rig: 'rime_archer', id: 'rime_archer', name: 'Rimebound Archer', model: 'humanoid', health: 60, damage: 13, speed: 3.9, attackRange: 26, attackTime: 1.3, cooldown: 1.8,
+    sight: 28, xp: 35, armor: 6, ranged: true, undead: true, frost: true, loot: [{ id: 'bone_dust', chance: 0.7 }, { id: 'steel_arrow', chance: 0.6, min: 2, max: 6 }, { id: 'frost_salt', chance: 0.15 }], gold: [2, 12],
+    look: { skeleton: true, skin: 0xc8dcf0, thin: 0.55, eyeGlow: 0x80d8ff }, weapon: 'long_bow', radius: 0.35, poise: 0 },
+  rime_king: { rig: 'rime_king', id: 'rime_king', name: 'Hrodmar the Rimebound', model: 'humanoid', health: 1000, damage: 34, speed: 4.3, attackRange: 3.4, attackTime: 1.2, cooldown: 1.15,
+    sight: 32, xp: 900, armor: 36, undead: true, boss: true, frost: true,
+    loot: [{ id: 'winterhowl', chance: 1 }, { id: 'rime_crown', chance: 1 }, { id: 'frost_salt', chance: 1, min: 3, max: 4 }, { id: 'potion_health', chance: 1, min: 2, max: 2 }], gold: [320, 480],
+    look: { skeleton: true, skin: 0xb0d0f0, thin: 0.95, eyeGlow: 0x60d0ff, scale: 1.45 }, weapon: 'steel_greatsword', helmet: 'horned_helm', radius: 0.75, poise: 0.9 },
+  greymaw: { rig: 'greymaw', id: 'greymaw', name: 'Greymaw', model: 'wolf', health: 420, damage: 22, speed: 7.2, attackRange: 2.4, attackTime: 0.7, cooldown: 1.0,
+    sight: 30, xp: 380, armor: 14, boss: true, frost: true, loot: [{ id: 'greymaw_pelt', chance: 1 }, { id: 'wolf_pelt', chance: 1, min: 2, max: 3 }], gold: [0, 0],
+    color: 0x8a909a, scale: 1.7, radius: 0.95, poise: 0.6 },
+  giant: { rig: 'giant', id: 'giant', name: 'Old Grumbold', model: 'humanoid', health: 1100, damage: 40, speed: 3.8, attackRange: 4.4, attackTime: 1.5, cooldown: 1.7,
+    sight: 30, xp: 850, armor: 22, boss: true, loot: [{ id: 'grumbolds_toll', chance: 1 }, { id: 'giant_toe', chance: 1, min: 1, max: 2 }, { id: 'gold_ingot', chance: 1, min: 2, max: 3 }], gold: [120, 220],
+    look: { skin: 0xb09a80, cloth: 0x6a5a40, pants: 0x4a3a2a, scale: 2 }, radius: 1.3, poise: 0.95 },
+  ash_wraith: { rig: 'ash_wraith', id: 'ash_wraith', name: 'Ash Wraith', model: 'humanoid', health: 70, damage: 13, speed: 5.0, attackRange: 18, attackTime: 1.0, cooldown: 2.0,
+    sight: 24, xp: 45, armor: 2, undead: true, ranged: true, caster: 'firebolt', loot: [{ id: 'ectoplasm', chance: 0.6 }, { id: 'ember_core', chance: 0.08 }], gold: [0, 10],
+    look: { skeleton: true, skin: 0xffb080, thin: 0.6, eyeGlow: 0xff6020 }, radius: 0.4, poise: 0.1 },
+  ashen_reeve: { rig: 'ashen_reeve', id: 'ashen_reeve', name: 'The Ashen Reeve', model: 'humanoid', health: 520, damage: 24, speed: 4.6, attackRange: 20, attackTime: 1.0, cooldown: 1.3,
+    sight: 30, xp: 460, armor: 10, undead: true, boss: true, ranged: true, caster: 'firebolt',
+    loot: [{ id: 'reeve_seal', chance: 1 }, { id: 'ectoplasm', chance: 1, min: 3, max: 4 }, { id: 'ember_core', chance: 1 }], gold: [80, 150],
+    look: { skeleton: true, skin: 0xffa060, thin: 0.6, eyeGlow: 0xff4010 }, radius: 0.5, poise: 0.55 },
 };
