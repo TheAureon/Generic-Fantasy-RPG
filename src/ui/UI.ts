@@ -134,7 +134,7 @@ export class UI {
           <button class="btn" data-a="settings">Settings</button>
           <button class="btn" data-a="credits">Credits</button>
         </div>
-        <div class="foot">Click to begin · Best with headphones</div>
+        <div class="foot">${this.g.touch ? 'Tap to begin' : 'Click to begin'} · Best with headphones</div>
       </div>`);
     this.bind({
       continue: () => { this.g.audio.init(); this.g.loadGame(); },
@@ -199,7 +199,7 @@ export class UI {
           <button class="btn small" data-a="rand">Randomise</button>
           <button class="btn small" data-a="go" style="margin-left:auto;color:var(--gold)">Begin Your Journey ›</button>
         </div>
-        <div class="hint">Drag with the mouse to rotate.</div>
+        <div class="hint">${this.g.touch ? 'Drag on the character to rotate.' : 'Drag with the mouse to rotate.'}</div>
       </div>`);
     const nameIn = this.layer.querySelector<HTMLInputElement>('#cname')!;
     nameIn.addEventListener('input', () => { s.name = nameIn.value; });
@@ -257,7 +257,13 @@ export class UI {
   }
 
   openControls(back: () => void) {
-    const rows = [
+    const rows = this.g.touch ? [
+      ['Left side', 'Drag to move (push further to run)'], ['Right side', 'Drag to look'], ['⚔', 'Attack (hold: power attack) / draw bow'],
+      ['⛉', 'Block (tap just before a hit to parry) / aim'], ['⤒', 'Jump / glide (in mid-air)'], ['↻', 'Dodge roll'], ['✦', 'Cast selected spell'],
+      ['»', 'Sprint (until you let go of the stick)'], ['◐', 'Sneak'], ['Use', 'Interact / talk / loot (lights up when near)'],
+      ['Hotbar', 'Tap a slot to equip, use or cast it'], ['◎', 'Lock on to target'], ['👁', 'First / third person'],
+      ['Bag · Map · Quests', 'Open the journal (tap the map to fast travel)'], ['❚❚', 'Pause, save and settings'],
+    ] : [
       ['W A S D', 'Move'], ['Mouse', 'Look'], ['Shift', 'Sprint'], ['Space', 'Jump / glide (in mid-air)'], ['C / Ctrl', 'Sneak'], ['Q / Alt', 'Dodge roll'],
       ['LMB', 'Attack (hold: power attack) / draw bow'], ['RMB', 'Block (tap just before a hit to parry) / aim'], ['F', 'Cast selected spell'],
       ['1–5', 'Hotbar: 1 melee, 2 staff, 3 bow, 4–5 items'], ['6–0', 'Cast the spell on that key'], ['E', 'Interact / talk / loot'], ['Z / MMB', 'Lock on to target'], ['V / Wheel', 'Toggle first / third person, zoom'],
@@ -265,7 +271,7 @@ export class UI {
       ['T', 'Wait'], ['F5 / F9', 'Quick save / quick load'], ['R', 'Take all (when looting)'], ['Esc', 'Pause'],
     ];
     this.open(this.mode === 'main' ? 'main' : 'pause', `
-      <div class="overlay"><div class="panel" style="width:min(760px,92vw)">
+      <div class="overlay"><div class="panel" style="width:min(760px,94vw)">
         <h2>Controls</h2>
         <div class="controls">${rows.map(([k, v]) => `<div><kbd>${k}</kbd>${v}</div>`).join('')}</div>
         <p class="hint">Tip: sneak attacks deal triple damage. Trolls fear fire. Undead are weak to fire too.</p>
@@ -279,7 +285,7 @@ export class UI {
     this.open(this.mode === 'main' ? 'main' : 'pause', `
       <div class="overlay"><div class="panel" style="width:min(560px,92vw)">
         <h2>Settings</h2>
-        <div class="setting">Mouse sensitivity <input type="range" min="0.2" max="3" step="0.05" value="${s.sensitivity}" data-s="sensitivity"></div>
+        <div class="setting">${this.g.touch ? 'Look sensitivity' : 'Mouse sensitivity'} <input type="range" min="0.2" max="3" step="0.05" value="${s.sensitivity}" data-s="sensitivity"></div>
         <div class="setting">Field of view <input type="range" min="55" max="100" step="1" value="${s.fov}" data-s="fov"></div>
         <div class="setting">Master volume <input type="range" min="0" max="1" step="0.05" value="${s.volume}" data-s="volume"></div>
         <div class="setting">Music volume <input type="range" min="0" max="1" step="0.05" value="${s.music}" data-s="music"></div>
@@ -310,11 +316,11 @@ export class UI {
     this.open('journal', `
       <div class="overlay"><div class="panel journal">
         <div class="tabs">${tabs.map(([id, n]) => `<div class="tab ${id === tab ? 'sel' : ''}" data-a="tab" data-v="${id}">${n}</div>`).join('')}
-          <div style="margin-left:auto;padding:12px 20px" class="gold cinzel">${this.g.inv.gold} gold</div></div>
+          <div style="margin-left:auto;padding:12px 20px" class="gold cinzel">${this.g.inv.gold} gold</div><div class="tab jclose" data-a="close" title="Close">✕</div></div>
         <div class="tabbody" id="tb"></div>
         <div class="foothelp" id="fh"></div>
       </div></div>`);
-    this.bind({ tab: (b) => this.openJournal(b.dataset.v!) });
+    this.bind({ tab: (b) => this.openJournal(b.dataset.v!), close: () => this.close() });
     this.renderTab();
   }
 
@@ -408,6 +414,18 @@ export class UI {
   }
 
   private hotbarButtons(d: ItemDef) {
+    return this.touchItemButtons(d) + this.hotbarSlots(d);
+  }
+
+  /** touch screens have no hover or right-click: tap selects, these buttons act */
+  private touchItemButtons(d: ItemDef) {
+    if (!this.g.touch) return '';
+    const gear = d.weapon || d.armor || d.shield || d.jewelry || d.type === 'ammo';
+    const verb = gear ? (this.g.inv.isEquipped(d.id) && d.type !== 'ammo' ? 'Unequip' : 'Equip') : d.effect ? 'Use' : d.tome ? 'Read' : '';
+    return `<div style="margin-top:12px;display:flex;gap:8px">${verb ? `<button class="btn small" data-iuse="${d.id}">${verb}</button>` : ''}${d.type === 'quest' ? '' : `<button class="btn small" data-idrop="${d.id}">Drop</button>`}</div>`;
+  }
+
+  private hotbarSlots(d: ItemDef) {
     const inv = this.g.inv;
     if (d.type === 'quest' || d.type === 'misc') return '';
     if (d.weapon) {
@@ -436,10 +454,16 @@ export class UI {
         <div style="margin-top:18px" class="stat">Carry weight <b style="color:${this.g.player.overEncumbered ? '#f88' : ''}">${Math.round(inv.weight)} / ${Math.round(this.g.player.carryMax)}</b></div>
         <div class="stat">Armour rating <b>${this.g.stats.armorRating}</b></div>
       </div>`;
-    fh.innerHTML = '<span>Click: use / equip</span><span>Hover + 4-5: put on hotbar</span><span>Right-click: drop</span><span>Tab: close</span>';
+    fh.innerHTML = this.g.touch ? '<span>Tap an item, then use, drop or put it on the hotbar</span>'
+      : '<span>Click: use / equip</span><span>Hover + 4-5: put on hotbar</span><span>Right-click: drop</span><span>Tab: close</span>';
     tb.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-hot]');
+      const t = e.target as HTMLElement;
+      const b = t.closest<HTMLElement>('[data-hot]');
       if (b) this.toHotbar(b.dataset.hot!, b.dataset.slot ? +b.dataset.slot : undefined);
+      const u = t.closest<HTMLElement>('[data-iuse]');
+      if (u) { this.g.useItem(u.dataset.iuse!); this.selItem = u.dataset.iuse!; this.openJournal('items'); }
+      const dr = t.closest<HTMLElement>('[data-idrop]');
+      if (dr) { this.g.dropItem(dr.dataset.idrop!); this.openJournal('items'); }
     });
     tb.querySelectorAll<HTMLElement>('[data-a=cat]').forEach((b) => b.addEventListener('click', () => { this.cat = b.dataset.v!; this.renderTab(); }));
     tb.querySelectorAll<HTMLElement>('[data-a=use]').forEach((b) => {
@@ -449,7 +473,11 @@ export class UI {
         const det = tb.querySelector<HTMLElement>('.detail')!;
         det.innerHTML = `<h3>${nm(d)}</h3>${this.itemStats(d)}${this.hotbarButtons(d)}<div style="margin-top:18px" class="stat">Carry weight <b>${Math.round(inv.weight)} / ${Math.round(this.g.player.carryMax)}</b></div><div class="stat">Armour rating <b>${this.g.stats.armorRating}</b></div>`;
       });
-      b.addEventListener('click', () => { this.g.useItem(b.dataset.v!); this.selItem = b.dataset.v!; this.openJournal('items'); });
+      b.addEventListener('click', () => {
+        if (!this.g.touch) this.g.useItem(b.dataset.v!);
+        this.selItem = b.dataset.v!;
+        this.openJournal('items');
+      });
       b.addEventListener('contextmenu', (e) => { e.preventDefault(); this.g.dropItem(b.dataset.v!); this.openJournal('items'); });
     });
   }
@@ -484,7 +512,8 @@ export class UI {
         <div style="margin-top:12px" class="hint">Spell key: ${[6, 7, 8, 9, 0].map((k, i) => `<button class="btn small" data-sk="${i}" style="${st.spellbar[i] === sel ? 'color:var(--gold);border-color:var(--gold)' : ''}">${k}</button>`).join(' ')}</div>` : ''}
         <div class="stat" style="margin-top:16px">Magicka <b>${Math.round(st.magicka)} / ${st.maxMagicka}</b></div>
       </div>`;
-    fh.innerHTML = '<span>Click: select / ready spell</span><span>Hover + 6-0: assign key</span><span>6-0: cast in game · F: recast readied</span>';
+    fh.innerHTML = this.g.touch ? '<span>Tap: select / ready spell</span><span>Pick a spell, then a key below to put it on the spell bar</span>'
+      : '<span>Click: select / ready spell</span><span>Hover + 6-0: assign key</span><span>6-0: cast in game · F: recast readied</span>';
     tb.querySelectorAll<HTMLElement>('.irow').forEach((b) => {
       b.addEventListener('mouseenter', () => { this.selSpell = b.dataset.v as SpellId; });
       b.addEventListener('click', () => { st.activeSpell = b.dataset.v as SpellId; this.selSpell = st.activeSpell; this.openJournal('magic'); });
@@ -575,7 +604,7 @@ export class UI {
         <h3>Next goals</h3>
         ${G.nextGoals().map((l) => `<div class="obj">◇ ${esc(l)}</div>`).join('')}
       </div>`;
-    fh.innerHTML = '<span>Deeds follow your real calendar and reset at midnight. Press O to open this page.</span>';
+    fh.innerHTML = `<span>Deeds follow your real calendar and reset at midnight. ${this.g.touch ? '' : 'Press O to open this page.'}</span>`;
   }
 
   private renderCodex(tb: HTMLElement, fh: HTMLElement) {
@@ -686,7 +715,7 @@ export class UI {
     ctx.fillStyle = '#ff4040'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(6, 7); ctx.lineTo(0, 3); ctx.lineTo(-6, 7); ctx.closePath(); ctx.stroke(); ctx.fill();
     ctx.restore();
-    fh.innerHTML = '<span>Click a discovered location to fast travel.</span><span>M: close</span>';
+    fh.innerHTML = this.g.touch ? '<span>Tap a discovered location to fast travel.</span>' : '<span>Click a discovered location to fast travel.</span><span>M: close</span>';
     cv.addEventListener('click', (e) => {
       const r = cv.getBoundingClientRect();
       const mx = ((e.clientX - r.left) / r.width) * size, my = ((e.clientY - r.top) / r.height) * size;

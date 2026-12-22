@@ -320,3 +320,123 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; letter-spacing: 0.0
 .journal .list h3 { font-size: 17px; color: var(--ink); margin: 0 0 10px; display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 5px; border-bottom: 1px solid var(--line); }
 .dim { color: var(--ink-dim); }
 #hud .compass .treasure { color: #ff6040 !important; font-weight: 700; }
+
+/* ------------------------------------------------------------ touch / mobile */
+html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+body.touch { touch-action: none; -webkit-user-select: none; user-select: none; }
+body.touch .panel, body.touch .col, body.touch .trade .cols > div { touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+body.touch .tabs { touch-action: pan-x; }
+
+#touch { position: fixed; inset: 0; display: none; touch-action: none; }
+#touch.on { display: block; }
+.tstick { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.15s; pointer-events: none; }
+.tstick.on { opacity: 1; }
+.tstick::before { content: ''; position: absolute; left: -64px; top: -64px; width: 128px; height: 128px; border-radius: 50%;
+  border: 2px solid rgba(214,182,106,0.45); background: radial-gradient(rgba(10,9,8,0.15), rgba(10,9,8,0.45)); }
+.tknob { position: absolute; left: -28px; top: -28px; width: 56px; height: 56px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, rgba(243,220,156,0.85), rgba(140,118,70,0.75)); box-shadow: 0 2px 8px rgba(0,0,0,0.6); }
+
+.tbtn { position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--ink);
+  font-family: 'Cinzel', Georgia, serif; font-size: 22px; line-height: 1; text-shadow: var(--shadow);
+  background: radial-gradient(circle at 50% 35%, rgba(60,52,40,0.55), rgba(10,9,8,0.7)); border: 1.5px solid rgba(214,182,106,0.5);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.45); transition: transform 0.06s, background 0.1s; }
+.tbtn.down, .tbtn.on { background: radial-gradient(circle at 50% 35%, rgba(214,182,106,0.6), rgba(90,70,30,0.75)); border-color: var(--gold-hi); transform: scale(0.94); }
+
+/* action cluster, bottom right, laid out on an arc around the attack button */
+.tactions { position: absolute; right: calc(18px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); width: 236px; height: 236px; }
+.tactions .tbtn { width: 58px; height: 58px; }
+.tactions [data-b=attack] { right: 0; bottom: 0; width: 92px; height: 92px; font-size: 38px; }
+.tactions [data-b=block] { right: 104px; bottom: 2px; }
+.tactions [data-b=jump] { right: 94px; bottom: 70px; }
+.tactions [data-b=dodge] { right: 30px; bottom: 104px; }
+.tactions [data-b=cast] { right: 172px; bottom: 30px; width: 50px; height: 50px; color: #9cc0ff; }
+.tactions [data-b=sprint] { right: 160px; bottom: 96px; width: 50px; height: 50px; }
+.tactions [data-b=sneak] { right: 94px; bottom: 140px; width: 50px; height: 50px; }
+.tactions [data-b=target] { right: 166px; bottom: 160px; width: 44px; height: 44px; font-size: 18px; }
+.tactions [data-b=view] { right: 172px; bottom: 214px; width: 40px; height: 40px; font-size: 16px; }
+.tactions [data-b=use] { right: 0; bottom: 170px; width: auto; min-width: 64px; height: 44px; padding: 0 14px; border-radius: 22px; font-size: 15px;
+  opacity: 0.35; white-space: nowrap; }
+.tactions [data-b=use].ready { opacity: 1; border-color: var(--gold-hi); color: var(--gold-hi); animation: tready 1.2s ease-in-out infinite; }
+@keyframes tready { 50% { box-shadow: 0 0 14px rgba(243,220,156,0.7); } }
+
+.ttop { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: calc(8px + env(safe-area-inset-top)); display: flex; gap: 6px; }
+.ttop .tbtn { position: relative; width: auto; min-width: 38px; height: 38px; padding: 0 9px; border-radius: 10px; font-size: 12px; }
+
+.trotate { display: none; }
+@media (orientation: portrait) {
+  body.touch .trotate:not(.dismissed) { display: flex; position: fixed; inset: 0; z-index: 100; align-items: center; justify-content: center; text-align: center;
+    background: radial-gradient(ellipse at 50% 40%, #221c14, #050403 75%); color: var(--ink); font-family: 'Cinzel', Georgia, serif; font-size: 20px; padding: 30px; }
+  .trotate .ico { font-size: 64px; color: var(--gold); margin-bottom: 14px; }
+  .trotate .btn { margin: 24px auto 0; }
+}
+
+/* HUD on touch: tappable hotbar, no keyboard hints, room for the thumbs */
+body.touch .hotbar { pointer-events: auto; bottom: calc(8px + env(safe-area-inset-bottom)); gap: 6px; }
+body.touch .hlabel, body.touch .hslot .hk, body.touch .hslot .hn, body.touch .hsep { display: none; }
+body.touch .hrow { gap: 3px; padding: 3px; }
+body.touch .hslot { width: 44px; height: 44px; }
+body.touch .hslot .hi { top: 11px; font-size: 20px; }
+body.touch .vitals { bottom: calc(62px + env(safe-area-inset-bottom)); width: min(460px, 52vw); }
+body.touch .vital .label { display: none; }
+body.touch .equipbox { display: none; }
+body.touch .prompt .key { display: none; }
+body.touch .prompt { top: calc(50% + 40px); }
+body.touch .buffs { bottom: auto; top: 64px; }
+body.touch .notes { top: 60px; left: calc(12px + env(safe-area-inset-left)); width: min(360px, 40vw); }
+body.touch .compass { top: calc(8px + env(safe-area-inset-top)); left: 55%; width: min(380px, 28vw); }
+body.touch .clock { top: calc(8px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); font-size: 10px; padding: 3px 8px; max-width: 26vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.touch .tracker { top: 40px; right: calc(12px + env(safe-area-inset-right)); width: 230px; }
+body.touch .tracker .qo { font-size: 13px; }
+body.touch .goalcard { top: 40px; width: 250px; }
+body.touch .subtitle { bottom: 120px; font-size: 16px; max-width: 56vw; }
+body.touch .combo { right: 260px; }
+body.touch .jclose { display: block; }
+.jclose { display: none; font-size: 18px; color: var(--ink); }
+
+/* small screens (phones in landscape are ~360-430px tall) */
+@media (max-height: 520px), (max-width: 700px) {
+  .panel { padding: 12px 14px; max-height: 96vh; max-height: 96dvh; }
+  .panel h2 { font-size: 18px; margin-bottom: 8px; padding-bottom: 6px; }
+  .btn { font-size: 15px; padding: 7px 12px; }
+  .btn.small { font-size: 13px; padding: 7px 12px; }
+  .loading h1 { font-size: 34px; }
+  .mainmenu { padding-left: 6vw; }
+  .mainmenu .title { font-size: clamp(30px, 8vh, 56px); }
+  .mainmenu .title::after { width: 220px; margin-top: 10px; }
+  .mainmenu .menu { margin-top: 12px; width: 260px; }
+  .mainmenu .foot { bottom: 8px; left: 6vw; font-size: 12px; }
+  .creator { left: 2vw; width: min(380px, 52vw); max-height: 96vh; padding: 10px 14px; }
+  .creator .row { margin-bottom: 7px; }
+  .creator .opt { padding: 6px 10px; font-size: 13px; }
+  .journal { width: 100vw; height: 100vh; height: 100dvh; border-radius: 0; max-height: none; }
+  .tabs { justify-content: flex-start; overflow-x: auto; flex-wrap: nowrap; padding: 0 4px; }
+  .tab { padding: 10px 12px 9px; font-size: 13px; white-space: nowrap; }
+  .tabs .gold { padding: 10px 12px !important; white-space: nowrap; }
+  .tabbody { padding: 10px 12px; gap: 12px; }
+  .detail { padding-left: 12px; }
+  .detail h3 { font-size: 18px; }
+  .irow { font-size: 15px; padding: 7px 8px; }
+  .quest { font-size: 15px; padding: 7px 8px; }
+  .stat { font-size: 14px; }
+  .foothelp { padding: 6px 12px; font-size: 12px; gap: 12px; }
+  .skillgrid { grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .dialogue { bottom: 2vh; width: min(820px, 96vw); max-height: 70vh; overflow: auto; }
+  .dialogue .text { font-size: 16px; margin: 6px 0 8px; }
+  .dialogue .opt { font-size: 16px; padding: 8px 12px; }
+  .trade .cols > div { max-height: 60vh; }
+  .controls { font-size: 14px; }
+  .setting { font-size: 15px; margin: 6px 0; }
+  .setting input[type=range] { width: 160px; }
+  .death h1 { font-size: 40px; margin-bottom: 14px; }
+  .death .btn { width: 280px; }
+  .banner .t2 { font-size: 28px; }
+  .enemybar .bar { width: 200px; }
+  .enemybar.boss .bar { width: 320px; }
+  .enemybar { top: 44px; }
+}
+@media (max-width: 700px) {
+  .tabbody { flex-direction: column; overflow: auto; }
+  .detail { border-left: none; padding-left: 0; border-top: 1px solid var(--line-soft); padding-top: 10px; }
+  .trade .cols { flex-direction: column; }
+  .controls { columns: 1; }
+}
