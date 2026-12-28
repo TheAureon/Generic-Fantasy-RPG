@@ -63,6 +63,13 @@ export class Enemy extends Actor {
   spec: SpawnSpec;
   rangedDraw = -1;
   lastHitBy = 0;
+  // fighting-style state (see EnemyDef.trait)
+  private chargePhase = 0; // 0 none, 1 winding up, 2 charging
+  private chargeT = 0;
+  private chargeYaw = 0;
+  enraged = false;
+  private guardBrokenT = 0;
+  private healCd = 3;
 
   level = 1;
   /** random champion variant (stronger, glowing, better loot) */
@@ -271,6 +278,8 @@ export class Enemy extends Actor {
     this.anim.dead = -1;
     this.looted = false;
     this.summoned = false;
+    if (this.enraged) { this.enraged = false; this.speedMul /= 1.3; }
+    this.chargePhase = 0;
     this.place(this.spec);
     this.model.root.visible = true;
     this.model.root.rotation.set(0, this.yaw, 0);
@@ -283,6 +292,7 @@ export class Enemy extends Actor {
     this.attackT = -1;
     this.anim.attack = -1;
     this.rangedDraw = -1;
+    this.chargePhase = 0;
   }
 
   takeDamage(amount: number, hit: HitInfo) {
@@ -290,6 +300,30 @@ export class Enemy extends Actor {
     const g = this.game;
     const d = this.def;
     let dmg = amount;
+    if (d.trait === 'shield' && this.alerted && !hit.sneak && (hit.type === 'melee' || hit.type === 'arrow') && this.attackT < 0 && this.staggerT <= 0 && this.guardBrokenT <= 0) {
+      const fromYaw = Math.atan2(hit.from.x - this.pos.x, hit.from.z - this.pos.z);
+      if (Math.abs(angleDiff(this.yaw, fromYaw)) < 1.1) {
+        const at = this.pos.clone().add(new THREE.Vector3(Math.sin(this.yaw) * 0.5, this.height * 0.55, Math.cos(this.yaw) * 0.5));
+        g.effects.hitSparks(at);
+        if (hit.power) {
+          // a power attack smashes the guard open
+          this.guardBrokenT = 2.2;
+          this.staggerFor(1.6);
+          g.audio.play('parry', 0.8);
+          g.effects.text(at.clone().setY(at.y + 0.8), 'Guard broken!', '#ffd860', true, 'crit');
+          g.juice.hitStop(0.09); g.juice.shake(0.35);
+          dmg *= 0.5;
+        } else {
+          g.audio.play('block', 0.9);
+          g.effects.text(at.clone().setY(at.y + 0.8), 'Blocked', '#c8c0b0');
+          this.health -= Math.max(1, dmg * 0.1);
+          this.lastHitBy = g.time;
+          if (!this.alerted) this.alert();
+          if (this.health <= 0) this.die();
+          return Math.max(1, dmg * 0.1);
+        }
+      }
+    }
     if (hit.fire) dmg += hit.fire;
     if ((hit.type === 'fire' || hit.fire) && d.fireWeak) dmg *= 1.5;
     if (hit.type === 'frost' && d.frost) dmg *= 0.5;
@@ -404,6 +438,14 @@ export class Enemy extends Actor {
     this.slowT = Math.max(0, this.slowT - dt);
     this.cooldown -= dt;
     this.specialCd -= dt;
+    this.guardBrokenT -= dt;
+    this.healCd -= dt;
+    if (d.trait === 'berserk' && !this.enraged && this.health < this.maxHealth * 0.45) this.enrage();
+    if (this.enraged && distP < 45 && Math.random() < dt * 10) {
+      const a = Math.random() * 6.28, r = this.radius;
+      g.effects.burst(new THREE.Vector3(this.pos.x + Math.cos(a) * r, this.pos.y + Math.random() * this.height, this.pos.z + Math.sin(a) * r), 1, 0xff2010, 0.5, 0.7, -2, 'glows', 0.3);
+    }
+    if (d.trait === 'healer' && this.alerted && this.healCd <= 0) this.tryHeal();
     if (this.burnT > 0) {
       this.burnT -= dt;
       this.health -= this.burnDps * dt;
@@ -534,7 +576,120 @@ export class Enemy extends Actor {
     }
     this.physics(dt);
     if (this.attackT >= 0) this.updateAttack(dt, distP, yawToP);
+    if (d.trait === 'shield') this.anim.block = this.alerted && this.attackT < 0 && this.staggerT <= 0 && this.guardBrokenT <= 0;
     this.syncModel(dt);
+  }
+
+  // -------------------------------------------------------------- fighting styles
+  private enrage() {
+    const g = this.game;
+    this.enraged = true;
+    this.speedMul *= 1.3;
+    this.damage *= 1.3;
+    const p = this.pos.clone().add(new THREE.Vector3(0, this.height + 0.3, 0));
+    g.effects.text(p, 'Enraged!', '#ff5030', true, 'crit');
+    g.effects.burst(p, 24, 0xff3010, 5, 0.6, 4, 'sparks', 1.2);
+    g.audio.play('roar', this.volume());
+  }
+
+  /** Mend the most wounded ally nearby with a beam of light. */
+  private tryHeal() {
+    const g = this.game;
+    let best: Enemy | null = null, worst = 0.7;
+    for (const e of g.enemies) {
+      if (e.dead || e.indoor !== this.indoor || e.def.passive || e.distTo(this) > 16) continue;
+      const f = e.health / e.maxHealth;
+      if (f < worst) { worst = f; best = e; }
+    }
+    if (!best) { this.healCd = 1; return; }
+    this.healCd = 5.5;
+    const amt = Math.round(best.maxHealth * 0.3);
+    best.health = Math.min(best.maxHealth, best.health + amt);
+    const a = this.pos.clone().add(new THREE.Vector3(0, this.height * 0.8, 0));
+    const b = best.pos.clone().add(new THREE.Vector3(0, best.height * 0.6, 0));
+    for (let i = 0; i <= 14; i++) g.effects.burst(a.clone().lerp(b, i / 14), 1, 0x80ff90, 0.3, 0.6, -1, 'glows', 0.2);
+    g.effects.burst(b, 14, 0x90ffa0, 2, 0.7, -2, 'glows');
+    g.effects.text(b.clone().setY(b.y + best.height * 0.5), `+${amt}`, '#80ff90');
+    g.audio.play('heal', this.volume());
+  }
+
+  /** Reappear behind the player in a puff of shadow. */
+  private blink() {
+    const g = this.game, pl = g.player;
+    const facing = pl.view === 'first' ? pl.camYaw + Math.PI : pl.yaw;
+    g.col.useTerrain = !this.indoor;
+    for (const off of [Math.PI, Math.PI - 0.9, Math.PI + 0.9]) {
+      const a = facing + off, r = 2.4;
+      const x = pl.pos.x + Math.sin(a) * r, z = pl.pos.z + Math.cos(a) * r;
+      const y = this.indoor ? pl.pos.y : g.terrain.heightAt(x, z);
+      if (Math.abs(y - pl.pos.y) > 1.5) continue;
+      if (g.col.raycast(pl.pos.x, pl.pos.y + 1, pl.pos.z, x, y + 1, z, 0.5) < 0.97) continue;
+      const from = this.pos.clone().add(new THREE.Vector3(0, this.height * 0.5, 0));
+      g.effects.burst(from, 20, 0x30204a, 3, 0.7, -1, 'puffs', 1);
+      g.effects.burst(from, 10, 0xb080ff, 2, 0.4, 0, 'glows');
+      this.pos.set(x, y, z);
+      this.vel.set(0, 0, 0);
+      this.yaw = Math.atan2(pl.pos.x - x, pl.pos.z - z);
+      const to = this.pos.clone().add(new THREE.Vector3(0, this.height * 0.5, 0));
+      g.effects.burst(to, 20, 0x30204a, 3, 0.7, -1, 'puffs', 1);
+      g.effects.burst(to, 10, 0xb080ff, 2, 0.4, 0, 'glows');
+      g.audio.play('frost', this.volume() * 0.8, 0.6);
+      this.cooldown = 0.35;
+      this.specialCd = 6 + Math.random() * 3;
+      return;
+    }
+    this.specialCd = 1.5;
+  }
+
+  /** Charging: a readable windup, then a straight rush that leaves it dazed if it misses. */
+  private updateCharge(dt: number, distP: number, yawToP: number) {
+    const g = this.game, pl = g.player, d = this.def;
+    this.chargeT += dt;
+    if (this.chargePhase === 1) {
+      this.yaw = dampAngle(this.yaw, yawToP, 6, dt);
+      if (Math.random() < dt * 8) g.effects.dust(this.pos.clone().add(new THREE.Vector3(0, 0.1, 0)));
+      if (this.chargeT >= 0.8) { this.chargePhase = 2; this.chargeT = 0; this.chargeYaw = this.yaw; }
+      return { wx: 0, wz: 0, speed: 0 };
+    }
+    // phase 2: rush
+    this.yaw = this.chargeYaw;
+    const wx = Math.sin(this.chargeYaw), wz = Math.cos(this.chargeYaw);
+    if (Math.random() < dt * 14) g.effects.dust(this.pos.clone().add(new THREE.Vector3(0, 0.1, 0)));
+    if (pl.indoor === this.indoor && distP < this.radius + pl.radius + 0.7 && Math.abs(pl.pos.y - this.pos.y) < 2) {
+      const dealt = pl.takeHit(this.damage * 1.6, this, 'melee');
+      if (dealt > 0) {
+        pl.vel.x += wx * 9; pl.vel.z += wz * 9; pl.vel.y = Math.max(pl.vel.y, 3);
+        pl.stagger = Math.max(pl.stagger, 0.7);
+        g.juice.shake(0.6);
+        g.audio.play('hitFlesh', 1);
+      }
+      this.chargePhase = 0;
+      this.cooldown = 1.4;
+      this.specialCd = 7 + Math.random() * 3;
+      return { wx: 0, wz: 0, speed: 0 };
+    }
+    const blocked = this.chargeT > 0.35 && Math.hypot(this.vel.x, this.vel.z) < d.speed * 0.8;
+    if (this.chargeT > 1.4 || blocked) {
+      // missed, or ran into something: dazed for a moment
+      this.chargePhase = 0;
+      this.specialCd = 7 + Math.random() * 3;
+      this.staggerFor(blocked ? 2.2 : 1.4);
+      g.effects.text(this.pos.clone().add(new THREE.Vector3(0, this.height + 0.3, 0)), 'Dazed', '#e8d8a0');
+      if (blocked) { g.audio.play('hit', this.volume()); g.juice.addShake(0.2 * this.volume()); }
+      return { wx: 0, wz: 0, speed: 0 };
+    }
+    return { wx, wz, speed: d.speed * 2.8 };
+  }
+
+  /** Lob a fire bomb where the player is heading. */
+  private throwBomb() {
+    const g = this.game, pl = g.player;
+    const lead = 0.6;
+    const tx = pl.pos.x + pl.vel.x * lead + (Math.random() - 0.5) * 1.6;
+    const tz = pl.pos.z + pl.vel.z * lead + (Math.random() - 0.5) * 1.6;
+    const ty = this.indoor ? pl.pos.y : g.terrain.heightAt(tx, tz);
+    const from = this.pos.clone().add(new THREE.Vector3(Math.sin(this.yaw) * 0.4, this.height * 0.95, Math.cos(this.yaw) * 0.4));
+    g.hazards.lob(this, from, new THREE.Vector3(tx, ty, tz), this.damage, 2.6, 0.85 + this.distTo(pl) * 0.03);
   }
 
   /** Wildlife: graze and wander, bolt away from the player. */
@@ -575,12 +730,21 @@ export class Enemy extends Actor {
     const d = this.def;
     let wx = 0, wz = 0, speed = 0;
     const pl = this.game.player;
+    if (this.chargePhase > 0) return this.updateCharge(dt, distP, yawToP);
     if (this.attackT >= 0) {
       this.yaw = dampAngle(this.yaw, yawToP, this.attackT < 0.4 ? 8 : 1.5, dt);
       return { wx, wz, speed: 0 };
     }
+    if (d.trait === 'charger' && this.specialCd <= 0 && this.canSee && distP > 6 && distP < 20 && Math.abs(pl.pos.y - this.pos.y) < 2) {
+      this.chargePhase = 1; this.chargeT = 0;
+      const p = this.pos.clone().add(new THREE.Vector3(0, this.height * 0.95, 0));
+      this.game.effects.flash(p, 0xff7020, 2.2, 0.7);
+      this.game.audio.play('roar', this.volume());
+      return { wx: 0, wz: 0, speed: 0 };
+    }
+    if (d.trait === 'blink' && this.specialCd <= 0 && this.canSee && distP > 3 && distP < 16) this.blink();
     this.yaw = dampAngle(this.yaw, yawToP, 8, dt);
-    if (d.ranged) {
+    if (d.ranged || d.trait === 'bomber') {
       const ideal = 14;
       if (distP < 6) { wx = -toP.x / distP; wz = -toP.z / distP; speed = d.speed * 0.8; }
       else if (distP > d.attackRange * 0.85 || !this.canSee) { wx = toP.x / distP; wz = toP.z / distP; speed = d.speed; }
@@ -617,6 +781,7 @@ export class Enemy extends Actor {
     this.attackHit = false;
     this.anim.attackKind = Math.random() < 0.3 ? 2 : Math.floor(Math.random() * 2);
     if (this.def.ranged) this.game.audio.play('bowDraw', this.volume() * 0.6);
+    else if (this.def.trait === 'bomber') this.anim.attackKind = 2;
     else {
       // telegraph: a glint of steel (orange for a heavy blow) as the windup begins
       const g = this.game, heavy = this.anim.attackKind === 2;
@@ -631,8 +796,11 @@ export class Enemy extends Actor {
     const d = this.def;
     const g = this.game;
     // heavy blows wind up a little slower so they can be read and dodged
-    this.attackT += dt / (d.attackTime * (!d.ranged && this.anim.attackKind === 2 ? 1.2 : 1));
-    if (d.ranged) {
+    this.attackT += dt / (d.attackTime * (!d.ranged && d.trait !== 'bomber' && this.anim.attackKind === 2 ? 1.2 : 1) * (this.enraged ? 0.75 : 1));
+    if (d.trait === 'bomber') {
+      this.anim.attack = Math.min(1, this.attackT);
+      if (!this.attackHit && this.attackT >= 0.55) { this.attackHit = true; this.throwBomb(); }
+    } else if (d.ranged) {
       this.anim.bow = Math.min(1, this.attackT / 0.7);
       this.anim.attack = -1;
       if (!this.attackHit && this.attackT >= 0.75) {
@@ -660,7 +828,7 @@ export class Enemy extends Actor {
       this.attackT = -1;
       this.anim.attack = -1;
       this.anim.bow = -1;
-      this.cooldown = d.cooldown * (0.7 + Math.random() * 0.6);
+      this.cooldown = d.cooldown * (0.7 + Math.random() * 0.6) * (this.enraged ? 0.5 : 1);
     }
   }
 

@@ -9,7 +9,8 @@ export type EnemyType =
   | 'zombie' | 'ghost' | 'vessa' | 'wyvern'
   | 'goblin' | 'goblin_shaman' | 'snagtooth' | 'imp' | 'cinder_demon' | 'malgrath'
   | 'pale_knight' | 'pale_king' | 'sun_warden' | 'orc' | 'orc_warlord' | 'bog_lurker' | 'mire_hag' | 'smuggler' | 'smuggler_captain'
-  | 'frost_wight' | 'rime_archer' | 'rime_king' | 'greymaw' | 'giant' | 'ash_wraith' | 'ashen_reeve';
+  | 'frost_wight' | 'rime_archer' | 'rime_king' | 'greymaw' | 'giant' | 'ash_wraith' | 'ashen_reeve'
+  | 'bandit_shield' | 'hedge_priest' | 'goblin_bomber' | 'orc_berserker' | 'ogre' | 'shade' | 'giant_rat';
 
 export interface LootEntry { id: string; chance: number; min?: number; max?: number }
 
@@ -53,6 +54,16 @@ export interface EnemyDef {
   caster?: 'firebolt' | 'frostspike';
   /** flies; lands to fight */
   flying?: boolean;
+  /**
+   * fighting style:
+   * shield - blocks blows from the front; a power attack breaks the guard, flanking gets round it
+   * charger - winds up and charges in a straight line, dazed afterwards
+   * berserk - enrages when badly hurt: faster, harder hitting
+   * bomber - lobs fire bombs that land on a marked circle
+   * blink - vanishes and reappears behind its target
+   * healer - mends wounded allies; kill it first
+   */
+  trait?: 'shield' | 'charger' | 'berserk' | 'bomber' | 'blink' | 'healer';
 }
 
 const banditLook: Partial<HumanoidLook> = { cloth: 0x5a2a20, pants: 0x3a3028, hair: 0x2a1a10, hairStyle: 1, beard: true };
@@ -148,7 +159,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   orc: { rig: 'orc', id: 'orc', name: 'Gorebrand Raider', model: 'humanoid', health: 110, damage: 15, speed: 4.8, attackRange: 2.6, attackTime: 1.0, cooldown: 1.4,
     sight: 26, xp: 45, armor: 14, loot: [{ id: 'orc_tusk', chance: 0.8 }, { id: 'raw_meat', chance: 0.4 }, { id: 'orcish_waraxe', chance: 0.08 }, { id: 'potion_health_minor', chance: 0.2 }], gold: [6, 30],
     look: { skin: 0x6a7a4a, cloth: 0x4a3a2a, pants: 0x3a2a1a, scale: 1.1 }, radius: 0.55, poise: 0.4 },
-  orc_warlord: { rig: 'orc_warlord', id: 'orc_warlord', name: 'Ugrak Gorebrand', model: 'humanoid', health: 640, damage: 30, speed: 4.6, attackRange: 3.2, attackTime: 1.2, cooldown: 1.3,
+  orc_warlord: { rig: 'orc_warlord', id: 'orc_warlord', trait: 'charger', name: 'Ugrak Gorebrand', model: 'humanoid', health: 640, damage: 30, speed: 4.6, attackRange: 3.2, attackTime: 1.2, cooldown: 1.3,
     sight: 30, xp: 520, armor: 30, boss: true, loot: [{ id: 'gorebrand_cleaver', chance: 1 }, { id: 'orcish_armor', chance: 1 }, { id: 'orc_tusk', chance: 1, min: 2, max: 3 }], gold: [180, 260],
     look: { skin: 0x5a6a3a, cloth: 0x6a1a1a, pants: 0x2a1a10, scale: 1.4 }, radius: 0.8, poise: 0.85 },
   bog_lurker: { rig: 'bog_lurker', id: 'bog_lurker', name: 'Bog Lurker', model: 'humanoid', health: 190, damage: 18, speed: 4.2, attackRange: 3.0, attackTime: 1.1, cooldown: 1.6,
@@ -178,7 +189,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   greymaw: { rig: 'greymaw', id: 'greymaw', name: 'Greymaw', model: 'wolf', health: 420, damage: 22, speed: 7.2, attackRange: 2.4, attackTime: 0.7, cooldown: 1.0,
     sight: 30, xp: 380, armor: 14, boss: true, frost: true, loot: [{ id: 'greymaw_pelt', chance: 1 }, { id: 'wolf_pelt', chance: 1, min: 2, max: 3 }], gold: [0, 0],
     color: 0x8a909a, scale: 1.7, radius: 0.95, poise: 0.6 },
-  giant: { rig: 'giant', id: 'giant', name: 'Old Grumbold', model: 'humanoid', health: 1100, damage: 40, speed: 3.8, attackRange: 4.4, attackTime: 1.5, cooldown: 1.7,
+  giant: { rig: 'giant', id: 'giant', trait: 'charger', name: 'Old Grumbold', model: 'humanoid', health: 1100, damage: 40, speed: 3.8, attackRange: 4.4, attackTime: 1.5, cooldown: 1.7,
     sight: 30, xp: 850, armor: 22, boss: true, loot: [{ id: 'grumbolds_toll', chance: 1 }, { id: 'giant_toe', chance: 1, min: 1, max: 2 }, { id: 'gold_ingot', chance: 1, min: 2, max: 3 }], gold: [120, 220],
     look: { skin: 0xb09a80, cloth: 0x6a5a40, pants: 0x4a3a2a, scale: 2 }, radius: 1.3, poise: 0.95 },
   ash_wraith: { rig: 'ash_wraith', id: 'ash_wraith', name: 'Ash Wraith', model: 'humanoid', health: 70, damage: 13, speed: 5.0, attackRange: 18, attackTime: 1.0, cooldown: 2.0,
@@ -188,4 +199,25 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     sight: 30, xp: 460, armor: 10, undead: true, boss: true, ranged: true, caster: 'firebolt',
     loot: [{ id: 'reeve_seal', chance: 1 }, { id: 'ectoplasm', chance: 1, min: 3, max: 4 }, { id: 'ember_core', chance: 1 }], gold: [80, 150],
     look: { skeleton: true, skin: 0xffa060, thin: 0.6, eyeGlow: 0xff4010 }, radius: 0.5, poise: 0.55 },
+  // ---- enemy variety
+  bandit_shield: { rig: 'bandit_shield', id: 'bandit_shield', name: 'Bandit Shieldbearer', model: 'humanoid', health: 70, damage: 9, speed: 4.2, attackRange: 2.2, attackTime: 1.0, cooldown: 1.6,
+    sight: 26, xp: 30, armor: 16, trait: 'shield', loot: [{ id: 'potion_health_minor', chance: 0.25 }, { id: 'bread', chance: 0.25 }, { id: 'iron_ore', chance: 0.3 }],
+    gold: [6, 28], look: banditLook, weapon: 'iron_mace', shield: 'iron_shield', body: 'leather_armor', radius: 0.45, poise: 0.5 },
+  hedge_priest: { rig: 'hedge_priest', id: 'hedge_priest', name: 'Bandit Hedge-Priest', model: 'humanoid', health: 44, damage: 8, speed: 4.2, attackRange: 18, attackTime: 1.1, cooldown: 2.6,
+    sight: 26, xp: 34, armor: 4, ranged: true, caster: 'firebolt', trait: 'healer', loot: [{ id: 'potion_health', chance: 0.4 }, { id: 'potion_magicka', chance: 0.3 }],
+    gold: [8, 30], look: { cloth: 0xc8c0a8, pants: 0x5a4a3a }, radius: 0.4, poise: 0 },
+  goblin_bomber: { rig: 'goblin_bomber', id: 'goblin_bomber', name: 'Goblin Firebomber', model: 'humanoid', health: 32, damage: 16, speed: 5.0, attackRange: 18, attackTime: 0.9, cooldown: 2.8,
+    sight: 26, xp: 24, armor: 2, trait: 'bomber', fireWeak: true, loot: [{ id: 'goblin_ear', chance: 0.9 }, { id: 'iron_ore', chance: 0.3 }], gold: [3, 16],
+    look: { skin: 0x8a6a3a, cloth: 0x6a2a1a, pants: 0x3a3020, scale: 0.8 }, radius: 0.35, poise: 0 },
+  orc_berserker: { rig: 'orc_berserker', id: 'orc_berserker', name: 'Gorebrand Berserker', model: 'humanoid', health: 130, damage: 16, speed: 5.0, attackRange: 2.5, attackTime: 0.9, cooldown: 1.2,
+    sight: 26, xp: 60, armor: 8, trait: 'berserk', loot: [{ id: 'orc_tusk', chance: 0.9 }, { id: 'orcish_waraxe', chance: 0.12 }, { id: 'raw_meat', chance: 0.4 }], gold: [8, 34],
+    look: { skin: 0x7a6a3a, cloth: 0x6a1a1a, pants: 0x3a2a1a, scale: 1.1 }, radius: 0.55, poise: 0.35 },
+  ogre: { rig: 'ogre', id: 'ogre', name: 'Hill Ogre', model: 'humanoid', health: 240, damage: 24, speed: 4.2, attackRange: 3.0, attackTime: 1.3, cooldown: 1.8,
+    sight: 28, xp: 95, armor: 10, trait: 'charger', loot: [{ id: 'raw_meat', chance: 1, min: 1, max: 3 }, { id: 'troll_fat', chance: 0.4 }, { id: 'amethyst', chance: 0.15 }], gold: [10, 50],
+    look: { skin: 0xa08a6a, cloth: 0x5a4a32, pants: 0x3a2a1a, scale: 1.4 }, radius: 0.85, poise: 0.7 },
+  shade: { rig: 'shade', id: 'shade', name: 'Shade', model: 'humanoid', health: 46, damage: 13, speed: 4.6, attackRange: 2.2, attackTime: 0.8, cooldown: 1.5,
+    sight: 26, xp: 38, armor: 0, trait: 'blink', undead: true, fireWeak: true, loot: [{ id: 'ectoplasm', chance: 0.9 }], gold: [0, 0],
+    look: { skeleton: true, skin: 0x40305a, thin: 0.6, eyeGlow: 0xc080ff }, radius: 0.4, poise: 0 },
+  giant_rat: { rig: 'giant_rat', id: 'giant_rat', name: 'Giant Rat', model: 'wolf', health: 14, damage: 4, speed: 6.2, attackRange: 1.4, attackTime: 0.55, cooldown: 0.9,
+    sight: 18, xp: 5, armor: 0, loot: [{ id: 'raw_meat', chance: 0.25 }], gold: [0, 0], color: 0x5a4a3a, scale: 0.5, poison: 2, radius: 0.35, poise: 0 },
 };

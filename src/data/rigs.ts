@@ -62,4 +62,12 @@ export const RIGS: Record<string, RigSpec> = {
   deer: { model: 'deer', height: 1.55, ...BEAST, attack: ['Attack_Headbutt'] },
   stag: { model: 'stag', height: 2.0, ...BEAST, attack: ['Attack_Headbutt'] },
   fox: { model: 'fox', height: 0.6, ...BEAST, attack: ['Attack'] },
+  // ---- enemy variety
+  bandit_shield: { model: 'adventurer', height: 1.85, ...HERO, tints: { Green: 0x4a3a2a, LightGreen: 0x6a4a30, Brown: 0x3a2a20, Brown2: 0x2a2018, Hair: 0x3a2410 } },
+  hedge_priest: { model: 'hooded_adventurer', height: 1.78, ...HERO, idle: 'Idle_Neutral', tints: { LightBrown: 0xd8d0b8, DarkBrown: 0x6a1a1a, Brown: 0xb8ae94, Brown2: 0x5a1a1a } },
+  goblin_bomber: { model: 'goblin', height: 1.3, idle: 'Idle', walk: 'Walk', run: 'Run', attack: ['Attack'], death: 'Death', hit: 'HitRecieve', walkRef: 1.4, runRef: 5, tintAll: 0xe0a080 },
+  orc_berserker: { model: 'orc_brute', height: 2.1, ...BRUTE, tints: { Orc_Main: 0x7a6a3a, Orc_Secondary: 0x7a1a14 } },
+  ogre: { model: 'orc_brute', height: 2.9, ...BRUTE, tints: { Orc_Main: 0xa8907a, Orc_Secondary: 0x4a3a28 } },
+  shade: { model: 'ghost', height: 1.95, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Punch', 'Headbutt'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 5, tintAll: 0x5a4878 },
+  giant_rat: { model: 'wolf', height: 0.55, ...BEAST, attack: ['Attack'], tints: { Main: 0x5a4a3a, Main_Light: 0x8a7a68 } },
 };

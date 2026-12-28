@@ -9,6 +9,8 @@ import { Structures, type LightSpec, type SpawnSpec } from '../world/Structures'
 import { WINDOW_MAT } from '../world/Builder';
 import { Dungeon, BARROW, CRYPT, THORNWALL, RIMEHOLD, dungeonAt } from '../world/Dungeon';
 import { Bounties } from './Bounties';
+import { Hazards } from './Hazards';
+import { addVariety } from './Variety';
 import { Juice } from './Juice';
 import { Goals } from './Goals';
 import { Effects } from '../render/Effects';
@@ -92,6 +94,7 @@ export class Game implements Notifier {
   dungeonGroup(x: number) { return this.dungeonById(dungeonAt(x)).group; }
   effects!: Effects;
   projectiles!: Projectiles;
+  hazards!: Hazards;
   player!: Player;
   enemies: Enemy[] = [];
   npcs: NPC[] = [];
@@ -231,6 +234,7 @@ export class Game implements Notifier {
     this.outdoorGroups = [this.terrain.group, this.vegetation.group, this.groundCover.group, this.structures.group, this.water.mesh];
     this.effects = new Effects(this.scene);
     this.projectiles = new Projectiles(this);
+    this.hazards = new Hazards(this);
     for (let i = 0; i < 8; i++) {
       const l = new THREE.PointLight(0xffaa66, 0, 15, 1.6);
       this.scene.add(l);
@@ -245,6 +249,7 @@ export class Game implements Notifier {
     this.resize();
     this.buildWorldObjects();
     this.spawnSpecs = [...this.structures.spawns, ...this.dungeons.flatMap((d) => d.spawns)];
+    this.spawnSpecs.push(...addVariety(this.spawnSpecs, this.terrain));
     this.clock.start();
     this.ui.openMain();
     this.loop();
@@ -944,15 +949,15 @@ export class Game implements Notifier {
     if (r < 0.4) {
       const s = spot(28);
       if (!s) return;
-      const pack: EnemyType[] = lvl >= 8 ? pick([['orc', 'orc', 'goblin'], ['bandit', 'bandit', 'bandit_archer', 'bandit'], ['smuggler', 'smuggler', 'bandit_archer']] as EnemyType[][])
-        : lvl >= 4 ? pick([['bandit', 'bandit', 'bandit_archer'], ['wolf', 'wolf', 'wolf'], ['goblin', 'goblin', 'goblin_shaman']] as EnemyType[][])
-        : pick([['bandit', 'bandit'], ['wolf', 'wolf']] as EnemyType[][]);
+      const pack: EnemyType[] = lvl >= 8 ? pick([['orc', 'orc_berserker', 'goblin_bomber'], ['bandit_shield', 'bandit', 'bandit_archer', 'hedge_priest'], ['smuggler', 'smuggler', 'bandit_archer'], ['ogre']] as EnemyType[][])
+        : lvl >= 4 ? pick([['bandit_shield', 'bandit', 'bandit_archer'], ['wolf', 'wolf', 'wolf'], ['goblin', 'goblin_bomber', 'goblin_shaman'], ['bandit', 'bandit', 'hedge_priest']] as EnemyType[][])
+        : pick([['bandit', 'bandit'], ['wolf', 'wolf'], ['bandit_shield', 'bandit']] as EnemyType[][]);
       pack.forEach((type, i) => this.spawnEnemy({ type, x: s.x + (i % 2) * 2.5, z: s.z + Math.floor(i / 2) * 2.5 }, true));
       this.notify(pack[0] === 'wolf' ? 'A wolf pack has caught your scent!' : 'Ambush!', 'warn');
     } else if (r < 0.62) {
       const s = spot(40);
       if (!s) return;
-      const type = pick((lvl >= 6 ? ['orc', 'frost_troll', 'pale_knight', 'bandit'] : ['bandit', 'wolf', 'skeleton']).filter((t) => t in ENEMIES)) as EnemyType;
+      const type = pick((lvl >= 6 ? ['orc', 'frost_troll', 'pale_knight', 'bandit', 'ogre', 'orc_berserker', 'shade'] : ['bandit', 'wolf', 'skeleton', 'bandit_shield', 'goblin_bomber']).filter((t) => t in ENEMIES)) as EnemyType;
       const e = this.spawnEnemy({ type, x: s.x, z: s.z }, false);
       e.spec = { ...e.spec, unique: '__temp' };
       if (!e.champ) e.makeChampion(pick(['Savage', 'Hulking', 'Swift', 'Vampiric', 'Ironhide', 'Blazing'] as const));
@@ -1252,6 +1257,7 @@ export class Game implements Notifier {
     } else for (const n of this.npcs) n.model.root.visible = false;
 
     this.projectiles.update(dt);
+    this.hazards.update(dt);
 
     // discovery & regions
     this.regionT -= dt;

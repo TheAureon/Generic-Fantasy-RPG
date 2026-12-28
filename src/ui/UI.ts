@@ -4,6 +4,14 @@ import { ITEMS, item, RARITY_COLOR, type ItemDef, type ItemType } from '../data/
 
 /** item name, tinted by rarity */
 const nm = (d: ItemDef) => (d.rarity ? `<span style="color:${RARITY_COLOR[d.rarity]}">${d.name}</span>` : d.name);
+const TRAIT_TIP: Record<string, string> = {
+  shield: 'Blocks blows from the front. Break its guard with a power attack, or circle behind it.',
+  charger: 'Glows and roars before it charges. Roll aside, then strike while it is dazed.',
+  berserk: 'Enrages when badly hurt. Finish it quickly or keep your distance.',
+  bomber: 'Throws fire bombs at a marked circle. Keep moving and roll out of the red.',
+  blink: 'Vanishes and reappears behind you. Turn and dodge when it disappears.',
+  healer: 'Heals its wounded allies. Kill it first.',
+};
 const TYPE_LABEL: Record<string, string> = { weapon: 'Weapon', armor: 'Armour', shield: 'Shield', jewelry: 'Jewellery', potion: 'Potion', food: 'Food', book: 'Book', misc: 'Miscellaneous', quest: 'Quest item', ammo: 'Ammunition' };
 /** small framed icon of the item's own model, tinted by rarity */
 const ico = (d: ItemDef, big = false) => {
@@ -638,12 +646,13 @@ export class UI {
       const d = ENEMIES[t];
       const k = G.s.codex[t] ?? 0;
       if (!k) return `<div class="beast unknown"><div class="bn">???<small>Not yet slain</small></div></div>`;
-      if (d.boss) return `<div class="beast"><div class="bn">${d.name}<small>Slain ×${k}</small></div><div class="stars">♛</div></div>`;
+      const tip = d.trait ? `<em class="tip">${TRAIT_TIP[d.trait]}</em>` : '';
+      if (d.boss) return `<div class="beast"><div class="bn">${d.name}<small>Slain ×${k}</small>${tip}</div><div class="stars">♛</div></div>`;
       const tier = G.baneTier(t);
       const next = BANE_TIERS[tier];
       const prev = tier ? BANE_TIERS[tier - 1] : 0;
       const pct = next ? ((k - prev) / (next - prev)) * 100 : 100;
-      return `<div class="beast"><div class="bn">${d.name}<small>${k} slain${next ? ` · Bane ${'I'.repeat(tier + 1)} at ${next}` : ' · Bane III'}</small></div>
+      return `<div class="beast"><div class="bn">${d.name}<small>${k} slain${next ? ` · Bane ${'I'.repeat(tier + 1)} at ${next}` : ' · Bane III'}</small>${tip}</div>
         <div class="bar"><div class="fill" style="width:${pct}%"></div></div><div class="stars">${'★'.repeat(tier)}${'☆'.repeat(3 - tier)}</div></div>`;
     };
     const found = types.filter((t) => (G.s.codex[t] ?? 0) > 0).length;
