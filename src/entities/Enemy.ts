@@ -617,12 +617,21 @@ export class Enemy extends Actor {
     this.attackHit = false;
     this.anim.attackKind = Math.random() < 0.3 ? 2 : Math.floor(Math.random() * 2);
     if (this.def.ranged) this.game.audio.play('bowDraw', this.volume() * 0.6);
+    else {
+      // telegraph: a glint of steel (orange for a heavy blow) as the windup begins
+      const g = this.game, heavy = this.anim.attackKind === 2;
+      const p = this.pos.clone().add(new THREE.Vector3(Math.sin(this.yaw) * 0.45, this.height * (heavy ? 1.0 : 0.85), Math.cos(this.yaw) * 0.45));
+      g.effects.flash(p, heavy ? 0xff8a30 : 0xfff2d0, heavy ? 1.5 : 0.9, heavy ? 0.5 : 0.35);
+      if (heavy) g.effects.burst(p, 8, 0xff9040, 1.2, 0.4, 0, 'glows', 0.4);
+      if (this.distTo(g.player) < 18) g.audio.play('glint', this.volume() * (heavy ? 0.9 : 0.4), heavy ? 0.8 : 1);
+    }
   }
 
   private updateAttack(dt: number, distP: number, yawToP: number) {
     const d = this.def;
     const g = this.game;
-    this.attackT += dt / d.attackTime;
+    // heavy blows wind up a little slower so they can be read and dodged
+    this.attackT += dt / (d.attackTime * (!d.ranged && this.anim.attackKind === 2 ? 1.2 : 1));
     if (d.ranged) {
       this.anim.bow = Math.min(1, this.attackT / 0.7);
       this.anim.attack = -1;

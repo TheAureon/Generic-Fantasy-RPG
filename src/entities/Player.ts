@@ -18,6 +18,13 @@ interface Attack {
   kind: number;
   power: boolean;
   hit: boolean;
+  /** 0, 1, 2 within a light-attack chain; 2 is the heavier finisher */
+  chain: number;
+  /** metres to step forward during the swing, and the direction */
+  lunge: number;
+  lungeYaw: number;
+  /** the foe soft aim picked; the swing keeps tracking it until the blow lands */
+  target: Enemy | null;
 }
 
 export class Player extends Actor {
@@ -44,6 +51,11 @@ export class Player extends Actor {
   stagger = 0;
   lock: Enemy | null = null;
   iframes = 0;
+  /** after a parry or perfect dodge, the next blow is a guaranteed critical */
+  riposteT = 0;
+  private perfectUsed = false;
+  private lastAttackEnd = -9;
+  private lastChain = -1;
   lmbHeld = 0;
   lmbConsumed = false;
   spellCd = 0;
@@ -209,6 +221,7 @@ export class Player extends Actor {
     }
     this.combatTimer -= dt;
     this.iframes -= dt;
+    if (this.riposteT > 0) this.riposteT -= dt;
     this.spellCd -= dt;
     this.stagger = Math.max(0, this.stagger - dt);
     this.slowed = Math.max(0, this.slowed - dt);
@@ -281,7 +294,10 @@ export class Player extends Actor {
 
     // dodge
     const wish = this.wishDir();
-    if ((inp.keyPressed('KeyQ') || inp.keyPressed('AltLeft')) && !this.busy && this.onGround && !this.swimming && st.stamina >= 15) {
+    const canCancel = !!this.attack && this.attack.hit && this.attack.t > 0.55 && !this.roll && !this.casting && this.stagger <= 0;
+    if ((inp.keyPressed('KeyQ') || inp.keyPressed('AltLeft')) && (!this.busy || canCancel) && this.onGround && !this.swimming && st.stamina >= 15) {
+      if (this.attack) { this.attack = null; this.anim.attack = -1; this.lastAttackEnd = -9; }
+      this.perfectUsed = false;
       let dx = wish.x, dz = wish.z;
       if (Math.hypot(dx, dz) < 0.1) { dx = -Math.sin(fwdYaw); dz = -Math.cos(fwdYaw); }
       this.roll = { t: 0, dx, dz };
@@ -312,6 +328,9 @@ export class Player extends Actor {
       const rs = 9 * (1 - this.roll.t * 0.5);
       this.vel.x = this.roll.dx * rs; this.vel.z = this.roll.dz * rs;
       if (this.roll.t >= 1) { this.roll = null; this.anim.roll = -1; }
+    } else if (this.attack && this.attack.lunge > 0 && this.attack.t > 0.12 && this.attack.t < 0.5 && this.onGround) {
+      const a = this.attack, ls = a.lunge / (a.dur * 0.38);
+      this.vel.x = Math.sin(a.lungeYaw) * ls; this.vel.z = Math.cos(a.lungeYaw) * ls;
     } else {
       this.steer(wish.x, wish.z, speed, this.onGround || this.swimming ? 12 : 2.5, dt);
     }
@@ -466,7 +485,7 @@ export class Player extends Actor {
     if (inp.mousePressed(0)) { this.lmbHeld = 0; this.lmbConsumed = false; }
     if (inp.mouse(0) && !this.lmbConsumed) {
       this.lmbHeld += dt;
-      if (this.lmbHeld > 0.32 && !this.attack && !this.blocking) {
+      if (this.lmbHeld > 0.28 && !this.attack && !this.blocking) {
         this.lmbConsumed = true;
         this.startAttack(true);
       }
@@ -474,7 +493,7 @@ export class Player extends Actor {
     if (inp.mouseReleased(0) && !this.lmbConsumed) {
       this.lmbConsumed = true;
       if (!this.attack && !this.blocking) this.startAttack(false);
-      else if (this.attack && this.attack.t > 0.55 && !this.attack.power) this.queued = true;
+      else if (this.attack && this.attack.t > 0.3 && !this.attack.power) this.queued = true;
     }
     if (this.queued && !this.attack) { this.queued = false; this.startAttack(false); }
   }
@@ -488,10 +507,38 @@ export class Player extends Actor {
     st.stamina = Math.max(0, st.stamina - cost);
     let speed = w ? w.speed : 1.4;
     if (w && !w.twoHanded && st.has('swift_strikes')) speed *= 1.2;
-    const dur = (power ? 0.95 : 0.6) / speed;
-    this.combo = (this.combo + 1) % 2;
-    const kind = power ? 2 : w?.kind === 'dagger' ? 3 : this.combo;
-    this.attack = { t: 0, dur, kind, power, hit: false };
+    // light attacks chain into a three-hit string if pressed soon after the last one
+    const chain = power ? 0 : this.game.time - this.lastAttackEnd < 0.5 ? (this.lastChain + 1) % 3 : 0;
+    const finisher = chain === 2;
+    const dur = (power ? 0.95 : finisher ? 0.72 : 0.6) / speed;
+    this.combo = chain === 1 ? 1 : 0;
+    const kind = power || finisher ? 2 : w?.kind === 'dagger' ? 3 : this.combo;
+    // soft aim: turn toward the nearest foe roughly in front, and step into the blow
+    let aimYaw = this.view === 'first' ? this.camYaw + Math.PI : this.yaw;
+    let lunge = power || finisher ? 0.9 : 0.45;
+    let target: Enemy | null = null;
+    if (this.view === 'third' && !w?.bolt) {
+      const wd = this.wishDir();
+      const look = !this.lock && Math.hypot(wd.x, wd.z) > 0.1 ? Math.atan2(wd.x, wd.z) : this.yaw;
+      let best: Enemy | null = this.lock, bestScore = Infinity;
+      if (!best) for (const e of this.game.enemies) {
+        if (e.dead || e.indoor !== this.indoor || e.def.passive) continue;
+        const d = e.distTo(this);
+        if (d > 5.5) continue;
+        const ang = Math.abs(angleDiff(look, Math.atan2(e.pos.x - this.pos.x, e.pos.z - this.pos.z)));
+        if (ang > 1.4) continue;
+        const score = d + ang * 2.5;
+        if (score < bestScore) { bestScore = score; best = e; }
+      }
+      if (best && best.distTo(this) < 6) {
+        aimYaw = Math.atan2(best.pos.x - this.pos.x, best.pos.z - this.pos.z);
+        this.yaw = aimYaw;
+        target = best;
+        lunge = clamp(best.distTo(this) - best.radius - this.radius - (w ? w.reach * 0.55 : 0.8), 0, power || finisher ? 2.2 : 1.6);
+      }
+    }
+    this.attack = { t: 0, dur, kind, power, hit: false, chain, lunge, lungeYaw: aimYaw, target };
+    this.lastChain = chain;
     this.anim.attackKind = kind;
     this.combatTimer = 4;
     this.game.audio.play(power || w?.twoHanded ? 'swingHeavy' : 'swing', 0.8);
@@ -501,11 +548,16 @@ export class Player extends Actor {
     const a = this.attack!;
     a.t += dt / a.dur;
     this.anim.attack = Math.min(1, a.t);
+    if (a.target && !a.hit && !a.target.dead && this.view === 'third') {
+      const ty = Math.atan2(a.target.pos.x - this.pos.x, a.target.pos.z - this.pos.z);
+      this.yaw = dampAngle(this.yaw, ty, 18, dt);
+      a.lungeYaw = this.yaw;
+    }
     if (!a.hit && a.t >= 0.45) {
       a.hit = true;
       this.meleeHit(a);
     }
-    if (a.t >= 1) { this.attack = null; this.anim.attack = -1; }
+    if (a.t >= 1) { this.attack = null; this.anim.attack = -1; this.lastAttackEnd = this.game.time; }
   }
 
   /** chance to land a critical hit: 5% base, more from gear, skills and luck blessings */
@@ -532,6 +584,13 @@ export class Player extends Actor {
     }
     const reach = (w ? w.reach : 1.6) + 0.3;
     const facing = this.view === 'first' ? this.camYaw + Math.PI : this.yaw;
+    const finisher = a.chain === 2 && !a.power;
+    const riposte = this.riposteT > 0;
+    // the swing's arc of light
+    const arcColor = w?.fire ? 0xff9a50 : w?.holy ? 0xffe08a : w?.frost ? 0x9ae0ff : riposte ? 0xffd860 : 0xdfe6f0;
+    const arcAt = this.pos.clone().add(new THREE.Vector3(0, a.kind === 2 ? 1.0 : 1.15, 0));
+    if (a.kind === 3) this.game.effects.slash(arcAt, facing, 0, reach * 0.9, arcColor, 1, 0.12);
+    else this.game.effects.slash(arcAt, facing, a.kind === 2 ? 1.45 : a.kind === 1 ? -0.25 : 0.75, reach * 0.95, arcColor, a.kind === 1 ? -1 : 1, a.power || finisher ? 0.26 : 0.18);
     let any = false, anyCrit = false;
     for (const e of g.enemies) {
       if (e.dead || e.indoor !== this.indoor) continue;
@@ -545,6 +604,7 @@ export class Player extends Actor {
       if (w && !w.twoHanded && st.has('blade_adept')) dmg *= 1.25;
       if (w?.twoHanded && st.has('heavy_hitter')) dmg *= 1.25;
       if (a.power) dmg *= 2 * (st.has('devastating_blow') ? 1.5 : 1);
+      else if (finisher) dmg *= 1.45;
       if (st.blessing === 'warrior') dmg *= 1.15;
       dmg *= 1 + st.buffSum('damage');
       const sneak = !e.alerted && this.crouch;
@@ -552,9 +612,9 @@ export class Player extends Actor {
       const fire = (w?.fire ?? 0) + (e.def.undead ? w?.holy ?? 0 : 0);
       // RNG: a little damage spread, and critical hits
       dmg *= 0.88 + Math.random() * 0.24;
-      const crit = !sneak && Math.random() < this.critChance(w?.crit);
+      const crit = !sneak && (riposte || Math.random() < this.critChance(w?.crit));
       if (crit) dmg *= 1.75;
-      const dealt = e.takeDamage(dmg, { type: 'melee', power: a.power, sneak, fire, from: this.pos, crit });
+      const dealt = e.takeDamage(dmg, { type: 'melee', power: a.power || finisher, sneak, fire, from: this.pos, crit });
       if (crit) anyCrit = true;
       if (w?.leech && dealt > 0) { st.health = Math.min(st.maxHealth, st.health + dealt * w.leech); g.effects.heal(this.pos); }
       st.useSkill(skillId, (a.power ? 2.2 : 1.4) * (e.def.boss ? 1.5 : 1));
@@ -562,7 +622,8 @@ export class Player extends Actor {
       any = true;
     }
     if (g.breakables.hitArc(this.pos, facing, reach, this.indoor) > 0) any = true;
-    if (any) g.juice.meleeHit(a.power, anyCrit);
+    if (any && riposte) { this.riposteT = 0; g.effects.text(this.pos.clone().add(new THREE.Vector3(0, 2.4, 0)), 'Riposte!', '#ffd860', true, 'crit'); }
+    if (any) g.juice.meleeHit(a.power || finisher, anyCrit);
   }
 
   // ------------------------------------------------------------------- bow
@@ -695,7 +756,20 @@ export class Player extends Actor {
     const g = this.game;
     const st = this.stats;
     if (this.dead) return 0;
-    if (this.iframes > 0 && type !== 'poison') { g.effects.text(this.pos.clone().add(new THREE.Vector3(0, 2, 0)), 'Dodged', '#9ad'); return 0; }
+    if (this.iframes > 0 && type !== 'poison') {
+      if (this.roll && attacker && !this.perfectUsed && (type === 'melee' || type === 'arrow')) {
+        // a last-moment dodge: time slows and the next blow is a guaranteed critical
+        this.perfectUsed = true;
+        this.riposteT = 1.8;
+        st.stamina = Math.min(st.maxStamina, st.stamina + 12);
+        g.juice.slowMo(0.9, 0.22);
+        g.juice.punchFov(4);
+        g.audio.play('dodge', 0.9);
+        g.effects.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 14, 0xbfe0ff, 3, 0.5, 0, 'glows');
+        g.effects.text(this.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), 'Perfect dodge!', '#bfe0ff', true, 'crit');
+      } else g.effects.text(this.pos.clone().add(new THREE.Vector3(0, 2, 0)), 'Dodged', '#9ad');
+      return 0;
+    }
     this.combatTimer = 5;
     // blocking
     const src = attacker ? attacker.pos : null;
@@ -711,6 +785,7 @@ export class Player extends Actor {
           if (st.has('perfect_parry')) attacker.takeDamage(amount * 0.75, { type: 'melee', power: false, sneak: false, fire: 0, from: this.pos });
         }
         st.useSkill('block', 4);
+        this.riposteT = 1.8;
         g.juice.parry(this.handPos());
         return 0;
       }
@@ -744,6 +819,7 @@ export class Player extends Actor {
     g.audio.play('hurt', 0.7);
     g.effects.blood(this.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), 6);
     g.ui.hud.damageFlash(amount / st.maxHealth);
+    if (src) g.ui.hud.hurtDir(-angleDiff(this.camYaw + Math.PI, Math.atan2(src.x - this.pos.x, src.z - this.pos.z)));
     if (attacker && attacker.def.boss && type === 'melee' && amount > st.maxHealth * 0.15 && !st.has('unyielding')) this.stagger = 0.4;
     if (st.health <= 0) this.die();
     return amount;

@@ -3,7 +3,7 @@ export type Sfx =
   | 'swing' | 'swingHeavy' | 'hit' | 'hitFlesh' | 'block' | 'parry' | 'hurt' | 'step' | 'stepSnow' | 'jump' | 'land'
   | 'pickup' | 'coin' | 'levelup' | 'quest' | 'fire' | 'frost' | 'shock' | 'heal' | 'bowDraw' | 'bowRelease'
   | 'arrowHit' | 'growl' | 'death' | 'open' | 'door' | 'click' | 'roar' | 'splash' | 'skill' | 'discover' | 'explode' | 'equip' | 'eat'
-  | 'crit' | 'kill' | 'combo' | 'loot';
+  | 'crit' | 'kill' | 'combo' | 'loot' | 'glint' | 'dodge';
 
 export class AudioSys {
   ctx: AudioContext | null = null;
@@ -146,6 +146,8 @@ export class AudioSys {
         this.tone(95, 0.45, 'sine', 0.55 * v, 0.35); this.burst(0.3, 900, 'lowpass', 0.6 * v, 90);
         this.tone(660 * r, 0.22, 'triangle', 0.1 * v, 1, 0.06); this.tone(990 * r, 0.3, 'sine', 0.08 * v, 1, 0.1);
         break;
+      case 'glint': this.tone(2400 * r, 0.35, 'sine', 0.14 * v, 1.02); this.tone(3600 * r, 0.25, 'sine', 0.07 * v, 1, 0.03); this.burst(0.05, 7000, 'highpass', 0.2 * v); break;
+      case 'dodge': this.burst(0.35, 1800, 'bandpass', 0.35 * v, 500, 0, 1.2); this.tone(440, 0.5, 'sine', 0.12 * v, 0.5); this.tone(880, 0.4, 'triangle', 0.06 * v, 0.5, 0.05); break;
       case 'combo': this.tone(784 * r, 0.12, 'square', 0.04 * v); this.tone(1175 * r, 0.22, 'triangle', 0.13 * v, 1, 0.05); break;
       case 'loot': {
         const tier = Math.max(2, Math.min(4, Math.round(pitch)));

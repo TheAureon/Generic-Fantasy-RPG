@@ -440,3 +440,9 @@ body.touch .jclose { display: block; }
   .trade .cols { flex-direction: column; }
   .controls { columns: 1; }
 }
+
+/* damage direction: a red wedge on a ring around the screen centre */
+.hurtdir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; animation: hurtdir 0.9s ease-out forwards; }
+.hurtdir::before { content: ''; position: absolute; left: -110px; top: -40vh; width: 220px; height: 34px;
+  background: radial-gradient(ellipse at 50% 0%, rgba(220, 30, 20, 0.85), rgba(160, 10, 10, 0) 70%); border-radius: 50% 50% 0 0 / 100% 100% 0 0; }
+@keyframes hurtdir { 0% { opacity: 1; } 60% { opacity: 0.8; } 100% { opacity: 0; } }

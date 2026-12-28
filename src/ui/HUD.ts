@@ -187,6 +187,13 @@ export class HUD {
 
   goldFlash() { this.retrigger(this.goldfx, 'on'); }
 
+  /** A red wedge at the screen edge pointing toward whoever hit the player. `ang` is clockwise from straight ahead. */
+  hurtDir(ang: number) {
+    const e = el('hurtdir', this.root);
+    e.style.transform = `rotate(${ang}rad)`;
+    setTimeout(() => e.remove(), 900);
+  }
+
   hitMarker(crit: boolean) {
     this.hitmark.classList.toggle('crit', crit);
     this.retrigger(this.hitmark, 'on');

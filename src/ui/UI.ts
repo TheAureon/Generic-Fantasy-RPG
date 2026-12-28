@@ -259,13 +259,13 @@ export class UI {
   openControls(back: () => void) {
     const rows = this.g.touch ? [
       ['Left side', 'Drag to move (push further to run)'], ['Right side', 'Drag to look'], ['⚔', 'Attack (hold: power attack) / draw bow'],
-      ['⛉', 'Block (tap just before a hit to parry) / aim'], ['⤒', 'Jump / glide (in mid-air)'], ['↻', 'Dodge roll'], ['✦', 'Cast selected spell'],
+      ['⛉', 'Block (tap just before a hit to parry) / aim'], ['⤒', 'Jump / glide (in mid-air)'], ['↻', 'Dodge roll (just as a blow lands: slow-mo counter)'], ['✦', 'Cast selected spell'],
       ['»', 'Sprint (until you let go of the stick)'], ['◐', 'Sneak'], ['Use', 'Interact / talk / loot (lights up when near)'],
       ['Hotbar', 'Tap a slot to equip, use or cast it'], ['◎', 'Lock on to target'], ['👁', 'First / third person'],
       ['Bag · Map · Quests', 'Open the journal (tap the map to fast travel)'], ['❚❚', 'Pause, save and settings'],
     ] : [
-      ['W A S D', 'Move'], ['Mouse', 'Look'], ['Shift', 'Sprint'], ['Space', 'Jump / glide (in mid-air)'], ['C / Ctrl', 'Sneak'], ['Q / Alt', 'Dodge roll'],
-      ['LMB', 'Attack (hold: power attack) / draw bow'], ['RMB', 'Block (tap just before a hit to parry) / aim'], ['F', 'Cast selected spell'],
+      ['W A S D', 'Move'], ['Mouse', 'Look'], ['Shift', 'Sprint'], ['Space', 'Jump / glide (in mid-air)'], ['C / Ctrl', 'Sneak'], ['Q / Alt', 'Dodge roll (just as a blow lands: slow-mo counter)'],
+      ['LMB', 'Attack: click in rhythm for a 3-hit combo (hold: power attack) / draw bow'], ['RMB', 'Block (tap just before a hit to parry) / aim'], ['F', 'Cast selected spell'],
       ['1–5', 'Hotbar: 1 melee, 2 staff, 3 bow, 4–5 items'], ['6–0', 'Cast the spell on that key'], ['E', 'Interact / talk / loot'], ['Z / MMB', 'Lock on to target'], ['V / Wheel', 'Toggle first / third person, zoom'],
       ['Tab / I', 'Inventory'], ['P', 'Magic'], ['K', 'Skills & perks'], ['J', 'Quest journal'], ['O', 'Daily deeds & streak'], ['M', 'Map (click to fast travel)'],
       ['T', 'Wait'], ['F5 / F9', 'Quick save / quick load'], ['R', 'Take all (when looting)'], ['Esc', 'Pause'],
