@@ -4,6 +4,13 @@ import { ITEMS, item, RARITY_COLOR, type ItemDef, type ItemType } from '../data/
 
 /** item name, tinted by rarity */
 const nm = (d: ItemDef) => (d.rarity ? `<span style="color:${RARITY_COLOR[d.rarity]}">${d.name}</span>` : d.name);
+const TYPE_LABEL: Record<string, string> = { weapon: 'Weapon', armor: 'Armour', shield: 'Shield', jewelry: 'Jewellery', potion: 'Potion', food: 'Food', book: 'Book', misc: 'Miscellaneous', quest: 'Quest item', ammo: 'Ammunition' };
+/** small framed icon of the item's own model, tinted by rarity */
+const ico = (d: ItemDef, big = false) => {
+  const src = itemIcon(d.id);
+  const rc = d.rarity ? RARITY_COLOR[d.rarity] : d.type === 'quest' ? '#d6b66a' : 'rgba(214,182,106,0.25)';
+  return `<span class="ico${big ? ' big' : ''}${d.rarity && d.rarity !== 'common' ? ' rare' : ''}" style="--rc:${rc}">${src ? `<img src="${src}" alt="">` : ''}</span>`;
+};
 import { SPELLS, type SpellId } from '../data/spells';
 import { PERKS, RACES, SKILL_DESC, SKILL_IDS, SKILL_NAMES, HAIR_COLORS, CLOTH_COLORS, HAIR_STYLES, type RaceId } from '../data/skills';
 import { QUESTS, TOTAL_CRYSTALS } from '../data/quests';
@@ -11,6 +18,7 @@ import { POIS, WORLD_HALF } from '../data/world';
 import type { DTree, DNode } from '../data/npcs';
 import type { Container } from '../game/types';
 import * as THREE from 'three';
+import { itemIcon } from '../render/ItemIcons';
 import { assetsReady } from '../render/Assets';
 import { dungeonAt } from '../world/Dungeon';
 import { RECIPES, STATION_NAMES, type Station } from '../data/recipes';
@@ -356,7 +364,6 @@ export class UI {
   private itemStats(d: ItemDef): string {
     const st = this.g.stats;
     let h = '';
-    if (d.rarity) h += `<div class="stat" style="color:${RARITY_COLOR[d.rarity]};letter-spacing:.12em;text-transform:uppercase;font-size:12px">${d.rarity}</div>`;
     if (d.weapon) {
       const w = d.weapon;
       h += `<div class="stat">Damage <b>${w.damage}${w.fire ? ` (+${w.fire} fire)` : ''}</b></div>`;
@@ -370,7 +377,15 @@ export class UI {
       const cur = this.g.inv.equipped.weapon ? item(this.g.inv.equipped.weapon).weapon : null;
       if (cur && this.g.inv.equipped.weapon !== d.id) {
         const diff = w.damage - cur.damage;
-        h += `<div class="stat">vs equipped <b style="color:${diff >= 0 ? '#8f8' : '#f88'}">${diff >= 0 ? '+' : ''}${diff}</b></div>`;
+        h += `<div class="stat">vs equipped <b style="color:${diff >= 0 ? '#8f8' : '#f88'}">${diff >= 0 ? '+' : ''}${diff} damage</b></div>`;
+      }
+    }
+    if (d.armor) {
+      const slot = d.armor.slot === 'head' ? 'head' : 'body';
+      const curId = this.g.inv.equipped[slot];
+      if (curId && curId !== d.id && item(curId).armor) {
+        const diff = d.armor.rating - item(curId).armor!.rating;
+        h += `<div class="stat">vs equipped <b style="color:${diff >= 0 ? '#8f8' : '#f88'}">${diff >= 0 ? '+' : ''}${diff} armour</b></div>`;
       }
     }
     if (d.armor) h += `<div class="stat">Armour <b>${d.armor.rating}</b></div><div class="stat">Slot <b>${d.armor.slot === 'head' ? 'Head' : 'Body'}</b></div><div class="stat">Weight class <b>${d.armor.heavy ? 'Heavy' : 'Light'}</b></div>`;
@@ -399,6 +414,12 @@ export class UI {
     h += `<div class="stat">Weight <b>${d.weight}</b></div><div class="stat">Value <b>${d.value}</b></div>`;
     if (d.desc) h += `<div class="d">${d.desc}</div>`;
     return h;
+  }
+
+  private itemHeader(d: ItemDef) {
+    const kind = d.weapon ? `${d.weapon.twoHanded ? 'Two-handed' : 'One-handed'} ${d.weapon.kind}` : d.armor ? `${d.armor.heavy ? 'Heavy' : 'Light'} ${d.armor.slot === 'head' ? 'helmet' : 'armour'}` : TYPE_LABEL[d.type] ?? '';
+    const rar = d.rarity ? `<span style="color:${RARITY_COLOR[d.rarity]}">${d.rarity}</span> · ` : '';
+    return `<div class="dhead">${ico(d, true)}<div><h3>${nm(d)}</h3><div class="dkind">${rar}${kind}${this.g.inv.isEquipped(d.id) ? ' · <span style="color:var(--gold-hi)">equipped</span>' : ''}</div></div></div>`;
   }
 
   /** Assign an item to the hotbar from the inventory screen. */
@@ -447,10 +468,10 @@ export class UI {
         <div class="cats">${cats.map(([id, n]) => `<div class="cat ${id === this.cat ? 'sel' : ''}" data-a="cat" data-v="${id}">${n}</div>`).join('')}</div>
         ${list.length ? list.map((s) => {
           const d = item(s.id);
-          return `<div class="irow ${inv.isEquipped(s.id) ? 'eq' : ''}" data-a="use" data-v="${s.id}" data-r="${s.id}"><span>${nm(d)}</span><span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></div>`;
+          return `<div class="irow ${inv.isEquipped(s.id) ? 'eq' : ''} ${sel && sel.id === s.id ? 'sel' : ''}" data-a="use" data-v="${s.id}" data-r="${s.id}"><span class="iname">${ico(d)}${nm(d)}</span><span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></div>`;
         }).join('') : '<div class="hint">Nothing here.</div>'}
       </div>
-      <div class="col detail">${sel ? `<h3>${nm(sel)}</h3>${this.itemStats(sel)}${this.hotbarButtons(sel)}` : ''}
+      <div class="col detail">${sel ? `${this.itemHeader(sel)}${this.itemStats(sel)}${this.hotbarButtons(sel)}` : ''}
         <div style="margin-top:18px" class="stat">Carry weight <b style="color:${this.g.player.overEncumbered ? '#f88' : ''}">${Math.round(inv.weight)} / ${Math.round(this.g.player.carryMax)}</b></div>
         <div class="stat">Armour rating <b>${this.g.stats.armorRating}</b></div>
       </div>`;
@@ -471,7 +492,8 @@ export class UI {
         this.selItem = b.dataset.v!;
         const d = item(this.selItem);
         const det = tb.querySelector<HTMLElement>('.detail')!;
-        det.innerHTML = `<h3>${nm(d)}</h3>${this.itemStats(d)}${this.hotbarButtons(d)}<div style="margin-top:18px" class="stat">Carry weight <b>${Math.round(inv.weight)} / ${Math.round(this.g.player.carryMax)}</b></div><div class="stat">Armour rating <b>${this.g.stats.armorRating}</b></div>`;
+        tb.querySelectorAll('.irow.sel').forEach((x) => x.classList.remove('sel')); b.classList.add('sel');
+        det.innerHTML = `${this.itemHeader(d)}${this.itemStats(d)}${this.hotbarButtons(d)}<div style="margin-top:18px" class="stat">Carry weight <b>${Math.round(inv.weight)} / ${Math.round(this.g.player.carryMax)}</b></div><div class="stat">Armour rating <b>${this.g.stats.armorRating}</b></div>`;
       });
       b.addEventListener('click', () => {
         if (!this.g.touch) this.g.useItem(b.dataset.v!);
@@ -564,7 +586,7 @@ export class UI {
         ${s.done ? `<div class="obj" style="color:var(--gold)">✓ ${def.stages[100]?.text ?? 'Completed'}</div>` : `<button class="btn small" style="margin-top:12px" data-track="${sel}">${q.tracked === sel ? 'Tracking' : 'Track quest'}</button>`}`;
     }
     tb.innerHTML = `<div class="col list">${list.length ? list.map(([id, s]) => `<div class="quest ${s.done ? 'done' : ''} ${id === sel ? 'sel' : ''}" data-q="${id}"><span class="kind">${kindLbl[QUESTS[id].kind]}</span>${QUESTS[id].name}</div>`).join('') : '<div class="hint">No quests yet. Talk to the people of Oakvale.</div>'}</div>
-      <div class="col detail">${detail}</div>`;
+      <div class="col detail">${detail || '<div class="empty-pane"><div class="orn">❦</div>Your journal is empty.<br>Every village has someone in need of a hand.</div>'}</div>`;
     fh.innerHTML = '<span>The tracked quest is shown on your compass with a gold marker.</span>';
     tb.querySelectorAll<HTMLElement>('[data-q]').forEach((b) => b.addEventListener('click', () => { this.selQuest = b.dataset.q!; this.openJournal('quests'); }));
     tb.querySelectorAll<HTMLElement>('[data-track]').forEach((b) => b.addEventListener('click', () => { q.tracked = b.dataset.track!; this.openJournal('quests'); }));
@@ -649,20 +671,50 @@ export class UI {
     const img = ctx.createImageData(size, size);
     const T = this.g.terrain;
     const col = new THREE.Color();
+    // heights first, so contour lines can compare neighbours
+    const H = new Float32Array(size * size);
+    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+      H[j * size + i] = T.heightAt(-WORLD_HALF + ((i + 0.5) / size) * WORLD_HALF * 2, -WORLD_HALF + ((j + 0.5) / size) * WORLD_HALF * 2);
+    }
+    const paper = [0.93, 0.86, 0.7];
+    const hash = (i: number, j: number) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v); };
     for (let j = 0; j < size; j++) {
       for (let i = 0; i < size; i++) {
         const x = -WORLD_HALF + ((i + 0.5) / size) * WORLD_HALF * 2;
         const z = -WORLD_HALF + ((j + 0.5) / size) * WORLD_HALF * 2;
-        const h = T.heightAt(x, z);
-        if (h < 0) col.setRGB(0.18, 0.35, 0.55).multiplyScalar(1 + h / 30);
-        else {
+        const h = H[j * size + i];
+        let r: number, gg: number, b: number;
+        if (h < 0) {
+          // inked water: blue-grey wash, darker toward the shore line
+          const shore = Math.max(H[j * size + Math.min(size - 1, i + 1)], H[Math.min(size - 1, j + 1) * size + i], H[j * size + Math.max(0, i - 1)], H[Math.max(0, j - 1) * size + i]) >= 0;
+          const deep = Math.min(1, -h / 25);
+          r = 0.55 - deep * 0.14; gg = 0.64 - deep * 0.12; b = 0.66 - deep * 0.06;
+          if (shore) { r *= 0.55; gg *= 0.6; b *= 0.68; }
+          else if ((j % 6 === 0) && hash(i >> 3, j) > 0.55) { r *= 0.9; gg *= 0.92; b *= 0.95; } // hatched ripples
+        } else {
           const n = T.normalAt(x, z);
           T.surfaceColor(x, z, h, n.y, col);
-          const shade = 0.75 + (n.x - n.z) * 0.6;
-          col.multiplyScalar(Math.max(0.4, Math.min(1.3, shade)));
+          // watercolour: keep a little of the land's hue over warm paper
+          const l = col.r * 0.3 + col.g * 0.55 + col.b * 0.15;
+          r = paper[0] * (0.62 + 0.38 * (col.r / Math.max(0.05, l)) * 0.55 + 0.2);
+          gg = paper[1] * (0.62 + 0.38 * (col.g / Math.max(0.05, l)) * 0.55 + 0.2);
+          b = paper[2] * (0.62 + 0.38 * (col.b / Math.max(0.05, l)) * 0.55 + 0.2);
+          const shade = Math.max(0.55, Math.min(1.2, 0.86 + (n.x - n.z) * 0.55));
+          r *= shade; gg *= shade; b *= shade;
+          // contour lines every 25 m, bolder every 100 m
+          const c0 = Math.floor(h / 25), cR = Math.floor(H[j * size + Math.min(size - 1, i + 1)] / 25), cD = Math.floor(H[Math.min(size - 1, j + 1) * size + i] / 25);
+          if (c0 !== cR || c0 !== cD) { const k = Math.max(c0, cR, cD) % 4 === 0 ? 0.62 : 0.8; r *= k; gg *= k * 0.98; b *= k * 0.95; }
+          // roads in brown ink
+          const rd = T.roadDistanceAt(x, z);
+          if (rd < 4.2) { const k = rd < 2.6 ? 0.42 : 0.7; r = r * k + 0.16 * (1 - k); gg = gg * k + 0.1 * (1 - k); b = b * k + 0.05 * (1 - k); }
+          // a green wash on the lowlands, fading out up the slopes
+          const lush = Math.max(0, 1 - h / 45) * (n.y > 0.9 ? 1 : 0.5);
+          r *= 1 - lush * 0.1; b *= 1 - lush * 0.16;
         }
+        // paper grain
+        const grain = 0.94 + hash(i, j) * 0.08;
         const k = (j * size + i) * 4;
-        img.data[k] = col.r * 255; img.data[k + 1] = col.g * 255; img.data[k + 2] = col.b * 255; img.data[k + 3] = 255;
+        img.data[k] = Math.min(255, r * grain * 255); img.data[k + 1] = Math.min(255, gg * grain * 255); img.data[k + 2] = Math.min(255, b * grain * 255); img.data[k + 3] = 255;
       }
     }
     this.mapBase = img;
@@ -672,11 +724,16 @@ export class UI {
     const size = 512;
     if (!this.mapBase) this.buildMapBase(size);
     tb.innerHTML = `<div class="mapwrap"><canvas width="${size}" height="${size}" style="width:min(64vh,100%);height:auto"></canvas>
-      <div class="maplegend">◆ you · ▼ quest · discovered places can be clicked to fast travel</div></div>`;
+      <div class="maplegend"><span style="color:#ff6050">▲</span> you <span style="color:#ffd860">▼</span> quest <span style="color:#c8a050">●</span> discovered place · click one to fast travel</div></div>`;
     const cv = tb.querySelector('canvas')!;
     this.mapCanvas = cv;
     const ctx = cv.getContext('2d')!;
     ctx.putImageData(this.mapBase!, 0, 0);
+    // burnt edges and a compass rose
+    const vg = ctx.createRadialGradient(size / 2, size / 2, size * 0.36, size / 2, size / 2, size * 0.74);
+    vg.addColorStop(0, 'rgba(60,40,20,0)'); vg.addColorStop(1, 'rgba(60,36,16,0.55)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, size, size);
+    drawCompassRose(ctx, size - 58, 58, 38);
     const toMap = (x: number, z: number) => [((x + WORLD_HALF) / (WORLD_HALF * 2)) * size, ((z + WORLD_HALF) / (WORLD_HALF * 2)) * size];
     const g = this.g;
     ctx.font = '13px Cinzel, serif';
@@ -684,10 +741,10 @@ export class UI {
     for (const p of POIS) {
       if (!g.discovered.has(p.id)) continue;
       const [mx, my] = toMap(p.x, p.z);
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(mx, my, 5, 0, 7); ctx.fill();
-      ctx.fillStyle = '#f2ead8'; ctx.beginPath(); ctx.arc(mx, my, 3.5, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText(p.name, mx, my - 9);
-      ctx.fillStyle = '#f2ead8'; ctx.fillText(p.name, mx, my - 9);
+      ctx.fillStyle = '#2a1c10'; ctx.beginPath(); ctx.arc(mx, my, 4.5, 0, 7); ctx.fill();
+      ctx.fillStyle = '#c8a050'; ctx.beginPath(); ctx.arc(mx, my, 2.6, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(240,226,196,0.9)'; ctx.lineWidth = 3; ctx.strokeText(p.name, mx, my - 9);
+      ctx.fillStyle = '#2a1c10'; ctx.fillText(p.name, mx, my - 9);
     }
     for (const [id, s] of Object.entries(g.quests.state)) {
       if (s.done) continue;
@@ -815,13 +872,13 @@ export class UI {
           <div><h3><span>${npc.def.name}'s wares</span><span class="gold">${m.gold} gold</span></h3>
             ${m.stock.filter((s) => s.qty > 0).map((s) => {
               const p = g.buyPrice(s.id);
-              return `<div class="irow ${p > g.inv.gold ? 'cant' : ''}" data-buy="${s.id}"><span>${nm(item(s.id))} <span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></span><span class="price">${p}</span></div>`;
+              return `<div class="irow ${p > g.inv.gold ? 'cant' : ''}" data-buy="${s.id}"><span class="iname">${ico(item(s.id))}${nm(item(s.id))} <span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></span><span class="price">${p}</span></div>`;
             }).join('') || '<div class="hint">Sold out.</div>'}
           </div>
           <div><h3><span>Your goods</span><span class="gold">${g.inv.gold} gold</span></h3>
             ${sell.map((s) => {
               const p = g.sellPrice(s.id);
-              return `<div class="irow ${g.inv.isEquipped(s.id) ? 'eq' : ''} ${p > m.gold ? 'cant' : ''}" data-sell="${s.id}"><span>${nm(item(s.id))} <span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></span><span class="price">${p}</span></div>`;
+              return `<div class="irow ${g.inv.isEquipped(s.id) ? 'eq' : ''} ${p > m.gold ? 'cant' : ''}" data-sell="${s.id}"><span class="iname">${ico(item(s.id))}${nm(item(s.id))} <span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></span><span class="price">${p}</span></div>`;
             }).join('') || '<div class="hint">Nothing this merchant wants.</div>'}
           </div>
         </div>
@@ -905,7 +962,7 @@ export class UI {
       <div class="overlay clear"><div class="panel" style="width:min(460px,92vw);margin-left:40vw">
         <h2>${c.name}</h2>
         ${c.gold > 0 ? `<div class="irow" data-take="__gold"><span class="gold">Gold</span><span class="q">${c.gold}</span></div>` : ''}
-        ${c.items.map((s, i) => `<div class="irow" data-take="${i}"><span>${nm(item(s.id))}</span><span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></div>`).join('')}
+        ${c.items.map((s, i) => `<div class="irow" data-take="${i}"><span class="iname">${ico(item(s.id))}${nm(item(s.id))}</span><span class="q">${s.qty > 1 ? '×' + s.qty : ''}</span></div>`).join('')}
         ${!c.items.length && c.gold <= 0 ? '<div class="hint">Empty.</div>' : ''}
         <div style="display:flex;gap:10px;margin-top:14px"><button class="btn small" data-a="all">Take All [R]</button><button class="btn small" data-a="close">Close [E]</button></div>
       </div></div>`);
@@ -959,3 +1016,25 @@ export class UI {
 }
 
 export const ITEM_TYPES = Object.keys(ITEMS) as unknown as ItemType[];
+
+/** An eight-point compass rose in brown ink. */
+function drawCompassRose(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = 'rgba(50,30,14,0.8)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2); ctx.stroke();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4, len = i % 2 ? r * 0.55 : r, w = i % 2 ? r * 0.1 : r * 0.16;
+    for (const side of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a + side * 0.5) * w, Math.sin(a + side * 0.5) * w);
+      ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len); ctx.closePath();
+      ctx.fillStyle = side > 0 ? 'rgba(50,30,14,0.85)' : 'rgba(236,222,190,0.9)'; ctx.fill(); ctx.stroke();
+    }
+  }
+  ctx.fillStyle = '#2a1c10'; ctx.font = '600 13px Cinzel, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('N', 0, -r - 9);
+  ctx.restore();
+  ctx.textBaseline = 'alphabetic';
+}
