@@ -10,6 +10,11 @@ export class Input {
   dy = 0;
   wheel = 0;
   locked = false;
+  /** Touch screen mode: there is no pointer lock, so "locked" just means "in play". */
+  touch = false;
+  /** Analog movement from the on-screen stick, -1..1 (x: right, y: forward). */
+  stickX = 0;
+  stickY = 0;
   /** when true, game controls are suppressed (menus) */
   enabled = true;
   onKey: ((code: string, e: KeyboardEvent) => void) | null = null;
@@ -26,7 +31,7 @@ export class Input {
       this.down.delete(e.code);
       this.released.add(e.code);
     });
-    window.addEventListener('blur', () => { this.down.clear(); this.mDown.clear(); });
+    window.addEventListener('blur', () => { this.down.clear(); this.mDown.clear(); this.stickX = this.stickY = 0; });
     el.addEventListener('mousedown', (e) => {
       if (!this.mDown.has(e.button)) this.mPressed.add(e.button);
       this.mDown.add(e.button);
@@ -49,12 +54,14 @@ export class Input {
   }
 
   lock() {
+    if (this.touch) { this.locked = true; return; }
     if (!this.locked) {
       const p = this.el.requestPointerLock() as unknown as Promise<void> | undefined;
       if (p && typeof p.catch === 'function') p.catch(() => {});
     }
   }
   unlock() {
+    if (this.touch) { this.locked = false; return; }
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
@@ -64,6 +71,8 @@ export class Input {
   mouse(b: number) { return this.enabled && this.mDown.has(b); }
   mousePressed(b: number) { return this.enabled && this.mPressed.has(b); }
   mouseReleased(b: number) { return this.mReleased.has(b); }
+  /** analog stick, zero while menus are open */
+  stick() { return this.enabled ? { x: this.stickX, y: this.stickY } : { x: 0, y: 0 }; }
   /** raw (ignores enabled) */
   rawPressed(code: string) { return this.pressed.has(code); }
 

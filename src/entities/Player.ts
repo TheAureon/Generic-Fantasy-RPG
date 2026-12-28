@@ -341,7 +341,7 @@ export class Player extends Actor {
       }
     } else if (!this.onGround && !this.swimming && !this.indoor && !this.glideHintShown && this.vel.y < -6 && this.heightAboveGround() > 6) {
       this.glideHintShown = true;
-      g.notify('Press Space in mid-air to open your glider.', 'info');
+      g.notify(g.touch ? 'Tap jump in mid-air to open your glider.' : 'Press Space in mid-air to open your glider.', 'info');
     }
 
     if (!this.onGround && !this.swimming) this.fallStartY = Math.max(this.fallStartY, this.pos.y);
@@ -426,13 +426,16 @@ export class Player extends Actor {
     if (inp.key('KeyS') || inp.key('ArrowDown')) f -= 1;
     if (inp.key('KeyA') || inp.key('ArrowLeft')) s -= 1;
     if (inp.key('KeyD') || inp.key('ArrowRight')) s += 1;
+    const st = inp.stick();
+    f += st.y; s += st.x;
     const yaw = this.camYaw + Math.PI;
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
     // right vector (camera looks along f; right = f x up)
     const rx = -fz, rz = fx;
     let x = fx * f + rx * s, z = fz * f + rz * s;
+    // keys give full length; the touch stick can be part-way for walking
     const l = Math.hypot(x, z);
-    if (l > 0) { x /= l; z /= l; }
+    if (l > 1) { x /= l; z /= l; }
     return { x, z };
   }
 
