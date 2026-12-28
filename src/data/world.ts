@@ -44,7 +44,7 @@ export const POIS: POI[] = [
   { id: 'warcamp', name: 'Gorebrand Warcamp', kind: 'camp', x: -520, z: -330, flatten: 36, discover: 60 },
   { id: 'wenncamp', name: "Wenn's Last Camp", kind: 'camp', x: -40, z: -470, flatten: 14, discover: 35 },
   // ---- expansion 4: the frozen north
-  { id: 'frostholm', name: 'Frostholm', kind: 'village', x: 600, z: -620, flatten: 52, discover: 70 },
+  { id: 'frostholm', name: 'Frostholm', kind: 'village', x: 600, z: -620, flatten: 72, discover: 75 },
   { id: 'rimehold', name: 'Rimehold Barrow', kind: 'dungeon', x: 220, z: -600, flatten: 26, discover: 50 },
   { id: 'ashvale', name: 'Ashvale', kind: 'ruin', x: -560, z: 600, flatten: 36, discover: 55 },
   { id: 'giantsrest', name: "Grumbold's Rest", kind: 'camp', x: 640, z: 280, flatten: 28, discover: 50 },

@@ -202,6 +202,11 @@ export class Terrain {
     const CHUNK = 25; // cells per chunk side (100 m)
     const chunks = Math.ceil((N - 1) / CHUNK);
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'attribute float road;\nvarying float vRoad;\nvarying vec3 vWPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vRoad = road;');
+      sh.fragmentShader = TERRAIN_GLSL + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = applyRoad(diffuseColor.rgb);\n  diffuseColor.rgb *= terrainDetail(diffuseColor.rgb);');
+    };
+    mat.customProgramCacheKey = () => 'terrain_v2';
     for (let cj = 0; cj < chunks; cj++) {
       for (let ci = 0; ci < chunks; ci++) {
         const geo = this.buildChunk(ci * CHUNK, cj * CHUNK, Math.min(CHUNK, N - 1 - ci * CHUNK), Math.min(CHUNK, N - 1 - cj * CHUNK));
@@ -219,6 +224,7 @@ export class Terrain {
     const tris = w * d * 2;
     const pos = new Float32Array(tris * 9);
     const col = new Float32Array(tris * 9);
+    const road = new Float32Array(tris * 3);
     const H = this.heights;
     let p = 0;
     const c = new THREE.Color();
@@ -229,7 +235,8 @@ export class Terrain {
       e1.subVectors(v[1], v[0]); e2.subVectors(v[2], v[0]);
       nrm.crossVectors(e1, e2).normalize();
       const mx = (ax + bx + cx) / 3, mz = (az + bz + cz) / 3, mh = (ha + hb + hc) / 3;
-      this.surfaceColor(mx, mz, mh, nrm.y, c);
+      this.surfaceColor(mx, mz, mh, nrm.y, c, false);
+      const roadK = this.biomeAt(mx, mz).snow > 0.6 ? 0.5 : 0.92;
       // cheap ambient occlusion: darken concave faces, brighten ridges
       const ring = (this.heightAt(mx + 6, mz) + this.heightAt(mx - 6, mz) + this.heightAt(mx, mz + 6) + this.heightAt(mx, mz - 6)) * 0.25;
       const cav = Math.max(-0.16, Math.min(0.12, (mh - ring) * 0.035));
@@ -237,6 +244,9 @@ export class Terrain {
       for (let k = 0; k < 3; k++) {
         pos[p] = v[k].x; pos[p + 1] = v[k].y; pos[p + 2] = v[k].z;
         col[p] = c.r; col[p + 1] = c.g; col[p + 2] = c.b;
+        // per-vertex road weight: blended per pixel in the shader, so road edges are soft instead of stepped triangles
+        const rd = this.roadDistanceAt(v[k].x, v[k].z);
+        road[p / 3] = v[k].y > WATER_LEVEL + 0.3 ? (1 - smoothstep(1.4, 4.4, rd)) * roadK : 0;
         p += 3;
       }
     };
@@ -253,13 +263,14 @@ export class Terrain {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('road', new THREE.BufferAttribute(road, 1));
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
     return geo;
   }
 
   /** Colour of the ground at a point (used by mesh and map). */
-  surfaceColor(x: number, z: number, h: number, ny: number, out: THREE.Color): THREE.Color {
+  surfaceColor(x: number, z: number, h: number, ny: number, out: THREE.Color, roads = true): THREE.Color {
     const b = this.biomeAt(x, z);
     const jitter = (hash2(Math.floor(x * 0.5), Math.floor(z * 0.5), 9) - 0.5) * 0.06;
     // base biome colours
@@ -294,7 +305,7 @@ export class Terrain {
     }
     // roads
     const rd = this.roadDistanceAt(x, z);
-    if (rd < 3.2 && h > WATER_LEVEL + 0.3) {
+    if (roads && rd < 3.2 && h > WATER_LEVEL + 0.3) {
       const t = 1 - smoothstep(2.0, 3.2, rd);
       out.lerp(_roadC.setRGB(0.5 + jitter, 0.44 + jitter, 0.35 + jitter), t * (b.snow > 0.6 ? 0.5 : 0.9));
     }
@@ -309,6 +320,48 @@ export class Terrain {
 }
 
 const _tmpN = new THREE.Vector3();
+
+/** Procedural ground detail: soil and grass mottling, pebbly roads, layered rock on cliffs, wind-carved snow. */
+const TERRAIN_GLSL = /* glsl */ `
+varying vec3 vWPos;
+float th21(vec2 p) { p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
+float tvn(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(th21(i), th21(i + vec2(1.0, 0.0)), f.x), mix(th21(i + vec2(0.0, 1.0)), th21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+varying float vRoad;
+vec3 applyRoad(vec3 c) {
+  vec2 p = vWPos.xz;
+  // ragged, worn edges: noise pushes the boundary in and out
+  float edge = vRoad + (tvn(p * 0.7) - 0.5) * 0.35 + (tvn(p * 3.1) - 0.5) * 0.12;
+  float w = smoothstep(0.32, 0.5, edge) * min(1.0, vRoad * 1.3);
+  vec3 dirt = vec3(0.5, 0.44, 0.35) * (0.9 + 0.2 * tvn(p * 1.9));
+  return mix(c, dirt, clamp(w, 0.0, 0.95));
+}
+vec3 terrainDetail(vec3 base) {
+  vec3 N = normalize(cross(dFdx(vWPos), dFdy(vWPos)));
+  vec2 p = vWPos.xz;
+  float n1 = tvn(p * 0.045), n2 = tvn(p * 0.31), n3 = tvn(p * 1.7), n4 = tvn(p * 6.0);
+  float lum = dot(base, vec3(0.299, 0.587, 0.114));
+  float snowy = smoothstep(0.62, 0.8, lum) * (1.0 - smoothstep(0.08, 0.2, abs(base.r - base.b)));
+  float sat = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
+  float dirt = (1.0 - smoothstep(0.08, 0.2, sat)) * (1.0 - snowy);
+  // broad patches + fine grain
+  vec3 m = vec3(0.9 + 0.14 * n1 + 0.07 * n2 + 0.05 * n3);
+  // dry / lush tint shifts on grass
+  m *= mix(vec3(1.0), vec3(1.07, 1.04, 0.86), smoothstep(0.55, 0.85, n1) * (1.0 - dirt) * (1.0 - snowy));
+  // pebbles and ruts on bare ground and roads
+  m *= mix(1.0, 0.82 + 0.3 * step(0.5, n4) * n4, dirt * 0.6);
+  // layered rock on steep faces
+  float steep = 1.0 - smoothstep(0.5, 0.78, N.y);
+  float layer = tvn(vec2(vWPos.y * 1.3 + tvn(p * 0.04) * 5.0, (vWPos.x + vWPos.z) * 0.035));
+  float crack = smoothstep(0.03, 0.0, abs(fract(vWPos.y * 0.55 + n2 * 0.6) - 0.5) - 0.44);
+  m *= mix(vec3(1.0), vec3(0.8 + 0.32 * layer) * (1.0 - 0.25 * crack), steep);
+  // snow: soft drifts, slightly blue in the hollows
+  m = mix(m, vec3(0.96 + 0.06 * n2) * mix(vec3(0.92, 0.95, 1.04), vec3(1.0), n3), snowy * (1.0 - steep));
+  return m;
+}
+`;
 const _rockC = new THREE.Color();
 const _snowC = new THREE.Color();
 const _roadC = new THREE.Color();

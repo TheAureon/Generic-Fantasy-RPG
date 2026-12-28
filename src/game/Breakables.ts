@@ -4,6 +4,8 @@ import { ITEMS } from '../data/items';
 import { propObject } from '../render/Assets';
 import { mat, mesh } from '../render/Materials';
 import type { CircleCollider } from '../world/Collision';
+import { structureMaterial, SURF } from '../world/Builder';
+import { mergeParts } from '../world/Vegetation';
 import { chance, pick, randi, randomGear } from './Loot';
 
 export type BreakKind = 'crate' | 'barrel' | 'pot';
@@ -15,6 +17,36 @@ const HEIGHT: Record<BreakKind, number> = { crate: 0.8, barrel: 1.15, pot: 0.62 
 const RADIUS: Record<BreakKind, number> = { crate: 0.5, barrel: 0.45, pot: 0.32 };
 
 /** a squat clay pot (lathe) */
+/** A wooden crate: plank body, dark battens on every edge and a diagonal brace on each side. */
+const crateGeos = new Map<number, THREE.BufferGeometry>();
+function crateMesh(h: number): THREE.Object3D {
+  const key = Math.round(h * 100);
+  let geo = crateGeos.get(key);
+  if (!geo) {
+    const body = 0xa07a48, batten = 0x5a3e24, w = SURF.wood;
+    const B = (sx: number, sy: number, sz: number, x: number, y: number, z: number, c: number, rot: [number, number, number] = [0, 0, 0]) =>
+      ({ geo: new THREE.BoxGeometry(sx, sy, sz), color: c, pos: [x, y, z] as [number, number, number], rot, surf: w });
+    const e = h * 0.09, o = h / 2 - e / 2 + 0.005;
+    const parts = [B(h * 0.96, h * 0.96, h * 0.96, 0, h / 2, 0, body)];
+    for (const a of [-1, 1]) for (const b of [-1, 1]) {
+      parts.push(B(e, h, e, a * o, h / 2, b * o, batten));
+      parts.push(B(h, e, e, 0, h / 2 + a * (h / 2 - e / 2), b * o, batten));
+      parts.push(B(e, e, h, a * o, h / 2 + b * (h / 2 - e / 2), 0, batten));
+    }
+    const diag = h * 1.18;
+    for (const s of [-1, 1]) {
+      parts.push(B(diag, e * 0.8, e * 0.5, 0, h / 2, s * (h / 2 + 0.005), batten, [0, 0, Math.PI / 4 * s]));
+      parts.push(B(e * 0.5, e * 0.8, diag, s * (h / 2 + 0.005), h / 2, 0, batten, [Math.PI / 4 * s, 0, 0]));
+    }
+    geo = mergeParts(parts);
+    crateGeos.set(key, geo);
+  }
+  const m = new THREE.Mesh(geo, structureMaterial());
+  m.castShadow = true; m.receiveShadow = true;
+  const g = new THREE.Group(); g.add(m);
+  return g;
+}
+
 function potMesh(): THREE.Object3D {
   const pts = [[0.0, 0], [0.16, 0], [0.24, 0.1], [0.28, 0.26], [0.24, 0.44], [0.13, 0.54], [0.12, 0.6], [0.16, 0.62], [0.15, 0.64]]
     .map(([r, y]) => new THREE.Vector2(r, y));
@@ -45,7 +77,8 @@ export class Breakables {
     specs.forEach((s, i) => {
       const id = `${prefix}${i}`;
       let obj: THREE.Object3D | null = null;
-      if (s.kind !== 'pot') obj = propObject(s.kind, HEIGHT[s.kind] * (s.s ?? 1));
+      if (s.kind === 'crate') obj = crateMesh(HEIGHT.crate * (s.s ?? 1));
+      else if (s.kind !== 'pot') obj = propObject(s.kind, HEIGHT[s.kind] * (s.s ?? 1));
       if (!obj) {
         if (s.kind === 'pot') obj = potMesh();
         else {

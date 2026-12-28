@@ -116,11 +116,26 @@ export class Structures {
     }
     b.box(0, 1.35, d / 2 + 0.06, 1.2, 2.2, 0.1, DARKWOOD);
     b.box(0, 2.55, d / 2 + 0.08, 1.5, 0.2, 0.14, WOOD);
+    const shutter = [0x3a5a3a, 0x6a2a24, 0x2a4a6a, 0x5a4a2a][Math.floor(Math.abs(x * 7 + z * 13)) % 4];
+    const pane = (lx: number, ly: number, lz: number, ry: number) => {
+      b.push(lx, ly, lz, ry);
+      b.box(0, 0, -0.02, 1.0, 1.0, 0.08, DARKWOOD);
+      b.box(0, 0, 0.03, 0.8, 0.8, 0.04, 0xffd890, false, 0, true);
+      b.box(0, 0, 0.07, 0.06, 0.8, 0.04, DARKWOOD);
+      b.box(0, 0, 0.07, 0.8, 0.06, 0.04, DARKWOOD);
+      b.box(0, -0.56, 0.08, 1.15, 0.1, 0.22, WOOD);
+      for (const s of [-1, 1]) {
+        b.box(s * 0.72, 0, 0.05, 0.42, 0.95, 0.05, shutter);
+        b.box(s * 0.72, 0.2, 0.08, 0.36, 0.05, 0.02, DARKWOOD);
+        b.box(s * 0.72, -0.2, 0.08, 0.36, 0.05, 0.02, DARKWOOD);
+      }
+      b.pop();
+    };
     for (let f = 0; f < floors; f++) {
       const wy = 0.25 + f * 3 + 1.7;
-      for (const wx of [-w / 4 - 0.5, w / 4 + 0.5]) if (Math.abs(wx) < w / 2 - 0.4) b.box(wx, wy, d / 2 + 0.04, 0.8, 0.8, 0.06, 0xffd890, false, 0, true);
-      b.box(w / 2 + 0.04, wy, 0, 0.06, 0.8, 0.8, 0xffd890, false, 0, true);
-      b.box(-w / 2 - 0.04, wy, 0, 0.06, 0.8, 0.8, 0xffd890, false, 0, true);
+      for (const wx of [-w / 4 - 0.5, w / 4 + 0.5]) if (Math.abs(wx) < w / 2 - 0.4) pane(wx, wy, d / 2, 0);
+      pane(w / 2, wy, 0, Math.PI / 2);
+      pane(-w / 2, wy, 0, -Math.PI / 2);
     }
     const ry = 0.25 + H;
     // ridge along X: prism len = w, width = d
@@ -1263,14 +1278,14 @@ export class Structures {
       items: [{ id: 'frost_mead', qty: 2 }, { id: 'potion_health', qty: 1 }], gold: 60 });
     // ---- homes with snowy roofs
     const g0 = (gate * 180) / Math.PI;
-    const homes: [number, number][] = [[g0 + 50, 30], [g0 + 85, 33], [g0 + 120, 32], [g0 - 50, 30], [g0 - 85, 33], [g0 - 125, 31]];
+    const homes: [number, number][] = [[g0 + 50, 27], [g0 + 85, 29], [g0 + 120, 28], [g0 - 50, 27], [g0 - 85, 29], [g0 - 125, 28]];
     homes.forEach(([a, r], i) => {
       const p = polar(a, r);
       if (this.terrain.roadDistanceAt(p.x, p.z) < 5 || this.blocked(p.x, p.z)) return;
       this.cottage(p.x, p.z, face(p.x, p.z), 7 + (i % 2), 6, SNOW, i % 2 ? 0x7a6650 : 0x8a7458);
     });
     // ---- mead hall (the skald's)
-    const mp = polar(g0 + 155, 30);
+    const mp = polar(g0 + 155, 27);
     this.cottage(mp.x, mp.z, face(mp.x, mp.z), 11, 8, SNOW, 0x6a5440, 1);
     const mr = face(mp.x, mp.z);
     this.spots.eirik = { x: mp.x + Math.sin(mr) * 6.5, z: mp.z + Math.cos(mr) * 6.5, rot: mr };

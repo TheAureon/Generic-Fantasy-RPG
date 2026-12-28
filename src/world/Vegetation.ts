@@ -13,11 +13,14 @@ interface Part {
   pos?: [number, number, number];
   rot?: [number, number, number];
   scale?: [number, number, number];
+  /** surface kind for the structure shader (0 plain, 1 stone, 2 wood, 3 roof, 4 plaster) */
+  surf?: number;
 }
 
 /** Merge primitive parts into one non-indexed, vertex-coloured geometry. */
 export function mergeParts(parts: Part[]): THREE.BufferGeometry {
   const geos: THREE.BufferGeometry[] = [];
+  const withSurf = parts.some((p) => p.surf !== undefined);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const e = new THREE.Euler();
@@ -38,6 +41,7 @@ export function mergeParts(parts: Part[]): THREE.BufferGeometry {
       else { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    if (withSurf) g.setAttribute('surf', new THREE.BufferAttribute(new Float32Array(n).fill(p.surf ?? 0), 1));
     geos.push(g);
   }
   const out = mergeGeometries(geos, false)!;

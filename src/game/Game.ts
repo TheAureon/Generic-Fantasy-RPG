@@ -6,6 +6,7 @@ import { Collision } from '../world/Collision';
 import { Sky, Water, Weather } from '../world/Sky';
 import { Vegetation } from '../world/Vegetation';
 import { Structures, type LightSpec, type SpawnSpec } from '../world/Structures';
+import { WINDOW_MAT } from '../world/Builder';
 import { Dungeon, BARROW, CRYPT, THORNWALL, RIMEHOLD, dungeonAt } from '../world/Dungeon';
 import { Bounties } from './Bounties';
 import { Juice } from './Juice';
@@ -61,6 +62,8 @@ export interface Settings {
 
 interface PickupObj { id: string; item: string; qty: number; mesh: THREE.Object3D; it: Interactable; light?: LightSpec & { off?: boolean } }
 interface ChestObj { id: string; mesh: THREE.Group; lid: THREE.Object3D; container: Container; it: Interactable }
+
+const smoothstep01 = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export class Game implements Notifier {
   renderer: THREE.WebGLRenderer;
@@ -1314,6 +1317,8 @@ export class Game implements Notifier {
     this.weather.update(dt, dt * TIME_SCALE, this.camera.position, snow, indoor || !this.started);
     this.sky.update(this.hours, this.camera.position, dt, this.started ? this.weather.intensity : 0, indoor);
     this.water.update(this.time, center, this.sky.daylight);
+    // window panes: dark glass reflecting the sky by day, warm lamplight after dusk
+    { const lit = 1 - smoothstep01(0.25, 0.7, this.sky.daylight); WINDOW_MAT.color.setRGB(0.16 + lit * 0.84, 0.2 + lit * 0.8, 0.27 + lit * 0.73, THREE.SRGBColorSpace); }
     if (!indoor) this.groundCover.update(center.x, center.z);
     this.groundCover.group.visible = !indoor;
     this.wildlife.update(dt, center, indoor);
