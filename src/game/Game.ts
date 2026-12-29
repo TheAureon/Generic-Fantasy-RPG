@@ -28,6 +28,7 @@ import { POIS, WATER_LEVEL, WORLD_HALF, LAKE } from '../data/world';
 import { ITEMS, item } from '../data/items';
 import { Fishing } from './Fishing';
 import { Arena } from './Arena';
+import { Roamers } from './Roamers';
 import { questEvent, questTick, type QuestEvent } from '../data/quests';
 import { SPELLS } from '../data/spells';
 import { RECIPES } from '../data/recipes';
@@ -106,6 +107,7 @@ export class Game implements Notifier {
   hazards!: Hazards;
   fishing!: Fishing;
   arena!: Arena;
+  roamers!: Roamers;
   player!: Player;
   enemies: Enemy[] = [];
   npcs: NPC[] = [];
@@ -254,6 +256,7 @@ export class Game implements Notifier {
     this.fishing = new Fishing(this);
     this.fishing.build();
     this.arena = new Arena(this);
+    this.roamers = new Roamers(this);
     { const c = this.structures.spots.arenaCentre; this.arena.centre.set(c.x, this.terrain.heightAt(c.x, c.z), c.z); }
     for (let i = 0; i < 8; i++) {
       const l = new THREE.PointLight(0xffaa66, 0, 15, 1.6);
@@ -563,6 +566,15 @@ export class Game implements Notifier {
       this.spawnEnemies[i] = e;
       this.respawnDay[i] = 0;
     });
+  }
+
+  /** take an enemy (and its corpse) out of the world for good */
+  despawnEnemy(e: Enemy) {
+    e.remove();
+    const c = this.corpses.get(e);
+    if (c) { const k = this.interactables.indexOf(c); if (k >= 0) this.interactables.splice(k, 1); this.corpses.delete(e); }
+    const i = this.enemies.indexOf(e);
+    if (i >= 0) this.enemies.splice(i, 1);
   }
 
   spawnEnemy(spec: SpawnSpec, temp: boolean) {
@@ -1299,6 +1311,7 @@ export class Game implements Notifier {
     this.hazards.update(dt);
     this.fishing.update(dt);
     this.arena.update(dt);
+    this.roamers.update(dt);
 
     // discovery & regions
     this.regionT -= dt;
