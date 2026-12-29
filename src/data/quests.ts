@@ -25,6 +25,8 @@ export type QuestEvent =
 const npc = (id: string) => (g: Game) => g.npcPos(id);
 const poi = (id: string) => (g: Game) => g.poiPos(id);
 
+export const CHART_GOAL = 20;
+
 export const QUESTS: Record<string, QuestDef> = {
   ember: {
     id: 'ember', name: 'The Ember of Oakvale', giver: 'maren', kind: 'main',
@@ -321,6 +323,87 @@ export const QUESTS: Record<string, QuestDef> = {
       100: { text: 'The legends of the wild are legends no longer.' },
     },
   },
+  pilgrim: {
+    id: 'pilgrim', name: "The Pilgrim's Road", giver: 'mirelle', kind: 'side',
+    summary: 'Sister Mirelle asks you to walk the old pilgrim road of the Sun Knights and pray at its three holy places: the Shrine of the Still Water, the Warden Stones and the ruined chapel of Sunfall Monastery.',
+    stages: {
+      10: { text: 'Pray at the three holy places of the pilgrim road', marker: (g) => {
+        let best: THREE.Vector3 | null = null, bd = 1e9;
+        for (const id of PILGRIM_SHRINES) {
+          if (g.flags[`pilgrim_${id}`]) continue;
+          const p = g.poiPos(id); if (!p) continue;
+          const d = Math.hypot(p.x - g.player.pos.x, p.z - g.player.pos.z);
+          if (d < bd) { bd = d; best = p; }
+        }
+        return best;
+      } },
+      20: { text: 'Return to Sister Mirelle in Highcrest.', marker: npc('mirelle') },
+      100: { text: 'You walked the pilgrim road, as the Sun Knights once did.' },
+    },
+  },
+  nightwatch: {
+    id: 'nightwatch', name: 'The Night Watch', giver: 'corvin', kind: 'side',
+    summary: 'Captain Corvin says shades drift out of the ruins after dark and his watchmen will not go near them. He wants them destroyed.',
+    stages: {
+      10: { text: 'Destroy shades. They walk the ruins and standing stones at night', marker: poi('stones') },
+      20: { text: 'Report to Captain Corvin in Highcrest.', marker: npc('corvin') },
+      100: { text: 'The Highcrest watch sleeps a little easier.' },
+    },
+  },
+  ogres: {
+    id: 'ogres', name: 'Ogre Country', giver: 'jory', kind: 'side',
+    summary: 'Jory, Tilda\'s farmhand, saw two hill ogres eat a cow whole. He is too scared to tell Tilda. He begs you to deal with the ogres roaming the hills.',
+    stages: {
+      10: { text: 'Kill hill ogres in the wild hills' },
+      20: { text: 'Tell Jory at Brightfield Farms.', marker: npc('jory') },
+      100: { text: 'Jory can sleep again. Mostly.' },
+    },
+  },
+  cellar: {
+    id: 'cellar', name: 'Rats!', giver: 'rolf', kind: 'misc',
+    summary: 'Rolf swears giant rats are coming up from the old tunnels under the hills and eating his cheese. He will pay a bounty on their tails.',
+    stages: {
+      10: { text: 'Kill giant rats. They nest in barrows and crypts', marker: poi('barrow') },
+      20: { text: 'Bring the good news to Rolf at the Sleeping Boar.', marker: npc('rolf') },
+      100: { text: 'The Sleeping Boar\'s cheese is safe.' },
+    },
+  },
+  hammer: {
+    id: 'hammer', name: "Greta's Hammer", giver: 'greta', kind: 'side',
+    summary: 'A goblin called Nibs the Quick slipped into Greta\'s forge and stole the hammer her master left her. She has heard he is hiding in the Sunken Keep Ruins.',
+    stages: {
+      10: { text: 'Find Nibs the Quick at the Sunken Keep Ruins.', marker: (g) => g.enemyPos('nibs') ?? g.poiPos('oldruins') },
+      20: { text: 'Return the hammer to Greta in Oakvale.', marker: npc('greta') },
+      100: { text: 'Greta\'s hammer rings on the anvil again.' },
+    },
+  },
+  orders: {
+    id: 'orders', name: 'Sealed Orders', giver: 'holt', kind: 'side',
+    summary: 'Captain Holt needs sealed orders carried north to Captain Torvald of Frostholm, and an answer brought back. The roads are too dangerous for his runners.',
+    stages: {
+      10: { text: 'Deliver the sealed orders to Captain Torvald in Frostholm.', marker: npc('torvald') },
+      20: { text: 'Bring Torvald\'s reply back to Captain Holt in Oakvale.', marker: npc('holt') },
+      100: { text: 'Oakvale and Frostholm stand together.' },
+    },
+  },
+  heretics: {
+    id: 'heretics', name: 'False Prophets', giver: 'ysolde', kind: 'side',
+    summary: 'Hedge-priests are preaching to the bandit gangs, mending their wounds and blessing their raids. Lady Ysolde wants them silenced before the gangs grow bold.',
+    stages: {
+      10: { text: 'Slay hedge-priests among the bandit gangs', marker: poi('banditcamp') },
+      20: { text: 'Return to Lady Ysolde in Highcrest.', marker: npc('ysolde') },
+      100: { text: 'The bandits pray to no one now.' },
+    },
+  },
+  charting: {
+    id: 'charting', name: 'Charting the Realm', giver: 'odo', kind: 'misc',
+    summary: `Odo wants to sell proper maps, and for that he needs someone who has been everywhere. Discover ${CHART_GOAL} places across the realm.`,
+    stages: {
+      10: { text: `Discover ${CHART_GOAL} places` },
+      20: { text: 'Bring your notes to Odo in Oakvale.', marker: npc('odo') },
+      100: { text: 'Odo\'s maps now bear your name in small letters.' },
+    },
+  },
 };
 
 /** the five legends: the boss's unique spawn id and its lair */
@@ -328,6 +411,15 @@ export const LEGENDS: [string, string][] = [['vharzul', 'eyrie'], ['colossus', '
 export const legendCount = (g: Game) => LEGENDS.filter(([u]) => g.flags[`legend_${u}`]).length;
 
 export const TOTAL_MEMENTOS = 4;
+/** the three holy places of the pilgrim road */
+export const PILGRIM_SHRINES = ['lakeshrine', 'stones', 'sunfall'];
+/** kill-count quests: quest id, enemies that count, how many, what the counter calls them */
+const KILL_COUNTS: [string, EnemyType[], number, string][] = [
+  ['nightwatch', ['shade'], 4, 'Shades destroyed'],
+  ['ogres', ['ogre'], 2, 'Hill ogres slain'],
+  ['cellar', ['giant_rat'], 10, 'Giant rats slain'],
+  ['heretics', ['hedge_priest'], 3, 'Hedge-priests slain'],
+];
 
 export const TOTAL_CRYSTALS = 15;
 export const TOTAL_PAGES = 6;
@@ -389,6 +481,16 @@ export function questEvent(g: Game, ev: QuestEvent) {
         else g.notify(`Rimebound destroyed: ${n}/6`, 'quest');
       }
       if (ev.unique === 'black_tam') { if (q.stage('smugglers') === 0) q.start('smugglers'); if (q.stage('smugglers') < 20) q.set('smugglers', 20); }
+      for (const [qid, types, need, label] of KILL_COUNTS) {
+        if (!types.includes(ev.enemy) || q.stage(qid) !== 10) continue;
+        const n = q.incr(qid);
+        if (n >= need) q.set(qid, 20);
+        else g.notify(`${label}: ${n}/${need}`, 'quest');
+      }
+      if (ev.unique === 'nibs') {
+        if (q.stage('hammer') === 0) q.start('hammer');
+        if (q.stage('hammer') < 20) { g.inv.add('greta_hammer', 1); g.notify('You take Greta\'s hammer from the goblin.', 'quest'); q.set('hammer', 20); }
+      }
       g.bounties.onKill(ev.enemy, ev.unique);
       break;
     }
@@ -427,6 +529,11 @@ export function questEvent(g: Game, ev: QuestEvent) {
       break;
     }
     case 'location': {
+      if (q.stage('charting') === 10) {
+        const n = g.discovered.size;
+        if (n >= CHART_GOAL) q.set('charting', 20);
+        else if (n % 5 === 0) g.notify(`Places discovered: ${n}/${CHART_GOAL}`, 'quest');
+      }
       if (ev.id === 'barrow_inside' && q.stage('ember') > 0 && q.stage('ember') <= 20) q.set('ember', 30);
       if (ev.id === 'barrow_inside' && q.stage('ember') === 0) { q.start('ember'); q.set('ember', 30); }
       if (ev.id === 'stones' && q.stage('stones') === 0) q.start('stones');
@@ -438,6 +545,23 @@ export function questEvent(g: Game, ev: QuestEvent) {
     case 'door': {
       if (ev.id === 'claw_door' && q.stage('ember') === 30) q.set('ember', 40);
       break;
+    }
+  }
+}
+
+/** called twice a second: objectives that depend on where you stand rather than on an event */
+export function questTick(g: Game) {
+  const q = g.quests;
+  if (q.stage('pilgrim') === 10 && !g.player.indoor) {
+    for (const id of PILGRIM_SHRINES) {
+      if (g.flags[`pilgrim_${id}`]) continue;
+      const p = g.poiPos(id);
+      if (!p || Math.hypot(p.x - g.player.pos.x, p.z - g.player.pos.z) > 16) continue;
+      g.flags[`pilgrim_${id}`] = true;
+      g.audio.play('bell', 0.5);
+      const n = PILGRIM_SHRINES.filter((s) => g.flags[`pilgrim_${s}`]).length;
+      g.notify(`You kneel and pray. Holy places visited: ${n}/${PILGRIM_SHRINES.length}`, 'quest');
+      if (n >= PILGRIM_SHRINES.length) q.set('pilgrim', 20);
     }
   }
 }

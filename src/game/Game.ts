@@ -26,7 +26,7 @@ import { TouchControls, isTouchDevice } from '../ui/Touch';
 import { NPCS, RUMOURS, type DTree } from '../data/npcs';
 import { POIS, WATER_LEVEL, WORLD_HALF, LAKE } from '../data/world';
 import { ITEMS, item } from '../data/items';
-import { questEvent, type QuestEvent } from '../data/quests';
+import { questEvent, questTick, type QuestEvent } from '../data/quests';
 import { SPELLS } from '../data/spells';
 import { RECIPES } from '../data/recipes';
 import { RACES, type RaceId } from '../data/skills';
@@ -539,6 +539,7 @@ export class Game implements Notifier {
     this.respawnDay = [];
     this.spawnSpecs.forEach((spec, i) => {
       const e = new Enemy(this, spec, Math.max(1, this.stats.level));
+      if (spec.elite) e.makeElite(spec.elite);
       this.enemies.push(e);
       this.spawnEnemies[i] = e;
       this.respawnDay[i] = 0;
@@ -1282,6 +1283,7 @@ export class Game implements Notifier {
         }
       }
       this.regionName = this.computeRegion();
+      questTick(this);
     }
     if (p.indoor) this.regionName = 'Hollowpeak Barrow';
 

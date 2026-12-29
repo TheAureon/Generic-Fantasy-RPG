@@ -10,7 +10,7 @@ import { coneGeo, mat, mesh, boxGeo, sphereGeo } from '../render/Materials';
 
 export interface ChestSpec { id: string; name: string; x: number; y: number; z: number; rot: number; items: ItemStack[]; gold: number; indoor?: boolean }
 import type { BreakKind, BreakSpec } from '../game/Breakables';
-export interface SpawnSpec { type: EnemyType; x: number; z: number; y?: number; unique?: string; indoor?: boolean; leash?: number; night?: boolean; group?: string }
+export interface SpawnSpec { type: EnemyType; x: number; z: number; y?: number; unique?: string; indoor?: boolean; leash?: number; night?: boolean; group?: string; elite?: string }
 export interface PickupSpec { id: string; item: string; qty: number; x: number; y: number; z: number; indoor?: boolean }
 export interface DoorSpec { id: string; name: string; verb: string; x: number; y: number; z: number; indoor?: boolean }
 export interface LightSpec { x: number; y: number; z: number; color: number; intensity: number; dist: number; flicker: boolean; night: boolean; indoor?: boolean }
@@ -932,6 +932,10 @@ export class Structures {
   /** Act II, crafting stations, notice board, herbs and the wyvern. */
   private expansion() {
     const b = this.b;
+    // ---- Nibs the Quick, the goblin who stole Greta's hammer, and his lookouts
+    this.spawns.push({ type: 'goblin', x: -432, z: 318, unique: 'nibs', elite: 'Nibs the Quick', leash: 30, group: 'nibs' });
+    this.spawns.push({ type: 'goblin', x: -428, z: 312, leash: 30, group: 'nibs' });
+    this.spawns.push({ type: 'goblin_bomber', x: -436, z: 324, leash: 30, group: 'nibs' });
     // ---- crypt entrance: a stone stairwell in the Sunken Keep ruins
     const CX = -420 + 9, CZ = 330 - 5, cy = this.h(CX, CZ);
     b.push(CX, cy, CZ, 0.2);

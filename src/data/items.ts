@@ -198,6 +198,7 @@ const I: ItemDef[] = [
   { id: 'golden_sigil', name: 'Sigil of the Golden Legend', type: 'jewelry', value: 1500, weight: 0, unique: true, color: 0xf0d060, accent: 0xffffff,
     desc: 'Given by Lady Ysolde to the hero of Highcrest.', jewelry: { slot: 'amulet', health: 35, magicka: 35, stamina: 35, armor: 8 } },
   { id: 'ring_highcrest', name: 'Highcrest Signet', type: 'jewelry', value: 260, weight: 0, color: 0xd0b050, accent: 0x6a1a2a, jewelry: { slot: 'ring', health: 15, armor: 6 } },
+  { id: 'sun_medallion', name: 'Pilgrim\'s Sun Medallion', type: 'jewelry', value: 340, weight: 0, color: 0xe0c060, accent: 0xfff0a0, jewelry: { slot: 'amulet', health: 20, magicka: 20 }, desc: 'Worn smooth by the hands of a hundred-year-old pilgrim.' },
   { id: 'amulet_warden', name: 'Warden\'s Talisman', type: 'jewelry', value: 260, weight: 0, color: 0x8a8a8a, accent: 0x30c0a0, jewelry: { slot: 'amulet', health: 25 } },
 
   // ----------------------------------------------------------------- potions
@@ -268,6 +269,9 @@ const I: ItemDef[] = [
   { id: 'barrow_key', name: 'Hollowpeak Claw Key', type: 'quest', value: 0, weight: 0, color: 0xd0b050, desc: 'A claw-shaped key of old bronze.' },
   { id: 'sunstone', name: 'The Sunstone', type: 'quest', value: 0, weight: 1, color: 0xffd040, desc: 'A warm golden stone that glows from within. Archivist Edda must see this.' },
   { id: 'legend_page', name: 'Page of the Golden Legend', type: 'quest', value: 0, weight: 0, color: 0xe8d8a0, desc: 'A torn page from the Golden Legend, the old chronicle of Aurelian and the Sun Knights.' },
+  { id: 'greta_hammer', name: 'Greta\'s Hammer', type: 'quest', value: 0, weight: 3, color: 0x6a6a6a, desc: 'A smith\'s hammer, its handle worn to the shape of a hand that is not Greta\'s.' },
+  { id: 'holt_orders', name: 'Sealed Orders', type: 'quest', value: 0, weight: 0, color: 0xd8c8a0, desc: 'Captain Holt\'s seal. It stays unbroken.' },
+  { id: 'torvald_reply', name: 'Torvald\'s Reply', type: 'quest', value: 0, weight: 0, color: 0xc8d0d8, desc: 'Sealed with the wolf of Frostholm.' },
   { id: 'wenn_journal', name: 'Wenn\'s Journal', type: 'quest', value: 0, weight: 0, color: 0x7a5a3a, desc: '"Day 9. The ice wolves have us pinned. If Bram finds this, tell him the stag was worth it." The last pages are blank.' },
   { id: 'odo_ledger', name: 'Odo\'s Ledger', type: 'quest', value: 0, weight: 0, color: 0x6a3a2a, desc: 'Odo\'s stolen account book, full of crossed-out shipments.' },
   { id: 'sealed_parcel', name: 'Sealed Parcel', type: 'quest', value: 0, weight: 2, color: 0xa08060, desc: 'A heavy parcel from Pell of Highcrest, addressed to Greta the smith in Oakvale.' },

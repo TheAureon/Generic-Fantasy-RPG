@@ -1,5 +1,6 @@
 import type { Game } from '../game/Game';
-import { LEGENDS, legendCount } from './quests';
+import { CHART_GOAL, LEGENDS, legendCount } from './quests';
+import { randomGear } from '../game/Loot';
 import type { HumanoidLook } from '../render/Characters';
 import type { ItemStack } from '../game/types';
 
@@ -122,6 +123,14 @@ export const NPCS: NPCDef[] = [
     merchant: { stock: [{ id: 'bread', qty: 8 }, { id: 'cheese', qty: 6 }, { id: 'apple', qty: 10 }, { id: 'venison', qty: 4 }, { id: 'honey_cake', qty: 4 }, { id: 'mead', qty: 8 }], gold: 300, buys: ['food'] },
     barks: ['Fresh mead, finest in the valley!', 'Need a bed? Ten gold a night.', 'Mind the mud on your boots.'],
     dialogue: {
+      rats: {
+        text: 'Rats! Big as dogs! They come up from the old tunnels under the hills and they eat my cheese. Wheels of it! The barrows are full of them, folk say. A gold piece a tail, and I\'ll throw in supper.',
+        options: [{ text: 'I\'ll hunt some rats.', end: true, do: (g) => g.quests.start('cellar') }, bye],
+      },
+      ratsDone: {
+        text: 'Ten! You\'re a hero of the cheese. Here, your bounty, and a proper supper.',
+        options: [{ text: 'Thanks, Rolf.', end: true, do: (g) => g.quests.complete('cellar', { gold: 60, xp: 120, items: [['cheese', 3], ['apple_pie', 2], ['mead', 2]] }) }],
+      },
       start: {
         text: (g) => g.quests.done('heirloom') ? 'My friend! Your room is always free here.' : 'Welcome to the Sleeping Boar! What\'ll it be?',
         options: [
@@ -131,6 +140,8 @@ export const NPCS: NPCDef[] = [
           { text: 'I found your ring.', next: 'ringBack', if: (g) => g.inv.count('silver_ring') > 0 && !g.quests.done('heirloom') },
           { text: 'Heard any rumours?', next: 'rumour' },
           { text: 'Fancy a game of knucklebones?', next: 'dice' },
+          { text: 'Something gnawing at you?', next: 'rats', if: (g) => g.quests.stage('cellar') === 0 },
+          { text: 'Your rats are dealt with.', next: 'ratsDone', if: (g) => g.quests.stage('cellar') === 20 },
           bye,
         ],
       },
@@ -178,6 +189,14 @@ export const NPCS: NPCDef[] = [
     },
     barks: ['Steel sings when it\'s folded right.', 'Hot forge, cold ale. That\'s the life.', 'Don\'t touch the anvil, it bites.'],
     dialogue: {
+      hammer: {
+        text: 'A GOBLIN. In MY forge. Nibs the Quick, he calls himself, quick enough to grab my master\'s hammer and run. That hammer made every blade I ever sold. The guards say he\'s holed up in the Sunken Keep Ruins, south-west.',
+        options: [{ text: 'I\'ll get it back.', end: true, do: (g) => g.quests.start('hammer') }, bye],
+      },
+      hammerDone: {
+        text: 'Oh, look at you. Not a scratch on her. Give me an hour at the anvil. Here, I made this with the first heat.',
+        options: [{ text: 'Fine work, Greta.', end: true, do: (g) => { g.inv.remove('greta_hammer', 1); g.quests.complete('hammer', { gold: 100, xp: 300, items: [[randomGear(g.stats.level + 2, 2, 'rare'), 1], ['steel_ingot', 3]] }); } }],
+      },
       parcel: {
         text: 'Highcrest steel! Pell finally came through. Here, for your trouble, and keep a few ingots. You\'ve earned them.',
         options: [{ text: 'Thanks, Greta.', end: true, do: (g) => { g.inv.remove('sealed_parcel', 1); g.quests.complete('courier', { gold: 120, xp: 120, items: [['steel_ingot', 4]] }); } }],
@@ -190,6 +209,8 @@ export const NPCS: NPCDef[] = [
           { text: 'Any advice for a fighter?', next: 'advice' },
           { text: 'Can I use your forge?', next: 'forge' },
           { text: 'Heard any rumours?', next: 'rumour' },
+          { text: 'You look furious.', next: 'hammer', if: (g) => g.quests.stage('hammer') === 0 },
+          { text: 'I have your hammer.', next: 'hammerDone', if: (g) => g.quests.stage('hammer') === 20 && g.inv.count('greta_hammer') > 0 },
           bye,
         ],
       },
@@ -267,6 +288,14 @@ export const NPCS: NPCDef[] = [
     weapon: 'steel_sword', shield: 'steel_shield', helmet: 'steel_helmet', body: 'steel_armor',
     barks: ['Stay out of trouble.', 'The western road isn\'t safe. Bandits.', 'Report anything strange to me.'],
     dialogue: {
+      orders: {
+        text: 'As it happens. These orders must reach Captain Torvald in Frostholm, far to the north. Sealed, and they stay sealed. My last two runners didn\'t make it past the passes. Bring me his reply.',
+        options: [{ text: 'I\'ll carry them.', end: true, do: (g) => { g.inv.add('holt_orders', 1); g.quests.start('orders'); } }, bye],
+      },
+      ordersDone: {
+        text: 'Frostholm will send men if the dead rise again, and so will we for them. That\'s worth more than you know. Here\'s your pay, and the guard\'s thanks.',
+        options: [{ text: 'Glad to help.', end: true, do: (g) => { g.inv.remove('torvald_reply', 1); g.quests.complete('orders', { gold: 300, xp: 400, items: [['potion_health', 2]] }); } }],
+      },
       start: {
         text: 'Captain Holt, Oakvale Guard. State your business.',
         options: [
@@ -275,6 +304,8 @@ export const NPCS: NPCDef[] = [
           { text: 'Anything else need doing?', next: 'rift', if: (g) => g.quests.done('bandits') && g.quests.stage('rift') === 0 },
           { text: 'The Rift is closed.', next: 'riftDone', if: (g) => g.quests.stage('rift') === 20 },
           { text: 'Heard any rumours?', next: 'rumour' },
+          { text: 'Need a runner?', next: 'orders', if: (g) => g.quests.done('bandits') && g.quests.stage('orders') === 0 },
+          { text: 'Torvald sends his answer.', next: 'ordersDone', if: (g) => g.quests.stage('orders') === 20 && g.inv.count('torvald_reply') > 0 },
           bye,
         ],
       },
@@ -393,6 +424,14 @@ export const NPCS: NPCDef[] = [
     },
     barks: ['Wares from every corner of the realm!', 'Gems, pelts, trinkets - I buy it all.', 'Come, come, have a look!'],
     dialogue: {
+      chart: {
+        text: `Not yet! I want to. Real maps, not this "here be wolves" nonsense. But I need someone who has actually been places. See ${CHART_GOAL} of them, come back, and tell me what you saw.`,
+        options: [{ text: 'I\'ll see the world for you.', end: true, do: (g) => { g.quests.start('charting'); if (g.discovered.size >= CHART_GOAL) g.quests.set('charting', 20); } }, bye],
+      },
+      chartDone: {
+        text: 'Wonderful, wonderful. Hold still while I copy all of this. ... There. Your share, and a few of the treasure maps that came with the lot.',
+        options: [{ text: 'Sell them well.', end: true, do: (g) => g.quests.complete('charting', { gold: 350, xp: 300, items: [['treasure_map', 2]] }) }],
+      },
       start: {
         text: 'Odo\'s Goods! I buy anything and sell everything. Mostly.',
         options: [
@@ -400,6 +439,8 @@ export const NPCS: NPCDef[] = [
           { text: 'Business looks slow.', next: 'smug', if: (g) => g.quests.stage('smugglers') === 0 },
           { text: 'Black Tam is dead. Here is your ledger.', next: 'smugDone', if: (g) => g.quests.stage('smugglers') === 20 },
           { text: 'Heard any rumours?', next: 'rumour' },
+          { text: 'You sell maps?', next: 'chart', if: (g) => g.quests.stage('charting') === 0 },
+          { text: 'I have charted the realm.', next: 'chartDone', if: (g) => g.quests.stage('charting') === 20 },
           bye,
         ],
       },
@@ -518,6 +559,14 @@ export const NPCS: NPCDef[] = [
     look: { skin: 0xf1c9a5, hair: 0x8a6a30, hairStyle: 2, beard: false, cloth: 0x6a1a2a, pants: 0x3a1a20 },
     barks: ['Highcrest has never fallen. It will not fall now.', 'Speak plainly. I have little time.', 'The Sun Knights built these walls.'],
     dialogue: {
+      heretics: {
+        text: 'Too much. False priests walk with the bandit gangs, healing their wounds and blessing their raids in the Sun\'s name. While they live, the gangs fight twice as hard. Find three and end them.',
+        options: [{ text: 'It will be done.', end: true, do: (g) => g.quests.start('heretics') }, bye],
+      },
+      hereticsDone: {
+        text: 'Then the gangs will bleed like other men. Highcrest owes you again. Take this from the keep\'s armoury.',
+        options: [{ text: 'My lady.', end: true, do: (g) => g.quests.complete('heretics', { gold: 280, xp: 420, items: [[randomGear(g.stats.level + 2, 2, 'rare'), 1]] }) }],
+      },
       start: {
         text: (g) => g.quests.stage('legend') === 60 ? 'They tell me Thornwall is silent. Is it true? Is Aurelian at rest?'
           : g.quests.done('legend') ? 'Welcome back, champion of Highcrest.' : 'You stand before the Lady of Highcrest. State your business.',
@@ -526,6 +575,8 @@ export const NPCS: NPCDef[] = [
           { text: 'Is Highcrest in danger?', next: 'orcs', if: (g) => g.quests.stage('orcs') === 0 },
           { text: 'Ugrak Gorebrand is dead.', next: 'orcsDone', if: (g) => g.quests.stage('orcs') === 20 },
           { text: 'Tell me about Highcrest.', next: 'town' },
+          { text: 'What do you know of the hedge-priests?', next: 'heretics', if: (g) => g.quests.stage('heretics') === 0 },
+          { text: 'The hedge-priests are silenced.', next: 'hereticsDone', if: (g) => g.quests.stage('heretics') === 20 },
           bye,
         ],
       },
@@ -595,12 +646,22 @@ export const NPCS: NPCDef[] = [
     weapon: 'steel_sword', shield: 'iron_shield', helmet: 'steel_helmet', body: 'steel_armor',
     barks: ['Eyes on the road, soldier.', 'Three riders lost this month.', 'Keep your blade oiled.'],
     dialogue: {
+      night: {
+        text: 'Worse. Shades. Shadows with knives. They come out of the ruins and the old stones after dark, and my watchmen won\'t go near them. Destroy four and I\'ll believe they can die.',
+        options: [{ text: 'Leave them to me.', end: true, do: (g) => g.quests.start('nightwatch') }, bye],
+      },
+      nightDone: {
+        text: 'Four? Then they can die. I\'ll have the men double the night patrols. Take this, and these arrows. Shades hate silver.',
+        options: [{ text: 'Glad to help.', end: true, do: (g) => g.quests.complete('nightwatch', { gold: 260, xp: 400, items: [['steel_arrow', 30], [randomGear(g.stats.level + 1, 1.5, 'rare'), 1]] }) }],
+      },
       start: {
         text: (g) => g.quests.stage('paleknights') === 20 ? 'Back in one piece? Report.' : 'Captain Corvin. If you\'re here to help, good. If not, keep out of the way.',
         options: [
           { text: 'What threatens the roads?', next: 'knights', if: (g) => g.quests.stage('paleknights') === 0 },
           { text: 'Five Pale Knights are destroyed.', next: 'knightsDone', if: (g) => g.quests.stage('paleknights') === 20 },
           { text: 'Any advice?', next: 'advice' },
+          { text: 'What about the nights?', next: 'night', if: (g) => g.quests.stage('nightwatch') === 0 },
+          { text: 'The shades are destroyed.', next: 'nightDone', if: (g) => g.quests.stage('nightwatch') === 20 },
           bye,
         ],
       },
@@ -625,12 +686,22 @@ export const NPCS: NPCDef[] = [
       { id: 'tome_holylight', qty: 1 }, { id: 'tome_stoneskin', qty: 1 }, { id: 'bog_moss', qty: 3 }, { id: 'redbloom', qty: 6 }], gold: 600, buys: ['potion', 'book', 'misc'] },
     barks: ['The sun rises for everyone.', 'Be at peace, traveller.', 'The temple doors are always open.'],
     dialogue: {
+      pilgrim: {
+        text: 'Before the Sun Knights took their vows, each walked the pilgrim road and prayed at its three holy places: the Shrine of the Still Water by the lake, the Warden Stones, and the chapel of Sunfall Monastery. No one has walked it in a hundred years. Will you?',
+        options: [{ text: 'I will walk it.', end: true, do: (g) => g.quests.start('pilgrim') }, bye],
+      },
+      pilgrimDone: {
+        text: 'I can see it in you. The road leaves a little light behind. This medallion was carried by the last pilgrim. It is yours now.',
+        options: [{ text: 'Thank you, Sister.', end: true, do: (g) => g.quests.complete('pilgrim', { gold: 150, xp: 350, items: [['sun_medallion', 1], ['potion_health', 2]] }) }],
+      },
       start: {
         text: (g) => g.quests.stage('hag') === 20 ? 'Your face tells me the Mirefen is free. Is it so?' : 'Welcome to the temple of the Sun, child.',
         options: [
           trade('mirelle', 'I need potions or tomes.'),
           { text: 'Is something wrong?', next: 'hag', if: (g) => g.quests.stage('hag') === 0 },
           { text: 'Morwen is dead.', next: 'hagDone', if: (g) => g.quests.stage('hag') === 20 },
+          { text: 'Is there a way I can serve the temple?', next: 'pilgrim', if: (g) => g.quests.stage('pilgrim') === 0 },
+          { text: 'I have walked the pilgrim road.', next: 'pilgrimDone', if: (g) => g.quests.stage('pilgrim') === 20 },
           bye,
         ],
       },
@@ -737,11 +808,16 @@ export const NPCS: NPCDef[] = [
     weapon: 'frostholm_axe', shield: 'iron_shield', helmet: 'frostholm_helm', body: 'frostholm_armor',
     barks: ['Eyes on the barrow road.', 'Three nights without sleep. Four, maybe.', 'Frostholm stands.'],
     dialogue: {
+      orders: {
+        text: 'Holt! Still alive, the old goat. ... Hm. He asks for an alliance between the watches. Bold. Wait here. ... There. My answer. Tell him Frostholm keeps its word.',
+        options: [{ text: 'I\'ll take it south.', end: true, do: (g) => { g.inv.remove('holt_orders', 1); g.inv.add('torvald_reply', 1); g.quests.set('orders', 20); } }],
+      },
       start: {
         text: (g) => g.quests.stage('wightcull') === 20 ? 'The lads say the nights have gone quiet. That your doing?' : 'Captain Torvald. If you can swing that thing, I have work for you.',
         options: [
           { text: 'What work?', next: 'quest', if: (g) => g.quests.stage('wightcull') === 0 },
           { text: 'The rimebound dead are thinned out.', next: 'done', if: (g) => g.quests.stage('wightcull') === 20 },
+          { text: 'Sealed orders, from Captain Holt of Oakvale.', next: 'orders', if: (g) => g.quests.stage('orders') === 10 && g.inv.count('holt_orders') > 0 },
           bye,
         ],
       },
@@ -900,6 +976,25 @@ export const NPCS: NPCDef[] = [
     id: 'jory', rig: 'villager', name: 'Jory', title: 'Farmhand', spot: 'jory', wander: 8,
     look: { skin: 0xe0ac80, hair: 0xd0b060, hairStyle: 1, beard: false, cloth: 0x7a6a4a, pants: 0x4a3a2a, scale: 0.95 },
     barks: ['I-I\'m not scared of wolves. Not really.', 'Tilda works us hard.', 'The windmill squeaks at night.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('ogres') === 20 ? 'Y-you did it? They\'re really dead?' : g.quests.done('ogres') ? 'I told Tilda about the cow. She laughed. Can you believe it?' : 'Oh! Sorry. I thought you were... never mind.',
+        options: [
+          { text: 'Thought I was what?', next: 'ogres', if: (g) => g.quests.stage('ogres') === 0 },
+          { text: 'The ogres are dead.', next: 'ogresDone', if: (g) => g.quests.stage('ogres') === 20 },
+          bye,
+        ],
+      },
+      ogres: {
+        text: 'An ogre. Two of them! They ate Daisy. Our cow. Whole! I was supposed to be watching her. They roam the hills, away from the roads. Please, if Tilda finds out I ran... Could you deal with them?',
+        options: [{ text: 'I\'ll find them.', end: true, do: (g) => g.quests.start('ogres') }, bye],
+      },
+      ogresDone: {
+        text: 'Thank you! It\'s not much, it\'s all my wages, and my grandad\'s ring. He\'d want someone brave to have it.',
+        options: [{ text: 'Keep your wages, Jory.', end: true, do: (g) => g.quests.complete('ogres', { xp: 350, items: [['ring_vigor', 1]] }) },
+          { text: 'Thank you, Jory.', end: true, do: (g) => g.quests.complete('ogres', { gold: 40, xp: 350, items: [['ring_vigor', 1]] }) }],
+      },
+    },
   },
 ];
 
