@@ -370,6 +370,12 @@ export class HUD {
       const tags: string[] = [];
       if (target.eliteName) tags.push('<span class="elite">Bounty</span>');
       else if (target.champ) tags.push('<span class="elite">Champion</span>');
+      if (target.def.boss) {
+        const gap = target.level - g.stats.level;
+        if (gap >= 4) tags.push(`<span class="deadly">☠ Deadly · Lv ${target.level}</span>`);
+        else if (gap >= 2) tags.push(`<span class="tough">Dangerous · Lv ${target.level}</span>`);
+        else tags.push(`<span>Lv ${target.level}</span>`);
+      }
       if (target.def.undead) tags.push('<span>Undead</span>');
       if (target.enraged) tags.push('<span class="rage">Enraged</span>');
       if (target.staggerT > 0.3) tags.push('<span class="stun">Staggered</span>');

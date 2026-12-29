@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Actor } from './Actor';
 import type { Game } from '../game/Game';
-import { ENEMIES, type EnemyDef, type EnemyType } from '../data/enemies';
+import { BOSS_LEVELS, ENEMIES, type EnemyDef, type EnemyType } from '../data/enemies';
 import { Humanoid, Spider, Wolf } from '../render/Characters';
 import { GLBCharacter, assetsReady, hasModel } from '../render/Assets';
 import { GLBHumanoid } from '../render/Outfit';
@@ -86,9 +86,10 @@ export class Enemy extends Actor {
   constructor(game: Game, spec: SpawnSpec, level: number) {
     super(game);
     this.spec = spec;
-    this.level = level;
     this.def = ENEMIES[spec.type];
     const d = this.def;
+    level = Enemy.levelFor(d, level);
+    this.level = level;
     const scale = 1 + (level - 1) * 0.07;
     this.maxHealth = Math.round(d.health * scale);
     this.health = this.maxHealth;
@@ -268,9 +269,16 @@ export class Enemy extends Actor {
     this.game.scene.remove(this.model.root);
   }
 
+  /** bosses fight at your level, held inside their own range */
+  static levelFor(d: EnemyDef, level: number) {
+    const band = BOSS_LEVELS[d.id];
+    return band ? clamp(level, band[0], band[1]) : level;
+  }
+
   respawn(level: number) {
     const d = this.def;
     this.clearChampion();
+    level = Enemy.levelFor(d, level);
     this.level = level;
     const scale = 1 + (level - 1) * 0.07;
     this.maxHealth = Math.round(d.health * scale);

@@ -813,6 +813,8 @@ export class Player extends Actor {
     }
     if (this.game.inv.equipped.amulet === 'amulet_ember' && type === 'fire') amount *= 0.5;
     if (type === 'frost') { st.stamina = Math.max(0, st.stamina - amount * 0.8); this.slowed = 2; }
+    // a boss near your level can hurt badly, but never takes more than 40% of your health in one blow
+    if (attacker?.def.boss && attacker.level - st.level < 4) amount = Math.min(amount, st.maxHealth * 0.4);
     amount = Math.max(0.5, amount);
     st.health -= amount;
     this.gliding = false;
