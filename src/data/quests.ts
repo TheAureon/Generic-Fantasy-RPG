@@ -303,7 +303,29 @@ export const QUESTS: Record<string, QuestDef> = {
       100: { text: 'The fires of Ashvale have gone out at last.' },
     },
   },
+  legends: {
+    id: 'legends', name: 'Legends of the Wild', giver: 'bram', kind: 'side',
+    summary: 'Bram keeps a ledger of five beasts that hunters only whisper about. His father hunted them and never caught one. Bring them down and Bram will give you his father\'s bow.',
+    stages: {
+      10: { text: 'Slay the five legends in Bram\'s ledger', marker: (g) => {
+        let best: THREE.Vector3 | null = null, bd = 1e9;
+        for (const [u, poiId] of LEGENDS) {
+          if (g.flags[`legend_${u}`]) continue;
+          const p = g.poiPos(poiId); if (!p) continue;
+          const d = Math.hypot(p.x - g.player.pos.x, p.z - g.player.pos.z);
+          if (d < bd) { bd = d; best = p; }
+        }
+        return best;
+      } },
+      20: { text: 'Return to Bram at his hunting lodge.', marker: npc('bram') },
+      100: { text: 'The legends of the wild are legends no longer.' },
+    },
+  },
 };
+
+/** the five legends: the boss's unique spawn id and its lair */
+export const LEGENDS: [string, string][] = [['vharzul', 'eyrie'], ['colossus', 'ossuary'], ['gorm', 'ironbellypit'], ['moonhound', 'moonfang'], ['ysmeine', 'weepingchapel']];
+export const legendCount = (g: Game) => LEGENDS.filter(([u]) => g.flags[`legend_${u}`]).length;
 
 export const TOTAL_MEMENTOS = 4;
 
@@ -346,6 +368,14 @@ export function questEvent(g: Game, ev: QuestEvent) {
       if (ev.unique === 'morwen') { if (q.stage('hag') === 0) q.start('hag'); if (q.stage('hag') < 20) q.set('hag', 20); }
       if (ev.unique === 'hrodmar') { if (q.stage('rimebound') === 0) q.start('rimebound'); if (q.stage('rimebound') < 30) q.set('rimebound', 30); }
       if (ev.unique === 'greymaw') { if (q.stage('greymaw') === 0) q.start('greymaw'); if (q.stage('greymaw') < 20) q.set('greymaw', 20); }
+      if (ev.unique && LEGENDS.some(([u]) => u === ev.unique)) {
+        g.flags[`legend_${ev.unique}`] = true;
+        const n = legendCount(g);
+        if (q.stage('legends') === 10) {
+          if (n >= LEGENDS.length) q.set('legends', 20);
+          else g.notify(`Legends slain: ${n}/${LEGENDS.length}`, 'quest');
+        }
+      }
       if (ev.unique === 'grumbold') { if (q.stage('giant') === 0) q.start('giant'); if (q.stage('giant') < 20) q.set('giant', 20); }
       if (ev.unique === 'reeve') {
         g.flags.reeveDead = true;

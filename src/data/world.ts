@@ -48,6 +48,12 @@ export const POIS: POI[] = [
   { id: 'rimehold', name: 'Rimehold Barrow', kind: 'dungeon', x: 220, z: -600, flatten: 26, discover: 50 },
   { id: 'ashvale', name: 'Ashvale', kind: 'ruin', x: -560, z: 600, flatten: 36, discover: 55 },
   { id: 'giantsrest', name: "Grumbold's Rest", kind: 'camp', x: 640, z: 280, flatten: 28, discover: 50 },
+  // ---- legendary hunts
+  { id: 'eyrie', name: 'Stormcrag Eyrie', kind: 'lair', x: -700, z: -200, flatten: 26, discover: 60 },
+  { id: 'ossuary', name: 'The Ossuary Field', kind: 'lair', x: 300, z: 620, flatten: 40, discover: 60 },
+  { id: 'ironbellypit', name: "Ironbelly's Pit", kind: 'lair', x: 700, z: -260, flatten: 32, discover: 55 },
+  { id: 'moonfang', name: 'Moonfang Glade', kind: 'lair', x: -620, z: -40, flatten: 28, discover: 50 },
+  { id: 'weepingchapel', name: 'The Weeping Chapel', kind: 'ruin', x: -60, z: 660, flatten: 26, discover: 50 },
 ];
 
 /** Mountain roads cut as graded passes: the terrain is levelled along them from one end's height to the other's. */

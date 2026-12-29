@@ -8,6 +8,7 @@ import { GLBHumanoid } from '../render/Outfit';
 import { RIGS } from '../data/rigs';
 import { angleDiff, clamp, dampAngle } from '../core/math';
 import type { SpawnSpec } from '../world/Structures';
+import type { StrikeKind } from '../game/Hazards';
 import type { ItemStack } from '../game/types';
 import { chance, pick, randomGear, rollRarity, makeItem, randomBase } from '../game/Loot';
 
@@ -56,6 +57,10 @@ export class Enemy extends Actor {
   specialCd = 6;
   summoned = false;
   summoned2 = false;
+  /** bosses: second wind used, leap in progress, phase marks */
+  reformed = false;
+  private leap = { t: -1, dur: 1, from: new THREE.Vector3(), to: new THREE.Vector3() };
+  private phase2 = false;
   loot: ItemStack[] = [];
   gold = 0;
   looted = false;
@@ -201,7 +206,7 @@ export class Enemy extends Actor {
         const c = this.alerted ? pl.pos : this.home;
         target.set(c.x + Math.cos(F.angle) * 34, Math.max(ground, g.terrain.heightAt(c.x, c.z)) + 24, c.z + Math.sin(F.angle) * 34);
         if (this.alerted && F.t <= 0) { F.mode = 'swoop'; F.t = 6; }
-        if (this.alerted && F.breath <= 0 && distP < 55) { F.breath = 4.5; this.breathFire(); }
+        if (this.alerted && F.breath <= 0 && distP < 55) { F.breath = 4.5; if (this.def.id === 'storm_drake') this.callLightning(); else this.breathFire(); }
         break;
       }
       case 'swoop':
@@ -278,6 +283,10 @@ export class Enemy extends Actor {
     this.anim.dead = -1;
     this.looted = false;
     this.summoned = false;
+    this.summoned2 = false;
+    this.reformed = false;
+    this.phase2 = false;
+    this.leap.t = -1;
     if (this.enraged) { this.enraged = false; this.speedMul /= 1.3; }
     this.chargePhase = 0;
     this.place(this.spec);
@@ -366,7 +375,7 @@ export class Enemy extends Actor {
     this.awareness = 1;
     this.state = 'chase';
     if (this.def.model === 'wolf') this.game.audio.play('growl', this.volume());
-    if (this.def.boss) { this.game.audio.play('roar', 1); this.game.notify(`${this.def.name} attacks!`, 'warn'); }
+    if (this.def.boss) { this.game.audio.play('roar', 1); this.game.notify(`${this.def.name} attacks!`, 'warn'); this.game.ui.hud.bossIntro(this.def.name, LEGEND_IDS.has(this.def.id)); }
     // alert the group
     for (const e of this.game.enemies) {
       if (e !== this && !e.dead && e.spec.group === this.spec.group && e.distTo(this) < 40) {
@@ -382,6 +391,20 @@ export class Enemy extends Actor {
 
   die() {
     const g = this.game;
+    if (this.def.id === 'bone_colossus' && !this.reformed) {
+      // the first fall is not the last: the bones drag themselves back together
+      this.reformed = true;
+      this.health = this.maxHealth * 0.5;
+      this.burnT = 0;
+      this.staggerFor(3.2);
+      const p = this.pos.clone().add(new THREE.Vector3(0, 1.5, 0));
+      g.effects.burst(p, 60, 0xe8dcc0, 7, 1.0, 12, 'sparks', 2.5);
+      g.effects.burst(p, 20, 0x9a8a70, 3, 1.5, -1, 'puffs', 2);
+      g.audio.play('explode', this.volume());
+      g.notify('The Colossus crumbles... and drags itself back together!', 'warn');
+      g.juice.addShake(0.5);
+      return;
+    }
     this.dead = true;
     this.health = 0;
     this.state = 'dead';
@@ -428,7 +451,7 @@ export class Enemy extends Actor {
       return;
     }
     const d = this.def;
-    const distP = this.distTo(pl);
+    const distP = Math.max(0.05, this.distTo(pl));
     if (this.champ && distP < 45 && Math.random() < dt * 7) {
       const a = Math.random() * 6.28, r = this.radius * 0.9;
       g.effects.burst(new THREE.Vector3(this.pos.x + Math.cos(a) * r, this.pos.y + Math.random() * this.height, this.pos.z + Math.sin(a) * r), 1, CHAMP_COLOR[this.champ], 0.4, 0.9, -1.5, 'glows', 0.3);
@@ -454,6 +477,8 @@ export class Enemy extends Actor {
     }
     if (d.regen && this.burnT <= 0 && this.health < this.maxHealth) this.health = Math.min(this.maxHealth, this.health + d.regen * dt);
 
+    if (this.leap.t >= 0) { this.updateLeap(dt); return; }
+    if (d.boss && !this.phase2 && this.alerted && this.health < this.maxHealth * 0.5) { this.phase2 = true; this.onPhase2(); }
     if (d.passive) { this.updateWildlife(dt, distP); return; }
     if (d.flying && sameSpace && this.updateFlying(dt, distP)) return;
 
@@ -497,7 +522,7 @@ export class Enemy extends Actor {
     if (this.alerted && (!sameSpace || pl.dead)) { this.alerted = false; this.awareness = 0; this.state = 'return'; }
     const homeDist = Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z);
     if (this.alerted && homeDist > this.leash + 25 && distP > 12) { this.alerted = false; this.awareness = 0; this.state = 'return'; }
-    if (this.alerted && d.model === 'wolf' && this.health < this.maxHealth * 0.2 && this.state !== 'flee') { this.state = 'flee'; this.stateTimer = 4; }
+    if (this.alerted && d.model === 'wolf' && !d.boss && this.health < this.maxHealth * 0.2 && this.state !== 'flee') { this.state = 'flee'; this.stateTimer = 4; }
 
     if (this.staggerT > 0) {
       this.anim.stagger = Math.min(1, this.staggerT * 2);
@@ -758,8 +783,8 @@ export class Enemy extends Actor {
       if (this.cooldown <= 0 && this.canSee && distP < d.attackRange) this.startAttack();
       return { wx, wz, speed };
     }
-    // boss specials
-    if (d.boss && this.specialCd <= 0 && distP < 9) { this.special(); return { wx, wz, speed: 0 }; }
+    // boss specials: some are thrown from range, the rest need the player close
+    if (d.boss && this.specialCd <= 0 && (distP < 9 || (RANGED_SPECIALS.has(d.id) && distP < 26 && this.canSee))) { this.special(); return { wx, wz, speed: 0 }; }
     const reach = d.attackRange + pl.radius;
     if (distP > reach * 0.85) {
       wx = toP.x / distP; wz = toP.z / distP;
@@ -930,11 +955,238 @@ export class Enemy extends Actor {
       const origin = this.pos.clone().add(new THREE.Vector3(0, 1.2, 0));
       const dir = pl.pos.clone().add(new THREE.Vector3(0, 1, 0)).sub(origin).normalize().multiplyScalar(22);
       g.projectiles.spawnSpell(origin, dir.normalize(), 'web', this.damage * 0.5, this);
-    } else {
+    } else if (!this.bossSpecial()) {
       this.specialCd = 99;
     }
   }
+
+  // ------------------------------------------------------------- boss toolkit
+  private get hz() { return this.game.hazards; }
+  /** a few marked strikes on and around the player, leading their movement a little */
+  private strikesAround(n: number, r: number, delay: number, dmgMul: number, kind: StrikeKind, spread = 5) {
+    const pl = this.game.player;
+    const lead = 0.6;
+    const px = pl.pos.x + pl.vel.x * lead, pz = pl.pos.z + pl.vel.z * lead;
+    this.hz.strike(this, px, pz, r, delay, this.damage * dmgMul, kind);
+    for (let i = 1; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, d = spread * (0.5 + Math.random() * 0.6);
+      this.hz.strike(this, px + Math.cos(a) * d, pz + Math.sin(a) * d, r, delay + i * 0.12, this.damage * dmgMul, kind);
+    }
+  }
+  /** a line of strikes rippling out toward the player */
+  private strikeLine(n: number, step: number, r: number, dmgMul: number, kind: StrikeKind, spreadAngle = 0) {
+    const pl = this.game.player;
+    const base = Math.atan2(pl.pos.x - this.pos.x, pl.pos.z - this.pos.z) + spreadAngle;
+    for (let i = 1; i <= n; i++) {
+      this.hz.strike(this, this.pos.x + Math.sin(base) * step * i, this.pos.z + Math.cos(base) * step * i, r, 0.55 + i * 0.12, this.damage * dmgMul, kind);
+    }
+  }
+  /** rings of strikes centred on the boss */
+  private strikeRing(n: number, radius: number, r: number, delay: number, dmgMul: number, kind: StrikeKind) {
+    const off = Math.random() * Math.PI;
+    for (let i = 0; i < n; i++) {
+      const a = off + (i / n) * Math.PI * 2;
+      this.hz.strike(this, this.pos.x + Math.cos(a) * radius, this.pos.z + Math.sin(a) * radius, r, delay, this.damage * dmgMul, kind);
+    }
+  }
+  private stomp(dmgMul: number, color = 0xffc080, speed = 10, max = 16) {
+    const g = this.game;
+    this.attackT = 0; this.attackHit = true; this.anim.attackKind = 2;
+    g.effects.dust(this.pos.clone().add(new THREE.Vector3(0, 0.2, 0)), 0xb0a080);
+    g.effects.ring(this.pos, color, 40, 2);
+    g.audio.play('explode', this.volume() * 0.9);
+    g.juice.addShake(0.35 * this.volume());
+    this.hz.shockwave(this, this.damage * dmgMul, speed, max, color);
+  }
+  private summon(types: EnemyType[], dist: number, msg?: string) {
+    const g = this.game;
+    if (msg) g.notify(msg, 'warn');
+    types.forEach((type, i) => {
+      const a = (i / types.length) * Math.PI * 2 + Math.random();
+      const x = this.pos.x + Math.cos(a) * dist, z = this.pos.z + Math.sin(a) * dist;
+      g.effects.burst(new THREE.Vector3(x, this.pos.y + 1, z), 20, 0x9a8a70, 3, 0.8, -1, 'puffs', 1.2);
+      g.spawnEnemy({ type, x, z, y: this.pos.y, indoor: this.indoor, group: this.spec.group }, true);
+    });
+    for (const e of g.enemies) if (e.spec.group === this.spec.group && !e.dead && !e.alerted) e.alert();
+  }
+  private beginLeap(to: THREE.Vector3, dur: number) {
+    this.leap.t = 0; this.leap.dur = dur;
+    this.leap.from.copy(this.pos); this.leap.to.copy(to);
+    // land just short of the mark so we don't end up inside the player
+    const dx = to.x - this.pos.x, dz = to.z - this.pos.z, l = Math.hypot(dx, dz);
+    if (l > 0.01) { const back = Math.min(l, this.radius + 0.6); this.leap.to.x -= (dx / l) * back; this.leap.to.z -= (dz / l) * back; }
+    this.game.audio.play('roar', this.volume());
+  }
+  private updateLeap(dt: number) {
+    const L = this.leap;
+    L.t += dt / L.dur;
+    const k = Math.min(1, L.t);
+    this.pos.lerpVectors(L.from, L.to, k);
+    this.pos.y += Math.sin(k * Math.PI) * (3 + L.from.distanceTo(L.to) * 0.25);
+    this.yaw = Math.atan2(L.to.x - L.from.x, L.to.z - L.from.z);
+    this.vel.set(0, 0, 0);
+    this.anim.attackKind = 2; this.anim.attack = Math.min(0.5, k * 0.5);
+    if (k >= 1) {
+      L.t = -1;
+      this.pos.copy(L.to);
+      this.anim.attack = -1;
+      this.game.effects.dust(this.pos.clone(), 0x6a6a70);
+      this.cooldown = 0.8;
+    }
+    this.syncModel(dt);
+  }
+  /** lightning from the drake in flight (replaces fire breath) */
+  callLightning() {
+    this.strikesAround(this.phase2 ? 5 : 3, 2.4, 1.15, 0.7, 'lightning', 6);
+    this.game.audio.play('shock', this.volume() * 0.5);
+  }
+
+  private onPhase2() {
+    const g = this.game;
+    const id = this.def.id;
+    const P2: Record<string, string> = {
+      storm_drake: 'The sky darkens. Vharzul calls down the storm!',
+      bone_colossus: 'Bones split from the Colossus and burrow into the earth!',
+      ogre_chief: 'Gorm bellows for his thralls!',
+      moonhound: 'The Moonhound howls, and the pack answers!',
+      weeping_bride: 'Ysmeine\'s wail splits the air!',
+      pale_king: 'Aurelian raises his blade to the sun!',
+      rime_king: 'Hrodmar calls his oath-sworn from the ice!',
+      orc_warlord: 'Ugrak roars a war cry!',
+      greymaw: 'Greymaw howls for his pack!',
+      giant: 'Grumbold tears a boulder from the earth!',
+      mire_hag: 'Morwen curdles the bog around you!',
+      smuggler_captain: 'Black Tam throws a smoke bomb!',
+      ashen_reeve: 'The Reeve calls down burning ash!',
+    };
+    if (P2[id]) g.notify(P2[id], 'warn');
+    if (id === 'moonhound') { this.summon(['wolf', 'wolf', 'wolf'], 5); this.speedMul *= 1.2; }
+    if (id === 'ogre_chief') this.summon(['goblin', 'goblin_bomber'], 6);
+    if (id === 'greymaw') this.summon(['ice_wolf', 'ice_wolf'], 6);
+    if (id === 'rime_king') this.summon(['frost_wight', 'rime_archer'], 5);
+    if (id === 'orc_warlord') { this.summon(['orc_berserker', 'orc'], 5); this.enrage(); }
+    if (id === 'weeping_bride') this.summon(['shade', 'shade'], 4);
+    if (id === 'smuggler_captain') this.smokeVanish();
+    this.specialCd = Math.min(this.specialCd, 1.2);
+  }
+
+  private smokeVanish() {
+    const g = this.game, pl = g.player;
+    g.effects.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 40, 0x4a4a4a, 4, 1.4, -0.5, 'puffs', 2.5);
+    g.audio.play('shock', this.volume() * 0.5);
+    const a = pl.yaw + Math.PI + (Math.random() - 0.5);
+    const x = pl.pos.x + Math.sin(a) * 2.6, z = pl.pos.z + Math.cos(a) * 2.6;
+    g.col.useTerrain = !this.indoor;
+    if (g.col.raycast(pl.pos.x, pl.pos.y + 1, pl.pos.z, x, pl.pos.y + 1, z, 0.4) > 0.97) {
+      this.pos.x = x; this.pos.z = z;
+      g.effects.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 30, 0x4a4a4a, 3, 1.2, -0.5, 'puffs', 2);
+      this.cooldown = 0; this.yaw = Math.atan2(pl.pos.x - x, pl.pos.z - z);
+    }
+  }
+
+  /** specials for the bosses that don't have a hand-written one above; false if none */
+  private bossSpecial(): boolean {
+    const g = this.game, pl = g.player;
+    const id = this.def.id;
+    const close = this.distTo(pl) < 7;
+    const p2 = this.phase2;
+    switch (id) {
+      case 'storm_drake':
+        // on the ground: lightning rings, then a stomp
+        if (close) { this.stomp(0.6, 0x9ac8ff, 11, 14); this.strikeRing(p2 ? 8 : 6, 7, 2, 1.1, 0.6, 'lightning'); }
+        else this.callLightning();
+        this.specialCd = p2 ? 4.5 : 6;
+        return true;
+      case 'bone_colossus':
+        if (close && Math.random() < 0.6) this.stomp(0.75, 0xe8dcc0);
+        else {
+          this.strikeLine(7, 2.4, 1.6, 0.7, 'bone');
+          if (p2) { this.strikeLine(6, 2.4, 1.4, 0.6, 'bone', 0.45); this.strikeLine(6, 2.4, 1.4, 0.6, 'bone', -0.45); }
+        }
+        this.specialCd = p2 ? 4.5 : 6.5;
+        return true;
+      case 'ogre_chief': case 'giant': {
+        if (close) this.stomp(0.7, 0xc0a070, 9, id === 'giant' ? 18 : 15);
+        else {
+          const to = pl.pos.clone().add(new THREE.Vector3(pl.vel.x * 0.9, 0, pl.vel.z * 0.9));
+          to.y = g.terrain.heightAt(to.x, to.z);
+          const from = this.pos.clone().add(new THREE.Vector3(0, this.height * 0.9, 0));
+          this.attackT = 0; this.attackHit = true; this.anim.attackKind = 1;
+          g.hazards.lob(this, from, to, this.damage * 0.8, 3.2, 1.25);
+          if (p2) for (const s of [-1, 1]) { const t2 = to.clone(); t2.x += s * 4; t2.z += s * 2; t2.y = g.terrain.heightAt(t2.x, t2.z); g.hazards.lob(this, from, t2, this.damage * 0.6, 2.6, 1.4); }
+        }
+        this.specialCd = 6 + Math.random() * 2;
+        return true;
+      }
+      case 'moonhound': {
+        // pounce: mark where you stand, leap there
+        const to = pl.pos.clone();
+        to.y = pl.indoor ? pl.pos.y : g.terrain.heightAt(to.x, to.z);
+        g.hazards.strike(this, to.x, to.z, 3, 1.0, this.damage * 1.1, 'shadow');
+        this.beginLeap(to, 1.0);
+        if (p2) { g.hazards.pool(this, to.x, to.z, 3, 4, this.damage * 0.4, 'shadow'); }
+        this.specialCd = p2 ? 3.5 : 5;
+        return true;
+      }
+      case 'weeping_bride':
+        if (Math.random() < 0.5) { this.strikeRing(8, 4, 1.8, 1.0, 0.6, 'shadow'); this.strikeRing(12, 8, 1.8, 1.5, 0.6, 'shadow'); if (p2) this.strikeRing(16, 12, 1.8, 2.0, 0.6, 'shadow'); }
+        else { this.strikesAround(p2 ? 4 : 3, 2.2, 1.1, 0.6, 'frost', 4); this.blink(); }
+        this.specialCd = p2 ? 4 : 5.5;
+        return true;
+      case 'pale_king':
+        this.strikesAround(p2 ? 5 : 3, 2.6, 1.2, 0.75, 'holy', 5);
+        if (close) this.stomp(0.5, 0xffe08a, 10, 12);
+        this.specialCd = p2 ? 5 : 7;
+        return true;
+      case 'rime_king':
+        this.strikeLine(8, 2.2, 1.5, 0.7, 'frost');
+        if (close) { g.effects.frost(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 60); this.stomp(0.5, 0x9ad8ff, 10, 12); }
+        this.specialCd = p2 ? 5 : 7;
+        return true;
+      case 'orc_warlord':
+        this.stomp(0.6, 0xd09060, 10, 14);
+        this.specialCd = 7;
+        return true;
+      case 'greymaw': {
+        const to = pl.pos.clone(); to.y = g.terrain.heightAt(to.x, to.z);
+        g.hazards.strike(this, to.x, to.z, 2.6, 0.9, this.damage, 'frost');
+        this.beginLeap(to, 0.9);
+        this.specialCd = 6;
+        return true;
+      }
+      case 'mire_hag':
+        for (let i = 0; i < (p2 ? 4 : 2); i++) {
+          const a = Math.random() * 6.28, d = i === 0 ? 0 : 3 + Math.random() * 4;
+          g.hazards.strike(this, pl.pos.x + Math.cos(a) * d, pl.pos.z + Math.sin(a) * d, 2.6, 1.1 + i * 0.15, this.damage * 0.5, 'poison');
+        }
+        if (close) this.blink();
+        this.specialCd = 6;
+        return true;
+      case 'smuggler_captain': {
+        if (Math.random() < 0.5) this.smokeVanish();
+        else {
+          const to = pl.pos.clone(); to.y = g.terrain.heightAt(to.x, to.z);
+          g.hazards.lob(this, this.pos.clone().add(new THREE.Vector3(0, 1.6, 0)), to, this.damage * 0.9, 2.6, 0.9);
+        }
+        this.specialCd = 6;
+        return true;
+      }
+      case 'ashen_reeve': case 'sun_warden':
+        this.strikesAround(p2 ? 6 : 4, 2.2, 1.2, 0.6, id === 'sun_warden' ? 'holy' : 'fire', 6);
+        this.specialCd = 6.5;
+        return true;
+      case 'bandit_chief':
+        if (close) { this.stomp(0.45, 0xd0b090, 9, 10); this.specialCd = 7; return true; }
+        return false;
+      case 'wyvern':
+        return false;
+    }
+    return false;
+  }
 }
+
+const LEGEND_IDS = new Set(['storm_drake', 'bone_colossus', 'ogre_chief', 'moonhound', 'weeping_bride']);
+const RANGED_SPECIALS = new Set(['storm_drake', 'bone_colossus', 'ogre_chief', 'giant', 'moonhound', 'weeping_bride', 'pale_king', 'rime_king', 'greymaw', 'mire_hag', 'smuggler_captain', 'ashen_reeve', 'sun_warden', 'broodmother']);
 
 export function enemyType(id: string): id is EnemyType {
   return id in ENEMIES;

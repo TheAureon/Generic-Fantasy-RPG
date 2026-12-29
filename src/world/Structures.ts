@@ -76,6 +76,7 @@ export class Structures {
     this.rimeholdEntrance();
     this.ashvale();
     this.giantsRest();
+    this.legendLairs();
     this.scatterPots();
     this.wilds();
     this.signposts();
@@ -1478,6 +1479,124 @@ export class Structures {
     this.pickups.push({ id: 'crystal_giantsrest', item: 'heart_crystal', qty: 1, x: GX - 9, y: this.h(GX - 9, GZ - 6) + 0.7, z: GZ - 6 });
     b.footprint(GX, GZ, 18);
     this.spawns.push({ type: 'giant', x: GX + 4, z: GZ + 3, unique: 'grumbold', group: 'grumbold', leash: 40 });
+  }
+
+  // ============================================================ legendary hunts
+  /** five lairs for the legends in Bram's ledger */
+  private legendLairs() {
+    const b = this.b;
+    // ---- Stormcrag Eyrie: a ring of shattered crags, a nest of bones and scorched stone
+    {
+      const X = -700, Z = -200, y = this.h(X, Z);
+      b.footprint(X, Z, 20);
+      b.push(X, y, Z, 0.3);
+      for (let i = 0; i < 11; i++) {
+        const a = (i / 11) * Math.PI * 2, r = 14 + (i % 3) * 2;
+        b.push(Math.cos(a) * r, 0, Math.sin(a) * r, -a);
+        b.box(0, 2.5 + (i % 4), 0, 2.4, 5 + (i % 4) * 2, 2, i % 2 ? 0x6a6e78 : 0x5a5e68, 'solid', 0.2);
+        b.pop();
+      }
+      // the nest: woven branches and old bones
+      for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; b.add(new THREE.CylinderGeometry(0.18, 0.22, 4.4, 5), 0x4a3a2a, Math.cos(a) * 3.2, 0.5, Math.sin(a) * 3.2, Math.PI / 2, -a + 0.4, 0.15); }
+      for (let i = 0; i < 10; i++) b.rock(-2 + (i % 4) * 1.3, 0.2, -1 + Math.floor(i / 4) * 1.2, 0.3, 0xe8e0c8, false);
+      for (let i = 0; i < 6; i++) b.box(5 + i * 0.7, 0.06, -4 + (i % 2), 1.6, 0.1, 1.6, 0x2a2a2e); // scorch marks
+      b.pop();
+      this.chests.push({ id: 'eyrie_hoard', name: 'Drake\'s Hoard', x: X + 1, y: y + 0.4, z: Z + 1.5, rot: 0.6, items: [{ id: 'storm_scale', qty: 2 }, { id: 'potion_health', qty: 2 }], gold: 260 });
+      this.spawns.push({ type: 'storm_drake', x: X, z: Z, unique: 'vharzul', group: 'vharzul', leash: 90 });
+    }
+    // ---- The Ossuary Field: an old battlefield of cairns, broken spears and a toppled gate
+    {
+      const X = 300, Z = 620, y = this.h(X, Z);
+      b.footprint(X, Z, 26);
+      b.push(X, y, Z, 0);
+      for (let i = 0; i < 26; i++) {
+        const a = i * 2.39, r = 6 + (i % 7) * 2.6;
+        const lx = Math.cos(a) * r, lz = Math.sin(a) * r;
+        if (i % 3 === 0) { for (let k = 0; k < 4; k++) b.rock(lx + (k % 2) * 0.5, 0.25 + Math.floor(k / 2) * 0.4, lz, 0.45 - k * 0.06, 0x8a8a84, k === 0); } // cairn
+        else if (i % 3 === 1) b.box(lx, 0.8, lz, 0.08, 2.2, 0.08, 0x5a4a3a, false, a, false); // spear
+        else { b.rock(lx, 0.15, lz, 0.32, 0xe8e0c8, false); b.box(lx + 0.4, 0.1, lz, 1.0, 0.12, 0.12, 0xe8e0c8, false, a); } // bones
+      }
+      // a ruined gate, two pillars and a fallen lintel
+      for (const sx of [-4, 4]) b.box(sx, 3, -16, 1.6, 6, 1.6, 0x8a8680, 'solid');
+      b.box(1, 0.5, -13, 9, 1, 1.4, 0x7e7a74, 'solid', 0.4);
+      b.pop();
+      this.lights.push({ x: X, y: y + 2, z: Z, color: 0x80ff60, intensity: 1.6, dist: 22, flicker: true, night: true });
+      this.chests.push({ id: 'ossuary_chest', name: 'War Chest', x: X - 2, y, z: Z - 14, rot: 0, items: [{ id: 'steel_arrow', qty: 20 }, { id: 'potion_health', qty: 2 }], gold: 220 });
+      this.spawns.push({ type: 'bone_colossus', x: X, z: Z, unique: 'colossus', group: 'colossus', leash: 45 });
+      for (const [dx, dz] of [[10, 6], [-9, 8], [6, -10]]) this.spawns.push({ type: 'skeleton', x: X + dx, z: Z + dz, group: 'colossus', leash: 45 });
+    }
+    // ---- Ironbelly's Pit: a palisaded hollow with a throne of shields and a cookfire
+    {
+      const X = 700, Z = -260, y = this.h(X, Z);
+      b.footprint(X, Z, 22);
+      for (let i = 0; i < 18; i++) {
+        if (i === 4 || i === 5) continue; // gate
+        const a0 = (i / 18) * Math.PI * 2, a1 = ((i + 1) / 18) * Math.PI * 2;
+        this.fence(X + Math.cos(a0) * 19, Z + Math.sin(a0) * 19, X + Math.cos(a1) * 19, Z + Math.sin(a1) * 19, DARKWOOD);
+      }
+      b.push(X, y, Z, 0);
+      // the throne
+      b.box(0, 0.6, -10, 4, 1.2, 3, 0x5a4a3a, 'solid');
+      b.box(0, 2.6, -11.3, 4, 3, 0.5, 0x5a4a3a, 'solid');
+      for (let i = 0; i < 5; i++) b.add(new THREE.CylinderGeometry(0.8, 0.8, 0.12, 10), i % 2 ? 0x8a2a1a : 0x7a7a80, -1.8 + i * 0.9, 3.4, -11, Math.PI / 2, 0, 0);
+      // cookfire and spit
+      b.box(6, 0.1, 4, 3.5, 0.2, 3.5, 0x1a1410);
+      for (const s of [-1, 1]) b.box(6 + s * 2, 1.4, 4, 0.3, 2.8, 0.3, DARKWOOD, 'solid');
+      b.box(6, 2.6, 4, 4.4, 0.25, 0.25, DARKWOOD);
+      // bone piles and a heap of loot
+      for (let i = 0; i < 8; i++) b.rock(-8 + (i % 3) * 1.2, 0.2, 6 + Math.floor(i / 3), 0.35, 0xe8e0c8, false);
+      b.pop();
+      this.flame(X + 6, y + 0.3, Z + 4, 1.1);
+      this.lights.push({ x: X + 6, y: y + 2, z: Z + 4, color: 0xff8030, intensity: 3, dist: 20, flicker: true, night: false });
+      this.crate(X - 6, Z - 8); this.crate(X - 7, Z - 6.5, 0.8, 0.4);
+      this.chests.push({ id: 'ironbelly_hoard', name: 'Ogre\'s Plunder', x: X + 2.6, y: y + 0.1, z: Z - 9.5, rot: 0, items: [{ id: 'gold_ingot', qty: 1 }, { id: 'potion_health', qty: 2 }, { id: 'cheese', qty: 3 }], gold: 300 });
+      this.spawns.push({ type: 'ogre_chief', x: X, z: Z - 6, unique: 'gorm', group: 'gorm', leash: 40 });
+      this.spawns.push({ type: 'ogre', x: X + 8, z: Z - 2, group: 'gorm', leash: 40 });
+      this.spawns.push({ type: 'goblin_bomber', x: X - 6, z: Z + 6, group: 'gorm', leash: 40 });
+    }
+    // ---- Moonfang Glade: a ring of dead white trees around a flat moonstone
+    {
+      const X = -620, Z = -40, y = this.h(X, Z);
+      b.footprint(X, Z, 18);
+      b.push(X, y, Z, 0);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2, r = 13;
+        b.add(new THREE.CylinderGeometry(0.25, 0.45, 7, 6), 0xd8d4cc, Math.cos(a) * r, 3.5, Math.sin(a) * r, 0.08 * Math.sin(i * 3), 0, 0.08 * Math.cos(i * 2));
+        b.add(new THREE.CylinderGeometry(0.08, 0.15, 3, 5), 0xd8d4cc, Math.cos(a) * r + 0.6, 6, Math.sin(a) * r, 0, 0, 0.9);
+      }
+      b.add(new THREE.CylinderGeometry(3, 3.2, 0.4, 20), 0xb8c0d8, 0, 0.2, 0, 0, 0, 0, true);
+      for (let i = 0; i < 9; i++) b.rock(5 + (i % 3), 0.2, -5 + Math.floor(i / 3), 0.3, 0xe8e0c8, false);
+      b.pop();
+      this.lights.push({ x: X, y: y + 2, z: Z, color: 0xa0b8ff, intensity: 2.2, dist: 24, flicker: false, night: true });
+      this.chests.push({ id: 'moonfang_cache', name: 'Hunter\'s Cache', x: X + 9, y: this.h(X + 9, Z + 4), z: Z + 4, rot: 2, items: [{ id: 'steel_arrow', qty: 25 }, { id: 'wolf_pelt', qty: 2 }], gold: 120 });
+      this.spawns.push({ type: 'moonhound', x: X, z: Z, unique: 'moonhound', group: 'moonhound', leash: 50, night: true });
+    }
+    // ---- The Weeping Chapel: a roofless chapel with an altar, a bridal arch and graves
+    {
+      const X = -60, Z = 660, y = this.h(X, Z);
+      b.footprint(X, Z, 16);
+      b.push(X, y, Z, 0.2);
+      const W = 8, L = 14;
+      b.box(0, 0.1, 0, W, 0.2, L, 0x6a6660, 'walk');
+      for (const sx of [-1, 1]) {
+        for (let i = 0; i < 5; i++) {
+          const hgt = 3 + ((i * 7 + (sx > 0 ? 3 : 0)) % 4);
+          b.box(sx * W / 2, hgt / 2, -L / 2 + 1.4 + i * 2.8, 0.7, hgt, 2.4, 0xb0a898, 'solid');
+        }
+      }
+      b.box(-2.4, 3, L / 2, 3, 6, 0.7, 0xb0a898, 'solid'); b.box(2.4, 2, L / 2, 3, 4, 0.7, 0xb0a898, 'solid');
+      b.box(0, 0.6, L / 2 - 2, 2.4, 1.2, 1.2, 0xc8c0b0, 'solid'); // altar
+      // a bridal arch of dead roses
+      for (const sx of [-1.4, 1.4]) b.box(sx, 1.5, -L / 2 - 0.5, 0.2, 3, 0.2, 0x3a2a2a);
+      b.box(0, 3, -L / 2 - 0.5, 3, 0.2, 0.2, 0x3a2a2a);
+      for (let i = 0; i < 7; i++) b.rock(-1.4 + i * 0.47, 3.1 + Math.sin(i) * 0.15, -L / 2 - 0.5, 0.14, 0x6a1a2a, false);
+      for (let i = 0; i < 6; i++) { b.box(-8 + (i % 3) * 2.2, 0.5, -3 + Math.floor(i / 3) * 3, 0.7, 1.0, 0.18, 0x8a8a88, 'solid', 0.1); }
+      b.pop();
+      for (const [dx, dz] of [[-1.2, 5], [1.2, 5]]) this.lights.push({ x: X + dx, y: y + 1.6, z: Z + dz, color: 0x9ab0ff, intensity: 1.5, dist: 14, flicker: true, night: false });
+      this.chests.push({ id: 'chapel_dowry', name: 'Dowry Chest', x: X + 2, y: y + 0.2, z: Z + 4, rot: 0, items: [{ id: 'silver_band', qty: 1 }, { id: 'potion_magicka', qty: 2 }], gold: 180 });
+      this.spawns.push({ type: 'weeping_bride', x: X, z: Z + 2, unique: 'ysmeine', group: 'ysmeine', leash: 35 });
+      this.spawns.push({ type: 'ghost', x: X + 7, z: Z - 3, group: 'ysmeine', leash: 35 });
+    }
   }
 
   // ============================================================ the wilds

@@ -1,4 +1,5 @@
 import type { Game } from '../game/Game';
+import { LEGENDS, legendCount } from './quests';
 import type { HumanoidLook } from '../render/Characters';
 import type { ItemStack } from '../game/types';
 
@@ -346,9 +347,19 @@ export const NPCS: NPCDef[] = [
           { text: 'Skyrend is dead.', next: 'wyvernDone', if: (g) => g.quests.stage('skyrend') === 20 },
           { text: 'You seem troubled.', next: 'wenn', if: (g) => g.quests.done('troll') && g.quests.stage('lostHunter') === 0 },
           { text: 'I found Wenn\'s camp. And this journal.', next: 'wennDone', if: (g) => g.quests.stage('lostHunter') === 20 },
+          { text: 'Any bigger game out there?', next: 'legends', if: (g) => g.quests.done('troll') && g.quests.stage('legends') === 0 },
+          { text: 'The five legends are dead.', next: 'legendsDone', if: (g) => g.quests.stage('legends') === 20 },
           trade('bram', 'I need hunting supplies.'),
           bye,
         ],
+      },
+      legends: {
+        text: 'Bigger? ...Sit down. My father kept this ledger. Five beasts, the kind hunters only talk about after the third mead. A storm drake over the western peaks. A giant made of bones in the south-east fields. Gorm Ironbelly, the ogre-chief, in the eastern hills. A black hound that hunts west of Highcrest, only by moonlight. And a weeping ghost in a chapel in the far south. He never caught one. Bring down all five and his bow is yours.',
+        options: [{ text: 'Give me the ledger.', end: true, do: (g) => { g.giveItem('hunters_ledger', 1); g.quests.start('legends'); if (legendCount(g) >= LEGENDS.length) g.quests.set('legends', 20); } }, bye],
+      },
+      legendsDone: {
+        text: 'All five. All five! My father would have... well. He\'d have wanted this bow in the hands of the one who did it. Take it. And tell me everything. Twice.',
+        options: [{ text: 'It was a long hunt, Bram.', end: true, do: (g) => { g.inv.remove('hunters_ledger', 1); g.quests.complete('legends', { gold: 800, xp: 1500, items: [['huntmaster_bow', 1], ['steel_arrow', 40]] }); } }],
       },
       barrow: {
         text: 'Hollowpeak? Follow the road north into the snow. You\'ll see the great stone door in the mountainside. I saw bandits sniffing around there a week ago - none came back out. Take these arrows. You\'ll need them.',

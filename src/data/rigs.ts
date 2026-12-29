@@ -68,6 +68,12 @@ export const RIGS: Record<string, RigSpec> = {
   goblin_bomber: { model: 'goblin', height: 1.3, idle: 'Idle', walk: 'Walk', run: 'Run', attack: ['Attack'], death: 'Death', hit: 'HitRecieve', walkRef: 1.4, runRef: 5, tintAll: 0xe0a080 },
   orc_berserker: { model: 'orc_brute', height: 2.1, ...BRUTE, tints: { Orc_Main: 0x7a6a3a, Orc_Secondary: 0x7a1a14 } },
   ogre: { model: 'orc_brute', height: 2.9, ...BRUTE, tints: { Orc_Main: 0xa8907a, Orc_Secondary: 0x4a3a28 } },
+  // ---- legendary hunts
+  storm_drake: { model: 'wyvern', height: 3.9, idle: 'Dragon_Flying', walk: 'Dragon_Flying', run: 'Dragon_Flying', attack: ['Dragon_Attack', 'Dragon_Attack2'], death: 'Dragon_Death', hit: 'Dragon_Hit', walkRef: 4, runRef: 10, tintAll: 0x7a90c0 },
+  bone_colossus: { model: 'skeleton_grunt', height: 5.0, idle: 'Idle', walk: 'Walk', run: 'Walk', attack: ['Attack'], death: 'Death', hit: 'HitRecieve', walkRef: 1.6, runRef: 3, tintAll: 0xf0e4c8 },
+  ogre_chief: { model: 'orc_brute', height: 3.6, ...BRUTE, tints: { Orc_Main: 0x8a7a64, Orc_Secondary: 0x5a2a14 } },
+  moonhound: { model: 'wolf', height: 2.4, ...BEAST, attack: ['Attack'], tints: { Main: 0x1c1c26, Main_Light: 0x3a3a4c } },
+  weeping_bride: { model: 'ghost', height: 2.5, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Punch', 'Headbutt'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 5, tintAll: 0xd0dcff },
   shade: { model: 'ghost', height: 1.95, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Punch', 'Headbutt'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 5, tintAll: 0x5a4878 },
   giant_rat: { model: 'wolf', height: 0.55, ...BEAST, attack: ['Attack'], tints: { Main: 0x5a4a3a, Main_Light: 0x8a7a68 } },
 };

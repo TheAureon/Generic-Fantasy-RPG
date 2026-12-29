@@ -10,7 +10,8 @@ export type EnemyType =
   | 'goblin' | 'goblin_shaman' | 'snagtooth' | 'imp' | 'cinder_demon' | 'malgrath'
   | 'pale_knight' | 'pale_king' | 'sun_warden' | 'orc' | 'orc_warlord' | 'bog_lurker' | 'mire_hag' | 'smuggler' | 'smuggler_captain'
   | 'frost_wight' | 'rime_archer' | 'rime_king' | 'greymaw' | 'giant' | 'ash_wraith' | 'ashen_reeve'
-  | 'bandit_shield' | 'hedge_priest' | 'goblin_bomber' | 'orc_berserker' | 'ogre' | 'shade' | 'giant_rat';
+  | 'bandit_shield' | 'hedge_priest' | 'goblin_bomber' | 'orc_berserker' | 'ogre' | 'shade' | 'giant_rat'
+  | 'storm_drake' | 'bone_colossus' | 'ogre_chief' | 'moonhound' | 'weeping_bride';
 
 export interface LootEntry { id: string; chance: number; min?: number; max?: number }
 
@@ -220,4 +221,23 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     look: { skeleton: true, skin: 0x40305a, thin: 0.6, eyeGlow: 0xc080ff }, radius: 0.4, poise: 0 },
   giant_rat: { rig: 'giant_rat', id: 'giant_rat', name: 'Giant Rat', model: 'wolf', health: 14, damage: 4, speed: 6.2, attackRange: 1.4, attackTime: 0.55, cooldown: 0.9,
     sight: 18, xp: 5, armor: 0, loot: [{ id: 'raw_meat', chance: 0.25 }], gold: [0, 0], color: 0x5a4a3a, scale: 0.5, poison: 2, radius: 0.35, poise: 0 },
+  // ---- legendary hunts
+  storm_drake: { rig: 'storm_drake', id: 'storm_drake', name: 'Vharzul the Storm Drake', model: 'wolf', health: 980, damage: 30, speed: 6, attackRange: 4.4, attackTime: 1.1, cooldown: 1.3,
+    sight: 60, xp: 950, armor: 24, flying: true, boss: true,
+    loot: [{ id: 'stormfang', chance: 1 }, { id: 'storm_scale', chance: 1, min: 3, max: 5 }, { id: 'amethyst', chance: 1, min: 1, max: 2 }], gold: [200, 320], color: 0x3a4a6a, scale: 2.3, radius: 1.9, poise: 0.9 },
+  bone_colossus: { rig: 'bone_colossus', id: 'bone_colossus', name: 'The Bone Colossus', model: 'humanoid', health: 1250, damage: 36, speed: 3.4, attackRange: 4.6, attackTime: 1.5, cooldown: 1.6,
+    sight: 34, xp: 1000, armor: 30, undead: true, boss: true,
+    loot: [{ id: 'marrowcrusher', chance: 1 }, { id: 'grave_dust', chance: 1, min: 4, max: 6 }, { id: 'gold_ingot', chance: 1, min: 2, max: 3 }], gold: [150, 260],
+    look: { skeleton: true, skin: 0xe8dcc0, thin: 1.1, eyeGlow: 0x80ff60, scale: 2.6 }, radius: 1.4, poise: 0.97 },
+  ogre_chief: { rig: 'ogre_chief', id: 'ogre_chief', trait: 'charger', name: 'Gorm Ironbelly', model: 'humanoid', health: 1100, damage: 36, speed: 4.2, attackRange: 3.9, attackTime: 1.3, cooldown: 1.4,
+    sight: 30, xp: 880, armor: 26, boss: true,
+    loot: [{ id: 'gutripper', chance: 1 }, { id: 'ironbelly_plate', chance: 1 }, { id: 'giant_toe', chance: 1 }, { id: 'iron_ore', chance: 1, min: 3, max: 5 }], gold: [180, 300],
+    look: { skin: 0x8a7a64, cloth: 0x3a2a1a, pants: 0x2a2018, scale: 1.8 }, radius: 1.2, poise: 0.92 },
+  moonhound: { rig: 'moonhound', id: 'moonhound', name: 'The Moonhound', model: 'wolf', health: 760, damage: 26, speed: 8.0, attackRange: 2.9, attackTime: 0.6, cooldown: 0.9,
+    sight: 34, xp: 760, armor: 16, boss: true,
+    loot: [{ id: 'moonfang', chance: 1 }, { id: 'moonhound_pelt', chance: 1 }, { id: 'amulet_moon', chance: 1 }], gold: [0, 0], color: 0x1a1a22, scale: 2.3, radius: 1.2, poise: 0.75 },
+  weeping_bride: { rig: 'weeping_bride', id: 'weeping_bride', name: 'Ysmeine, the Weeping Bride', model: 'humanoid', health: 780, damage: 26, speed: 4.8, attackRange: 20, attackTime: 1.0, cooldown: 1.4,
+    sight: 30, xp: 780, armor: 12, undead: true, boss: true, ranged: true, caster: 'frostspike',
+    loot: [{ id: 'staff_lament', chance: 1 }, { id: 'ring_weeping', chance: 1 }, { id: 'ectoplasm', chance: 1, min: 3, max: 5 }], gold: [120, 200],
+    look: { skeleton: true, skin: 0xc8d8ff, thin: 0.7, eyeGlow: 0xa0c0ff }, radius: 0.6, poise: 0.6 },
 };

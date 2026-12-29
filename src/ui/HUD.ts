@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from '../game/Game';
 import { POIS } from '../data/world';
-import { QUESTS, TOTAL_CRYSTALS, TOTAL_PAGES } from '../data/quests';
+import { QUESTS, TOTAL_CRYSTALS, TOTAL_PAGES, LEGENDS, legendCount } from '../data/quests';
 import { dungeonAt } from '../world/Dungeon';
 import { SPELLS } from '../data/spells';
 import { item, RARITY_COLOR, type ItemDef } from '../data/items';
@@ -166,6 +166,17 @@ export class HUD {
     while (this.notes.children.length > 7) this.notes.firstChild?.remove();
     setTimeout(() => { n.style.opacity = '0'; }, 5000);
     setTimeout(() => n.remove(), 5700);
+  }
+
+  private bossSeen = new Map<string, number>();
+  /** a title card when a boss joins the fight (once a minute at most) */
+  bossIntro(name: string, legend: boolean) {
+    const t = this.g.time;
+    if ((this.bossSeen.get(name) ?? -1e9) > t - 60) return;
+    this.bossSeen.set(name, t);
+    this.bannerQueue.unshift([legend ? 'A Legend Awakens' : 'Boss', name]);
+    this.banner.classList.add('bossb');
+    this.bannerTimer = Math.min(this.bannerTimer, 0) - 1;
   }
 
   subtitle(who: string, text: string) {
@@ -393,6 +404,7 @@ export class HUD {
       this.banner.classList.remove('show');
       if (this.bannerTimer < -0.9 && this.bannerQueue.length) {
         const [a, b] = this.bannerQueue.shift()!;
+        this.banner.classList.toggle('bossb', a === 'Boss' || a === 'A Legend Awakens');
         this.banner.innerHTML = `<div class="t1">${a}</div><div class="t2">${b}</div>`;
         this.banner.classList.add('show');
         this.bannerTimer = 3.2;
@@ -438,6 +450,7 @@ export class HUD {
       if (tq === 'wolves' && g.quests.stage('wolves') === 10) txt += ` (${g.quests.state.wolves.count}/5)`;
       if (tq === 'crystals') txt += ` (${st.crystals}/${TOTAL_CRYSTALS})`;
       if (tq === 'paleknights' && g.quests.stage('paleknights') === 10) txt += ` (${g.quests.state.paleknights.count}/5)`;
+      if (tq === 'legends' && g.quests.stage('legends') === 10) txt += ` (${legendCount(g)}/${LEGENDS.length})`;
       if (tq === 'pages' && g.quests.stage('pages') === 10) txt += ` (${g.inv.count('legend_page') + g.quests.state.pages.count}/${TOTAL_PAGES})`;
       let dist = '';
       const m = s?.marker?.(g);
