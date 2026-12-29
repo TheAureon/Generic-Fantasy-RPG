@@ -11,7 +11,7 @@ export type EnemyType =
   | 'pale_knight' | 'pale_king' | 'sun_warden' | 'orc' | 'orc_warlord' | 'bog_lurker' | 'mire_hag' | 'smuggler' | 'smuggler_captain'
   | 'frost_wight' | 'rime_archer' | 'rime_king' | 'greymaw' | 'giant' | 'ash_wraith' | 'ashen_reeve'
   | 'bandit_shield' | 'hedge_priest' | 'goblin_bomber' | 'orc_berserker' | 'ogre' | 'shade' | 'giant_rat'
-  | 'storm_drake' | 'bone_colossus' | 'ogre_chief' | 'moonhound' | 'weeping_bride';
+  | 'storm_drake' | 'bone_colossus' | 'ogre_chief' | 'moonhound' | 'weeping_bride' | 'deep_maw';
 
 export interface LootEntry { id: string; chance: number; min?: number; max?: number }
 
@@ -103,6 +103,11 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     sight: 26, xp: 110, armor: 10, loot: [{ id: 'troll_fat', chance: 1 }, { id: 'frost_salt', chance: 0.4 }], gold: [0, 0], fireWeak: true, regen: 3,
     look: { skin: 0xd8dce0, cloth: 0xe8ecf0, pants: 0xc8ccd0, boots: 0x9aa0a8, hair: 0xf0f4f8, hairStyle: 2, beard: true, scale: 1.75, width: 1.4, armLen: 1.35, hunch: 0.45, eyeGlow: 0xff8020 },
     radius: 0.9, poise: 0.5 },
+  deep_maw: { rig: 'cave_troll', id: 'deep_maw', name: 'The Ironhold Maw', model: 'humanoid', health: 380, damage: 25, speed: 4.6, attackRange: 3.4, attackTime: 1.2, cooldown: 1.4,
+    sight: 26, xp: 420, armor: 22, loot: [{ id: 'troll_fat', chance: 1, min: 2, max: 3 }, { id: 'gold_ore', chance: 1, min: 2, max: 3 }, { id: 'maw_tooth', chance: 1 }],
+    gold: [60, 120], fireWeak: true, regen: 3, boss: true,
+    look: { skin: 0x8a7a68, cloth: 0x6a5a48, pants: 0x5a4a3a, boots: 0x4a3a2a, hair: 0x3a3028, hairStyle: 4, beard: true, scale: 2.2, width: 1.6, armLen: 1.45, hunch: 0.6, eyeGlow: 0xffa030 },
+    radius: 1.2, poise: 0.85 },
   frostjaw: { rig: 'troll_boss', id: 'frostjaw', name: 'Frostjaw', model: 'humanoid', health: 280, damage: 24, speed: 5.2, attackRange: 3.4, attackTime: 1.1, cooldown: 1.3,
     sight: 28, xp: 260, armor: 18, loot: [{ id: 'troll_fat', chance: 1, min: 2, max: 3 }, { id: 'ring_vigor', chance: 1 }, { id: 'frost_salt', chance: 1, min: 1, max: 2 }],
     gold: [30, 80], fireWeak: true, regen: 5, boss: true,
@@ -252,5 +257,6 @@ export const BOSS_LEVELS: Partial<Record<EnemyType, [number, number]>> = {
   smuggler_captain: [5, 12], greymaw: [6, 13], mire_hag: [6, 13], sun_warden: [6, 13],
   wyvern: [7, 14], ashen_reeve: [7, 14],
   malgrath: [8, 16], orc_warlord: [8, 16], giant: [9, 17], pale_king: [9, 18], rime_king: [10, 19],
+  deep_maw: [5, 12],
   storm_drake: [11, 22], ogre_chief: [11, 22], moonhound: [11, 22], weeping_bride: [11, 22], bone_colossus: [12, 23],
 };

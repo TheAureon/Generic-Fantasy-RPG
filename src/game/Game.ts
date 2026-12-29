@@ -7,7 +7,7 @@ import { Sky, Water, Weather } from '../world/Sky';
 import { Vegetation } from '../world/Vegetation';
 import { Structures, type LightSpec, type SpawnSpec } from '../world/Structures';
 import { WINDOW_MAT } from '../world/Builder';
-import { Dungeon, BARROW, CRYPT, THORNWALL, RIMEHOLD, dungeonAt } from '../world/Dungeon';
+import { Dungeon, BARROW, CRYPT, THORNWALL, RIMEHOLD, IRONHOLD, dungeonAt } from '../world/Dungeon';
 import { Bounties } from './Bounties';
 import { Hazards } from './Hazards';
 import { addVariety } from './Variety';
@@ -68,6 +68,8 @@ interface ChestObj { id: string; mesh: THREE.Group; lid: THREE.Object3D; contain
 
 const smoothstep01 = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+const VEIN_NAME = { iron_ore: 'Iron Vein', silver_ore: 'Silver Vein', gold_ore: 'Gold Vein' } as const;
+
 export class Game implements Notifier {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
@@ -89,7 +91,8 @@ export class Game implements Notifier {
   breakables: Breakables;
   thornwall!: Dungeon;
   rimehold!: Dungeon;
-  get dungeons() { return [this.dungeon, this.crypt, this.thornwall, this.rimehold]; }
+  ironhold!: Dungeon;
+  get dungeons() { return [this.dungeon, this.crypt, this.thornwall, this.rimehold, this.ironhold]; }
   dungeonById(id: string | null) { return this.dungeons.find((d) => d.def.id === id) ?? this.dungeon; }
   dungeonGroup(x: number) { return this.dungeonById(dungeonAt(x)).group; }
   effects!: Effects;
@@ -223,6 +226,10 @@ export class Game implements Notifier {
     this.rimehold = new Dungeon(this.col, RIMEHOLD);
     this.rimehold.build();
     this.scene.add(this.rimehold.group);
+    this.ironhold = new Dungeon(this.col, IRONHOLD);
+    this.ironhold.build();
+    this.scene.add(this.ironhold.group);
+    for (const d of this.dungeons) for (const v of d.veins) this.structures.addIndoorVein(v.x, v.y, v.z, v.ore, d.group);
     this.ui.loading('Growing forests...');
     await frame();
     this.vegetation = new Vegetation(this.terrain, this.col);
@@ -309,7 +316,7 @@ export class Game implements Notifier {
     // ore veins
     for (const v of this.structures.veins) {
       const it = this.addInteractable({
-        id: v.id, kind: 'lever', pos: new THREE.Vector3(v.x, v.y + 0.8, v.z), radius: 2.8, verb: 'Mine', name: v.ore === 'silver_ore' ? 'Silver Vein' : 'Iron Vein', indoor: false, enabled: true,
+        id: v.id, kind: 'lever', pos: new THREE.Vector3(v.x, v.y + 0.8, v.z), radius: 2.8, verb: 'Mine', name: VEIN_NAME[v.ore], indoor: !!v.indoor, enabled: true,
         action: () => this.mineVein(v.id),
       });
       void it;
@@ -763,6 +770,7 @@ export class Game implements Notifier {
     const n = 2 + Math.floor(Math.random() * 2);
     this.fadeOut(() => {
       this.giveItem(v.ore, n);
+      this.questEvent({ type: 'pickup', item: v.ore });
       this.veinRegrow[id] = this.day + 3;
       this.refreshVeins();
       this.advanceHours(0.5);
@@ -777,7 +785,7 @@ export class Game implements Notifier {
       const ready = (this.veinRegrow[v.id] ?? 0) <= this.day;
       v.bits.visible = ready;
       const it = this.interactables.find((x) => x.id === v.id);
-      if (it) it.name = `${v.ore === 'silver_ore' ? 'Silver' : 'Iron'} Vein${ready ? '' : ' (Exhausted)'}`;
+      if (it) it.name = `${VEIN_NAME[v.ore]}${ready ? '' : ' (Exhausted)'}`;
     }
   }
 
@@ -1032,6 +1040,8 @@ export class Game implements Notifier {
       case 'thornwall_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('thornwall')); break;
       case 'rimehold_enter': this.audio.play('door'); this.fadeOut(() => this.enterDungeon('rimehold')); break;
       case 'rimehold_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('rimehold')); break;
+      case 'ironhold_enter': this.audio.play('door'); this.fadeOut(() => this.enterDungeon('ironhold')); break;
+      case 'ironhold_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('ironhold')); break;
       case 'claw_door':
         if (this.flags.clawOpen) return;
         if (this.inv.count('barrow_key') > 0) {
@@ -1048,7 +1058,7 @@ export class Game implements Notifier {
     }
   }
 
-  enterDungeon(which: 'barrow' | 'crypt' | 'thornwall' | 'rimehold' = 'barrow') {
+  enterDungeon(which: 'barrow' | 'crypt' | 'thornwall' | 'rimehold' | 'ironhold' = 'barrow') {
     const d = this.dungeonById(which);
     this.player.indoor = true;
     this.player.pos.copy(d.entry);
@@ -1061,7 +1071,7 @@ export class Game implements Notifier {
     this.saveGame(true);
   }
 
-  exitDungeon(which: 'barrow' | 'crypt' | 'thornwall' | 'rimehold' = 'barrow') {
+  exitDungeon(which: 'barrow' | 'crypt' | 'thornwall' | 'rimehold' | 'ironhold' = 'barrow') {
     const door = this.structures.doors.find((d) => d.id === `${which}_enter`)!;
     const off = which !== 'barrow' ? new THREE.Vector3(0, 0, 4.5) : new THREE.Vector3(0, 0, 6);
     this.player.indoor = false;

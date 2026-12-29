@@ -28,6 +28,7 @@ export const RIGS: Record<string, RigSpec> = {
   lord: { model: 'skeleton_grunt', height: 2.5, idle: 'Idle', walk: 'Walk', run: 'Run', attack: ['Attack'], death: 'Death', hit: 'HitRecieve', walkRef: 1.6, runRef: 4.5, tintAll: 0x7080a8 },
   troll: { model: 'yeti', height: 2.7, ...BRUTE },
   troll_boss: { model: 'yeti', height: 3.5, ...BRUTE, tintAll: 0xb8d0f0 },
+  cave_troll: { model: 'yeti', height: 3.6, ...BRUTE, tintAll: 0x9a8670 },
   wolf: { model: 'wolf', height: 1.05, ...BEAST, attack: ['Attack'] },
   ice_wolf: { model: 'wolf', height: 1.15, ...BEAST, attack: ['Attack'], tints: { Main: 0xdfe6ee, Main_Light: 0xffffff } },
   ghost: { model: 'ghost', height: 1.9, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Punch', 'Headbutt'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 5 },

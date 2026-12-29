@@ -1066,11 +1066,13 @@ export class Enemy extends Actor {
       mire_hag: 'Morwen curdles the bog around you!',
       smuggler_captain: 'Black Tam throws a smoke bomb!',
       ashen_reeve: 'The Reeve calls down burning ash!',
+      deep_maw: 'The Maw roars, and the tunnels answer!',
     };
     if (P2[id]) g.notify(P2[id], 'warn');
     if (id === 'moonhound' || id === 'greymaw') g.audio.play('howl', this.volume() + 0.3);
     if (id === 'moonhound') { this.summon(['wolf', 'wolf', 'wolf'], 5); this.speedMul *= 1.2; }
     if (id === 'ogre_chief') this.summon(['goblin', 'goblin_bomber'], 6);
+    if (id === 'deep_maw') this.summon(['giant_rat', 'giant_rat', 'giant_rat', 'goblin'], 5);
     if (id === 'greymaw') this.summon(['ice_wolf', 'ice_wolf'], 6);
     if (id === 'rime_king') this.summon(['frost_wight', 'rime_archer'], 5);
     if (id === 'orc_warlord') { this.summon(['orc_berserker', 'orc'], 5); this.enrage(); }
@@ -1141,6 +1143,13 @@ export class Enemy extends Actor {
         if (Math.random() < 0.5) { this.strikeRing(8, 4, 1.8, 1.0, 0.6, 'shadow'); this.strikeRing(12, 8, 1.8, 1.5, 0.6, 'shadow'); if (p2) this.strikeRing(16, 12, 1.8, 2.0, 0.6, 'shadow'); }
         else { this.strikesAround(p2 ? 4 : 3, 2.2, 1.1, 0.6, 'frost', 4); this.blink(); }
         this.specialCd = p2 ? 4 : 5.5;
+        return true;
+      case 'deep_maw':
+        // it beats the cave walls and the roof comes down around you
+        g.audio.play('quake', this.volume()); g.juice.addShake(0.3 * this.volume());
+        this.strikesAround(p2 ? 6 : 4, 2.2, 1.3, 0.7, 'rock', 6);
+        if (close) this.stomp(0.55, 0xa08a6a, 9, 12);
+        this.specialCd = p2 ? 5.5 : 7.5;
         return true;
       case 'pale_king':
         this.strikesAround(p2 ? 5 : 3, 2.6, 1.2, 0.75, 'holy', 5);

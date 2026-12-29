@@ -927,6 +927,68 @@ export const NPCS: NPCDef[] = [
     id, name, spot: 'fhfolk', wander: 28, rig, look: { cloth, skin: [0xf1c9a5, 0xf1d0b5][i], hair: [0xd8c890, 0xa05a2a][i], hairStyle: i + 1, beard: i === 0, pants: 0x3a3a2a },
     barks: ['The salmon run is late this year.', 'Eirik\'s songs get longer every winter.', 'My father saw Hrodmar\'s ghost once. Or a very tall snowdrift.', 'Ulf can forge anything, if you bring him the salt.'],
   })),
+  // ---- Ironhold miners' camp
+  {
+    id: 'dunmar', rig: 'townsman', name: 'Dunmar', title: 'Mine Foreman', spot: 'dunmar', wander: 3,
+    look: { skin: 0xd8a080, hair: 0x5a5a5a, hairStyle: 1, beard: true, cloth: 0x5a4a3a, pants: 0x3a3028 },
+    merchant: { stock: [{ id: 'iron_ore', qty: 10 }, { id: 'silver_ore', qty: 4 }, { id: 'iron_ingot', qty: 6 }, { id: 'steel_ingot', qty: 3 }, { id: 'bread', qty: 4 }, { id: 'potion_health_minor', qty: 3 }],
+      gold: 600, buys: ['misc', 'food', 'weapon', 'armor'] },
+    barks: ['Forty years I worked that rock.', 'You hear it? Down there? No? Good.', 'Mind the rails.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('deephalls') === 30 ? 'You came back up. Nobody comes back up. Tell me.'
+          : g.quests.done('deephalls') ? 'Ironhold\'s breathing again. Crews go down tomorrow.' : 'Dunmar. Foreman of Ironhold, for what that\'s worth now.',
+        options: [
+          trade('dunmar', 'Selling ore?'),
+          { text: 'Why aren\'t you working the mine?', next: 'quest', if: (g) => g.quests.stage('deephalls') === 0 },
+          { text: 'The thing in the deep is dead.', next: 'done', if: (g) => g.quests.stage('deephalls') === 30 },
+          { text: 'What now for Ironhold?', next: 'gold', if: (g) => g.quests.done('deephalls') && g.quests.stage('goldseam') === 0 },
+          { text: 'Five pieces of gold ore, as promised.', next: 'goldDone', if: (g) => g.quests.stage('goldseam') >= 10 && !g.quests.done('goldseam') && g.inv.count('gold_ore') >= 5 },
+          bye,
+        ],
+      },
+      quest: {
+        text: 'We broke into an old gallery at the bottom. Something was asleep in there. Big. It ate the whole night shift and the goblins moved in after, like rats behind a dog. I want my mine back. Go down, find it, kill it.',
+        options: [{ text: 'I\'ll go down.', end: true, do: (g) => g.quests.start('deephalls') }, bye],
+      },
+      done: {
+        text: 'That tooth... gods. Then it\'s really over. Take this, it\'s my father\'s ring, and your pick of the first gold out of that hole.',
+        options: [{ text: 'Thank you, Dunmar.', end: true, do: (g) => g.quests.complete('deephalls', { gold: 300, xp: 500, items: [['foremans_signet', 1]] }) }],
+      },
+      gold: {
+        text: 'The old gallery where it slept runs with gold. Or so the night shift swore. Bring me five pieces of gold ore from down there and I\'ll stake the whole camp on it, and pay you like a partner.',
+        options: [{ text: 'Five gold ore. Done.', end: true, do: (g) => { g.quests.start('goldseam'); if (g.inv.count('gold_ore') >= 5) g.quests.set('goldseam', 20); } }, bye],
+      },
+      goldDone: {
+        text: 'Look at the colour of that. We\'re rich. Well, I\'m rich, and you\'re a little rich. Here.',
+        options: [{ text: 'Pleasure doing business.', end: true, do: (g) => { g.inv.remove('gold_ore', 5); g.quests.complete('goldseam', { gold: 500, xp: 300, items: [['gold_ingot', 2]] }); } }],
+      },
+    },
+  },
+  {
+    id: 'hesk', rig: 'townswoman', name: 'Hesk', title: 'Miner', spot: 'hesk', wander: 2,
+    look: { skin: 0xe0ac80, hair: 0x2a1a10, hairStyle: 2, beard: false, cloth: 0x4a4a3a, pants: 0x3a3028 },
+    weapon: 'iron_axe',
+    barks: ['Three of mine are still down there.', 'Dunmar means well.', 'Don\'t whistle in the tunnels.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.done('lostshift') ? 'Thank you, again. I can sleep now.' : 'Hesk. Shift-leader. What\'s left of the shift.',
+        options: [
+          { text: 'What happened to your shift?', next: 'quest', if: (g) => g.quests.stage('lostshift') === 0 },
+          { text: 'I found their tags.', next: 'done', if: (g) => !g.quests.done('lostshift') && g.inv.count('miner_tag') >= 3 },
+          bye,
+        ],
+      },
+      quest: {
+        text: 'Brann, Olen and little Tamsin. They were working the lower drifts when it woke. Every miner wears a brass tag. If you find theirs... bring them to me. Their families should have something to bury.',
+        options: [{ text: 'I\'ll look for them.', end: true, do: (g) => g.quests.start('lostshift') }, bye],
+      },
+      done: {
+        text: 'Brann. Olen. Tamsin. ... Thank you. Their families will want you to have this. It isn\'t much.',
+        options: [{ text: 'I\'m sorry for your loss.', end: true, do: (g) => { g.inv.remove('miner_tag', 3); g.quests.complete('lostshift', { gold: 150, xp: 300, items: [['potion_health', 2], ['amethyst', 1]] }); } }],
+      },
+    },
+  },
   // ---- Ashvale
   {
     id: 'caddoc', rig: 'elder', name: 'Brother Caddoc', title: 'Wandering Priest', spot: 'caddoc', wander: 3,
@@ -1014,6 +1076,7 @@ export const RUMOURS = [
   'There\'s a fishing hamlet on the east shore of the lake, Saltmere. Good folk, but goblin trouble.',
   'Ironhold Mine closed years ago, but the veins are still rich, they say. Iron and silver both.',
   'Smoke rises from the hills north-east of Greywatch. Something burns there that shouldn\'t.',
+  'Dunmar\'s miners are camped outside Ironhold. Something drove them out of the deep. Something with teeth.',
   'Nobody goes near the Sunken Keep anymore. Folk say there\'s a stair under it that goes down forever.',
   'Highcrest, out west, still has the old Sun Knights\' walls. Lady Ysolde rules it with an iron hand.',
   'Orcs have come down from the north-west mountains. The Gorebrand clan, they call themselves.',

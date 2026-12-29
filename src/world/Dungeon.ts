@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Builder } from './Builder';
+import { Builder, SURF } from './Builder';
 import type { Collision, BoxCollider } from './Collision';
 import type { ChestSpec, DoorSpec, LightSpec, PickupSpec, SpawnSpec } from './Structures';
 import type { EnemyType } from '../data/enemies';
@@ -24,6 +24,10 @@ export interface DungeonDef {
   enemies: Record<string, { type: EnemyType; unique?: string }>;
   chests: Record<string, { id: string; name: string; rot?: number; items: ItemStack[]; gold: number }>;
   pickups: Record<string, { id: string; item: string; altar?: boolean; light?: number }>;
+  /** ore veins you can mine, by map letter */
+  veins?: Record<string, 'iron_ore' | 'silver_ore' | 'gold_ore'>;
+  /** raw cave rock instead of dressed stone */
+  rough?: boolean;
 }
 
 export const BARROW: DungeonDef = {
@@ -152,6 +156,7 @@ export class Dungeon {
   lights: LightSpec[] = [];
   flames: THREE.Mesh[] = [];
   entry = new THREE.Vector3();
+  veins: { ore: 'iron_ore' | 'silver_ore' | 'gold_ore'; x: number; y: number; z: number }[] = [];
   clawDoor: { mesh: THREE.Mesh; collider: BoxCollider; pos: THREE.Vector3 } | null = null;
 
   constructor(private col: Collision, public def: DungeonDef = BARROW) {}
@@ -189,19 +194,50 @@ export class Dungeon {
           for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) if (!solid(this.tile(i + di, j + dj))) border = true;
           if (border) {
             const shade = d.wall[0] + hash2(i, j, 4) * 0.1;
-            b.box(p.x, Y + WALL_H / 2, p.z, T, WALL_H, T, new THREE.Color(shade, shade * d.wall[1], shade * d.wall[2]).getHex(), 'solid');
-            b.box(p.x, Y + 1.0, p.z, T + 0.15, 0.3, T + 0.15, 0x3a3834);
+            const wc = new THREE.Color(shade, shade * d.wall[1], shade * d.wall[2]).getHex();
+            if (d.rough) {
+              // hewn rock: a plain block with boulders bulging out of every open face
+              b.add(new THREE.BoxGeometry(T, WALL_H, T), wc, p.x, Y + WALL_H / 2, p.z, 0, 0, 0, false, undefined, SURF.plain);
+              this.col.addBox(p.x, p.z, T, T, 0, Y, Y + WALL_H, false);
+              for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                if (solid(this.tile(i + di, j + dj))) continue;
+                for (let k = 0; k < 2; k++) {
+                  const h = hash2(i * 3 + k, j * 5 + di + dj * 2, 13);
+                  const side = (k - 0.5) * 2 * (0.6 + h * 0.6);
+                  const rr = 1.1 + h * 0.6;
+                  const lc = new THREE.Color(shade * (0.9 + h * 0.2), shade * d.wall[1] * (0.9 + h * 0.2), shade * d.wall[2]).getHex();
+                  b.add(new THREE.IcosahedronGeometry(rr, 0), lc, p.x + di * (T / 2 - rr * 0.45) + dj * side, Y + 0.6 + k * 2.6 + h * 1.2, p.z + dj * (T / 2 - rr * 0.45) + di * side,
+                    h * 3, h * 5, k, false, [1, 1.3 + h * 0.5, 1], SURF.plain);
+                }
+              }
+            } else {
+              b.box(p.x, Y + WALL_H / 2, p.z, T, WALL_H, T, wc, 'solid');
+              b.box(p.x, Y + 1.0, p.z, T + 0.15, 0.3, T + 0.15, 0x3a3834);
+            }
           }
           continue;
         }
         const fs = d.floor[0] + hash2(i, j, 1) * 0.08;
-        b.box(p.x, Y - 0.1, p.z, T, 0.2, T, new THREE.Color(fs, fs * d.floor[1], fs * d.floor[2]).getHex());
-        b.box(p.x, Y + WALL_H + 0.1, p.z, T, 0.2, T, 0x2a2826);
+        if (d.rough) {
+          b.add(new THREE.BoxGeometry(T, 0.2, T), new THREE.Color(fs, fs * d.floor[1], fs * d.floor[2]).getHex(), p.x, Y - 0.1, p.z, 0, 0, 0, false, undefined, SURF.plain);
+          b.add(new THREE.BoxGeometry(T, 0.2, T), 0x2a2622, p.x, Y + WALL_H + 0.1, p.z, 0, 0, 0, false, undefined, SURF.plain);
+        } else {
+          b.box(p.x, Y - 0.1, p.z, T, 0.2, T, new THREE.Color(fs, fs * d.floor[1], fs * d.floor[2]).getHex());
+          b.box(p.x, Y + WALL_H + 0.1, p.z, T, 0.2, T, 0x2a2826);
+        }
         const enemy = d.enemies[c];
         if (enemy) { S(enemy.type, p, enemy.unique); continue; }
         const chest = d.chests[c];
         if (chest) {
           this.chests.push({ id: chest.id, name: chest.name, x: p.x, y: Y, z: p.z, rot: chest.rot ?? 0, indoor: true, items: chest.items, gold: chest.gold });
+          continue;
+        }
+        const vein = d.veins?.[c];
+        if (vein) {
+          // push the vein against the nearest wall so it reads as part of the rock
+          let vx = p.x, vz = p.z;
+          for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (solid(this.tile(i + di, j + dj))) { vx = p.x + di * (T / 2 - 1.1); vz = p.z + dj * (T / 2 - 1.1); break; }
+          this.veins.push({ ore: vein, x: vx, y: Y, z: vz });
           continue;
         }
         const pk = d.pickups[c];
@@ -247,6 +283,23 @@ export class Dungeon {
           case 'P':
             b.cyl(p.x, Y + WALL_H / 2, p.z, 0.7, 0.8, WALL_H, 0x5a5854, 8, true);
             break;
+          case 'R': {
+            // a timber pit-prop: two posts and a cap beam holding up the roof
+            const ns = solid(this.tile(i - 1, j)) || solid(this.tile(i + 1, j));
+            for (const s of [-1, 1]) {
+              const ox = ns ? 0 : s * 1.5, oz = ns ? s * 1.5 : 0;
+              b.box(p.x + ox, Y + WALL_H / 2, p.z + oz, 0.35, WALL_H, 0.35, 0x8a6038, 'solid');
+            }
+            b.box(p.x, Y + WALL_H - 0.4, p.z, ns ? 0.4 : 3.6, 0.4, ns ? 3.6 : 0.4, 0x7a5430);
+            break;
+          }
+          case 'm':
+            // an abandoned ore cart on a short length of rail
+            for (const s of [-0.55, 0.55]) b.box(p.x + s, Y + 0.05, p.z, 0.08, 0.08, T, 0x5a5a5a);
+            for (let k = 0; k < 4; k++) b.box(p.x, Y + 0.03, p.z - T / 2 + 0.5 + k, 1.5, 0.06, 0.22, 0x4a3220);
+            b.box(p.x, Y + 0.65, p.z, 1.2, 0.8, 1.7, 0x5a4030, 'walk');
+            b.box(p.x, Y + 1.08, p.z, 1.0, 0.1, 1.5, 0x6a5a4a);
+            break;
           case 'O': {
             // glowing ritual circle
             const ring = mesh(new THREE.RingGeometry(1.2, 1.5, 16), mat(0x9040ff, { emissive: 0x6020c0 }), p.x, Y + 0.02, p.z, false);
@@ -256,6 +309,7 @@ export class Dungeon {
             break;
           }
           case 'c':
+            if (d.id === 'ironhold') break;
             b.box(p.x, Y + 0.5, p.z, 1.2, 1.0, 2.4, 0x5a5650, 'walk');
             b.box(p.x, Y + 1.05, p.z, 1.3, 0.15, 2.5, 0x6a6660);
             S(d.id === 'crypt' ? 'zombie' : 'skeleton', p.clone().add(new THREE.Vector3(1.5, 0, 0)));
@@ -334,8 +388,49 @@ export const RIMEHOLD: DungeonDef = {
   pickups: { a: { id: 'heart_of_winter', item: 'heart_of_winter', altar: true, light: 0x60d0ff }, H: { id: 'crystal_rimehold', item: 'heart_crystal' } },
 };
 
+export const IRONHOLD: DungeonDef = {
+  id: 'ironhold', name: 'The Deep Halls of Ironhold', origin: new THREE.Vector3(2850, 0, 0),
+  wall: [0.42, 0.86, 0.72], floor: [0.36, 0.88, 0.74], torch: 0xffa040, rough: true,
+  map: [
+    '############################',
+    '#########X....M....#########',
+    '#######T...g......g.T#######',
+    '######......P...P.....######',
+    '######.g............g.######',
+    '#######....r....r....#######',
+    '##########...R..R..#########',
+    '###########........#########',
+    '####3#####T...R..T####...C##',
+    '###...####..........R...i.##',
+    '##.s..R.....G...G.......B.##',
+    '##..i...###...m....###....##',
+    '###R..#####...R....######.##',
+    '###.S.####.........#####2.##',
+    '##....S###..B...H..####..i##',
+    '##......##.........###...###',
+    '###..s..###.R....R.###.r.###',
+    '####.T..####......####.r..##',
+    '######..........m.........##',
+    '#######..i......T.....R..###',
+    '##########.G..G....G..######',
+    '###########..R...R..########',
+    '###########.1.......########',
+    '############T.....T#########',
+    '#############..E..##########',
+    '############################',
+  ],
+  enemies: { G: { type: 'goblin' }, B: { type: 'goblin_bomber' }, H: { type: 'goblin_shaman' }, r: { type: 'giant_rat' }, S: { type: 'spider' }, M: { type: 'deep_maw', unique: 'maw' } },
+  chests: {
+    C: { id: 'ironhold_cache', name: 'Miners\' Supply Cache', items: [{ id: 'potion_health', qty: 2 }, { id: 'iron_ingot', qty: 4 }, { id: 'steel_arrow', qty: 20 }, { id: 'bread', qty: 2 }], gold: 60 },
+    X: { id: 'ironhold_hoard', name: 'The Maw\'s Midden', items: [{ id: 'gold_ore', qty: 4 }, { id: 'silver_ingot', qty: 3 }, { id: 'ruby', qty: 1 }, { id: 'potion_health_grand', qty: 1 }], gold: 320 },
+  },
+  pickups: { 1: { id: 'tag_1', item: 'miner_tag' }, 2: { id: 'tag_2', item: 'miner_tag' }, 3: { id: 'tag_3', item: 'miner_tag' } },
+  veins: { i: 'iron_ore', s: 'silver_ore', g: 'gold_ore' },
+};
+
 /** Which dungeon a world x-coordinate belongs to (dungeons sit east of the map). */
 export function dungeonAt(x: number): string | null {
+  if (x > 2750) return 'ironhold';
   if (x > 2500) return 'rimehold';
   if (x > 2300) return 'thornwall';
   if (x > 2100) return 'crypt';

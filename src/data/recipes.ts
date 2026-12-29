@@ -14,6 +14,8 @@ export const RECIPES: Recipe[] = [
   // ------------------------------------------------------------------ forge
   R('forge', 'iron_ingot', [['iron_ore', 2]]),
   R('forge', 'silver_ingot', [['silver_ore', 2]]),
+  R('forge', 'gold_ingot', [['gold_ore', 2]]),
+  R('forge', 'gold_ring', [['gold_ingot', 1], ['ruby', 1]]),
   R('forge', 'steel_ingot', [['iron_ingot', 2]]),
   R('forge', 'silver_band', [['silver_ingot', 1], ['ruby', 1]]),
   R('forge', 'silver_amulet', [['silver_ingot', 2], ['amethyst', 1]]),

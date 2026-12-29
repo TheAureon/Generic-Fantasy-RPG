@@ -35,7 +35,7 @@ export class Structures {
   stonePositions: Record<string, THREE.Vector3> = {};
   stations: { id: string; kind: 'forge' | 'alchemy' | 'cooking'; x: number; y: number; z: number }[] = [];
   board = new THREE.Vector3();
-  veins: { id: string; ore: 'iron_ore' | 'silver_ore'; x: number; y: number; z: number; bits: THREE.Group }[] = [];
+  veins: { id: string; ore: 'iron_ore' | 'silver_ore' | 'gold_ore'; x: number; y: number; z: number; bits: THREE.Group; indoor?: boolean }[] = [];
   wayshrines: { id: string; x: number; y: number; z: number }[] = [];
   private rng = new RNG(77);
 
@@ -1165,6 +1165,19 @@ export class Structures {
     b.box(0, 4.2, 1.3, 5.2, 0.4, 0.5, 0x5a3a20);
     b.pop();
     this.b.col.addCircle(MX, MZ - 16, 11, y - 3, y + 8);
+    this.doors.push({ id: 'ironhold_enter', name: 'Ironhold Mine', verb: 'Enter', x: MX, y, z: MZ - 8.2 });
+    this.lights.push({ x: MX - 2.3, y: y + 3.4, z: MZ - 8.4, color: 0xffa040, intensity: 1.8, dist: 12, flicker: true, night: true });
+    this.flame(MX - 2.3, y + 3.2, MZ - 8.4, 0.3);
+    // Dunmar's camp: the miners who were driven out, waiting to go back in
+    const CX = MX + 26, CZ = MZ + 16, cr = Math.atan2(MX - CX, MZ - CZ);
+    this.tent(CX + Math.cos(cr) * 5, CZ - Math.sin(cr) * 5, cr + Math.PI, 0x6a5a48);
+    this.tent(CX - Math.cos(cr) * 5, CZ + Math.sin(cr) * 5, cr + Math.PI, 0x5a5a4a);
+    this.campfire(CX, CZ, 2.6);
+    this.crate(CX + 3, CZ + 4, 1, 0.3); this.crate(CX + 4.2, CZ + 3.6, 0.8, 1.1);
+    for (let i = 0; i < 3; i++) { const px = CX - 4 + i * 0.6, pz = CZ + 5; b.push(px, this.h(px, pz), pz, 0.2 + i * 0.3); b.box(0, 0.9, 0, 0.08, 1.8, 0.08, 0x6a4a2a, false, 0, false); b.box(0.2, 1.75, 0, 0.5, 0.1, 0.1, 0x7a7a7a); b.pop(); }
+    this.spots.dunmar = { x: CX + Math.sin(cr) * 3, z: CZ + Math.cos(cr) * 3, rot: cr };
+    this.spots.hesk = { x: CX - 3, z: CZ - 2, rot: cr + 0.8 };
+    b.footprint(CX, CZ, 12);
     // rails and a cart
     for (let i = 0; i < 6; i++) b.box(MX, this.h(MX, MZ - 6 + i * 2) + 0.05, MZ - 6 + i * 2, 1.6, 0.1, 0.25, 0x4a3220);
     for (const s of [-0.6, 0.6]) b.box(MX + s, y + 0.12, MZ - 1, 0.08, 0.08, 12, 0x5a5a5a);
@@ -1188,6 +1201,30 @@ export class Structures {
     this.spawns.push({ type: 'goblin', x: MX - 6, z: MZ + 6, group: 'minegob', leash: 30 });
     this.spawns.push({ type: 'goblin_shaman', x: MX, z: MZ + 12, group: 'minegob', leash: 30 });
     b.footprint(MX, MZ, 20);
+  }
+
+  /** a vein inside a dungeon: its own rock and crystals, added to the dungeon's group */
+  addIndoorVein(x: number, y: number, z: number, ore: 'iron_ore' | 'silver_ore' | 'gold_ore', parent: THREE.Group) {
+    const rock = mesh(new THREE.IcosahedronGeometry(1.2, 1), mat(0x8a8078), x, y + 0.5, z, true);
+    rock.scale.set(1.2, 1, 1);
+    parent.add(rock);
+    const bits = this.veinBits(ore);
+    bits.position.set(x, y, z);
+    parent.add(bits);
+    this.veins.push({ id: `vein_${this.veins.length}`, ore, x, y, z, bits, indoor: true });
+  }
+
+  private veinBits(ore: 'iron_ore' | 'silver_ore' | 'gold_ore') {
+    const bits = new THREE.Group();
+    const col = ore === 'silver_ore' ? 0xd8e4f0 : ore === 'gold_ore' ? 0xf0c040 : 0xb06a40;
+    const m = mat(col, { emissive: ore === 'silver_ore' ? 0x405060 : ore === 'gold_ore' ? 0x604010 : 0x301008 });
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const c = mesh(new THREE.OctahedronGeometry(0.22 + (i % 2) * 0.08, 0), m, Math.cos(a) * 0.9, 0.7 + (i % 3) * 0.25, Math.sin(a) * 0.9, false);
+      c.rotation.set(i, i * 2, 0);
+      bits.add(c);
+    }
+    return bits;
   }
 
   private vein(x: number, z: number, ore: 'iron_ore' | 'silver_ore') {

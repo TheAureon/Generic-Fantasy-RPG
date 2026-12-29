@@ -199,6 +199,8 @@ const I: ItemDef[] = [
     desc: 'Given by Lady Ysolde to the hero of Highcrest.', jewelry: { slot: 'amulet', health: 35, magicka: 35, stamina: 35, armor: 8 } },
   { id: 'ring_highcrest', name: 'Highcrest Signet', type: 'jewelry', value: 260, weight: 0, color: 0xd0b050, accent: 0x6a1a2a, jewelry: { slot: 'ring', health: 15, armor: 6 } },
   { id: 'sun_medallion', name: 'Pilgrim\'s Sun Medallion', type: 'jewelry', value: 340, weight: 0, color: 0xe0c060, accent: 0xfff0a0, jewelry: { slot: 'amulet', health: 20, magicka: 20 }, desc: 'Worn smooth by the hands of a hundred-year-old pilgrim.' },
+  { id: 'foremans_signet', name: 'Foreman\'s Signet', type: 'jewelry', value: 300, weight: 0, color: 0xd0a040, accent: 0x8a5a2a, jewelry: { slot: 'ring', armor: 8, stamina: 20 }, desc: 'Dunmar\'s ring, and his father\'s before him.' },
+  { id: 'gold_ring', name: 'Gold Ring', type: 'jewelry', value: 240, weight: 0, color: 0xe0c040, accent: 0xc02020, jewelry: { slot: 'ring', health: 20 } },
   { id: 'amulet_warden', name: 'Warden\'s Talisman', type: 'jewelry', value: 260, weight: 0, color: 0x8a8a8a, accent: 0x30c0a0, jewelry: { slot: 'amulet', health: 25 } },
 
   // ----------------------------------------------------------------- potions
@@ -249,6 +251,9 @@ const I: ItemDef[] = [
   { id: 'bone_dust', name: 'Bone Dust', type: 'misc', value: 6, weight: 0.2, color: 0xe0d8c0 },
   { id: 'amethyst', name: 'Amethyst', type: 'misc', value: 80, weight: 0.1, color: 0xa040e0 },
   { id: 'ruby', name: 'Ruby', type: 'misc', value: 120, weight: 0.1, color: 0xe02040 },
+  { id: 'gold_ore', name: 'Gold Ore', type: 'misc', value: 30, weight: 1, color: 0xd8b040, desc: 'Smelt two at a forge for a gold ingot. Found deep in Ironhold.' },
+  { id: 'maw_tooth', name: 'Tooth of the Maw', type: 'misc', value: 180, weight: 1, color: 0xe0d8c0, desc: 'Longer than your hand. Dunmar will want to see it.' },
+  { id: 'miner_tag', name: 'Miner\'s Tag', type: 'quest', value: 0, weight: 0, color: 0x8a7a5a, desc: 'A brass tag stamped with a name and a shift number.' },
   { id: 'gold_ingot', name: 'Gold Ingot', type: 'misc', value: 100, weight: 1, color: 0xe0c040 },
   { id: 'orc_tusk', name: 'Orc Tusk', type: 'misc', value: 18, weight: 0.3, color: 0xe8e0c0, desc: 'Smithing material. Orcish smiths bind them into their steel.' },
   { id: 'bog_moss', name: 'Bog Moss', type: 'misc', value: 8, weight: 0.1, color: 0x5a7a3a, desc: 'Alchemy ingredient. Grows only in the Mirefen.' },

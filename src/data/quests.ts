@@ -404,6 +404,34 @@ export const QUESTS: Record<string, QuestDef> = {
       100: { text: 'Odo\'s maps now bear your name in small letters.' },
     },
   },
+  deephalls: {
+    id: 'deephalls', name: 'The Deep Halls', giver: 'dunmar', kind: 'side',
+    summary: 'Ironhold Mine was abandoned when something huge woke in its lowest gallery. Foreman Dunmar wants his mine back.',
+    stages: {
+      10: { text: 'Enter Ironhold Mine.', marker: poi('ironhold') },
+      20: { text: 'Find what drove the miners out, deep in the mine.', marker: (g) => g.enemyPos('maw') },
+      30: { text: 'Bring news to Foreman Dunmar at the miners\' camp.', marker: npc('dunmar') },
+      100: { text: 'Ironhold Mine is open again.' },
+    },
+  },
+  lostshift: {
+    id: 'lostshift', name: 'The Lost Shift', giver: 'hesk', kind: 'side',
+    summary: 'Three of Hesk\'s shift never came out of Ironhold. She asks you to bring back their brass tags, so their families can stop waiting.',
+    stages: {
+      10: { text: 'Find the miners\' tags in Ironhold Mine', marker: (g) => g.nearestPickup('miner_tag') ?? g.poiPos('ironhold') },
+      20: { text: 'Return the tags to Hesk.', marker: npc('hesk') },
+      100: { text: 'Three families know now.' },
+    },
+  },
+  goldseam: {
+    id: 'goldseam', name: 'A Seam of Gold', giver: 'dunmar', kind: 'misc',
+    summary: 'With the Maw gone, Dunmar wants proof the deep gold seam is real before he sends his crews down. Bring him five pieces of gold ore.',
+    stages: {
+      10: { text: 'Mine 5 gold ore from the deep veins of Ironhold.', marker: poi('ironhold') },
+      20: { text: 'Bring the gold ore to Dunmar.', marker: npc('dunmar') },
+      100: { text: 'Ironhold has struck gold.' },
+    },
+  },
 };
 
 /** the five legends: the boss's unique spawn id and its lair */
@@ -487,6 +515,7 @@ export function questEvent(g: Game, ev: QuestEvent) {
         if (n >= need) q.set(qid, 20);
         else g.notify(`${label}: ${n}/${need}`, 'quest');
       }
+      if (ev.unique === 'maw') { if (q.stage('deephalls') === 0) q.start('deephalls'); if (q.stage('deephalls') < 30) q.set('deephalls', 30); }
       if (ev.unique === 'nibs') {
         if (q.stage('hammer') === 0) q.start('hammer');
         if (q.stage('hammer') < 20) { g.inv.add('greta_hammer', 1); g.notify('You take Greta\'s hammer from the goblin.', 'quest'); q.set('hammer', 20); }
@@ -525,6 +554,13 @@ export function questEvent(g: Game, ev: QuestEvent) {
         else if (q.stage('ashvale') === 10) g.notify(`Keepsakes of Ashvale: ${n}/${TOTAL_MEMENTOS}`, 'quest');
       }
       if (ev.item === 'frost_salt' && q.stage('coldforge') === 10 && g.inv.count('frost_salt') === 5) g.notify('You have enough Frost Salts for Ulf.', 'quest');
+      if (ev.item === 'miner_tag') {
+        if (q.stage('lostshift') === 0) q.start('lostshift');
+        const n = g.inv.count('miner_tag');
+        if (n >= 3 && q.stage('lostshift') === 10) q.set('lostshift', 20);
+        else if (q.stage('lostshift') === 10) g.notify(`Miners' tags: ${n}/3`, 'quest');
+      }
+      if (ev.item === 'gold_ore' && q.stage('goldseam') === 10 && g.inv.count('gold_ore') >= 5) q.set('goldseam', 20);
       if (ev.item === 'bandit_letter') g.notify('The letter speaks of the Ember. Elder Maren should hear of this.', 'quest');
       break;
     }
@@ -539,6 +575,7 @@ export function questEvent(g: Game, ev: QuestEvent) {
       if (ev.id === 'stones' && q.stage('stones') === 0) q.start('stones');
       if (ev.id === 'thornwall_inside' && q.stage('legend') > 0 && q.stage('legend') <= 40) q.set('legend', 50);
       if (ev.id === 'rimehold_inside') { if (q.stage('rimebound') === 0) q.start('rimebound'); if (q.stage('rimebound') < 20) q.set('rimebound', 20); }
+      if (ev.id === 'ironhold_inside' && q.stage('deephalls') === 10) q.set('deephalls', 20);
       if (ev.id === 'crypt_inside') { if (q.stage('vessa') === 0) q.start('vessa'); if (q.stage('vessa') < 20) q.set('vessa', 20); }
       break;
     }
