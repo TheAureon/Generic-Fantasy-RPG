@@ -368,7 +368,7 @@ export class HUD {
       this.enemyName.style.color = target.champ || target.eliteName ? '#ffc860' : '';
       const pct = (target.health / target.maxHealth) * 100;
       const tags: string[] = [];
-      if (target.eliteName) tags.push('<span class="elite">Bounty</span>');
+      if (target.eliteName) tags.push(`<span class="elite">${g.arena.active ? 'Pit Fighter' : target.spec.unique && target.spec.unique !== '__temp' ? 'Named' : 'Bounty'}</span>`);
       else if (target.champ) tags.push('<span class="elite">Champion</span>');
       if (target.def.boss) {
         const gap = target.level - g.stats.level;
@@ -400,7 +400,7 @@ export class HUD {
 
     // interaction prompt
     const it = g.focus;
-    if (it && !p.dead) {
+    if (it && !p.dead && !g.fishing.active) {
       this.prompt.style.display = 'block';
       this.prompt.innerHTML = `<span class="key">E</span><span class="verb">${it.verb}</span><span class="what">${it.name}</span>`;
     } else this.prompt.style.display = 'none';

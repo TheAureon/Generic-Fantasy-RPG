@@ -840,6 +840,8 @@ export class Player extends Actor {
 
   die() {
     if (this.dead) return;
+    // in the Pit, a killing blow means you yield instead
+    if (this.game.arena?.yieldInstead()) return;
     this.dead = true;
     this.stats.health = 0;
     this.anim.dead = 0;

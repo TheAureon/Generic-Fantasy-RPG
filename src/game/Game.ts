@@ -26,6 +26,8 @@ import { TouchControls, isTouchDevice } from '../ui/Touch';
 import { NPCS, RUMOURS, type DTree } from '../data/npcs';
 import { POIS, WATER_LEVEL, WORLD_HALF, LAKE } from '../data/world';
 import { ITEMS, item } from '../data/items';
+import { Fishing } from './Fishing';
+import { Arena } from './Arena';
 import { questEvent, questTick, type QuestEvent } from '../data/quests';
 import { SPELLS } from '../data/spells';
 import { RECIPES } from '../data/recipes';
@@ -98,6 +100,8 @@ export class Game implements Notifier {
   effects!: Effects;
   projectiles!: Projectiles;
   hazards!: Hazards;
+  fishing!: Fishing;
+  arena!: Arena;
   player!: Player;
   enemies: Enemy[] = [];
   npcs: NPC[] = [];
@@ -243,6 +247,10 @@ export class Game implements Notifier {
     this.effects = new Effects(this.scene);
     this.projectiles = new Projectiles(this);
     this.hazards = new Hazards(this);
+    this.fishing = new Fishing(this);
+    this.fishing.build();
+    this.arena = new Arena(this);
+    { const c = this.structures.spots.arenaCentre; this.arena.centre.set(c.x, this.terrain.heightAt(c.x, c.z), c.z); }
     for (let i = 0; i < 8; i++) {
       const l = new THREE.PointLight(0xffaa66, 0, 15, 1.6);
       this.scene.add(l);
@@ -1237,7 +1245,10 @@ export class Game implements Notifier {
 
     // interaction focus
     this.updateFocus();
-    if (this.input.keyPressed('KeyE') && this.focus && !p.dead && this.ui.mode === 'none') this.focus.action();
+    if (this.input.keyPressed('KeyE') && !p.dead && this.ui.mode === 'none') {
+      if (this.fishing.active) this.fishing.press();
+      else if (this.focus) this.focus.action();
+    }
 
     // enemies
     const night = this.hours < 5 || this.hours > 20;
@@ -1277,6 +1288,8 @@ export class Game implements Notifier {
 
     this.projectiles.update(dt);
     this.hazards.update(dt);
+    this.fishing.update(dt);
+    this.arena.update(dt);
 
     // discovery & regions
     this.regionT -= dt;

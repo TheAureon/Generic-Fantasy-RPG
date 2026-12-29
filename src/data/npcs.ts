@@ -1,6 +1,7 @@
 import type { Game } from '../game/Game';
 import { CHART_GOAL, LEGENDS, legendCount } from './quests';
 import { randomGear } from '../game/Loot';
+import { BOUTS } from '../game/Arena';
 import type { HumanoidLook } from '../render/Characters';
 import type { ItemStack } from '../game/types';
 
@@ -39,6 +40,7 @@ export interface NPCDef {
 }
 
 const bye: DOption = { text: 'Farewell.', end: true };
+const FEAST_FISH = ['lake_trout', 'pike', 'salmon', 'eel'];
 const trade = (id: string, label = 'Let me see your wares.'): DOption => ({ text: label, end: true, do: (g) => g.ui.openTrade(id) });
 
 export const NPCS: NPCDef[] = [
@@ -459,8 +461,17 @@ export const NPCS: NPCDef[] = [
   {
     id: 'fenna', name: 'Fenna', title: 'Fisher', spot: 'fenna', wander: 4, rig: 'townswoman',
     look: { skin: 0xc68858, hair: 0x2a1a10, hairStyle: 3, beard: false, cloth: 0x3a6a8a, pants: 0x3a3a2a },
+    merchant: { stock: [{ id: 'fishing_rod', qty: 3 }, { id: 'raw_fish', qty: 6 }, { id: 'grilled_fish', qty: 3 }], gold: 250, buys: ['food', 'misc'] },
     barks: ['The lake gives, the goblins take.', 'Mind the nets!', 'Fresh catch every morning.'],
     dialogue: {
+      whiskers: {
+        text: 'Big? Ha! Old Whiskers. A catfish as long as my boat. My grandmother hooked him once, and my mother, and me. He broke all three lines. He lives under our south pier and feeds at night. Get yourself a rod and try your luck.',
+        options: [{ text: 'I\'ll catch him.', end: true, do: (g) => g.quests.start('whiskers') }, bye],
+      },
+      whiskersDone: {
+        text: 'By the tides... that\'s him. That\'s really him! Three generations of Saltmere women just got their revenge. Take my ring, angler. You\'ve earned it.',
+        options: [{ text: 'He put up a fight.', end: true, do: (g) => { g.inv.remove('old_whiskers', 1); g.quests.complete('whiskers', { gold: 200, xp: 300, items: [['ring_angler', 1], ['fish_stew', 3]] }); } }],
+      },
       start: {
         text: (g) => g.quests.stage('goblins') === 20 ? 'Is it true? Is Snagtooth dead?' : 'Welcome to Saltmere. Not much here but fish and stubborn folk.',
         options: [
@@ -468,6 +479,9 @@ export const NPCS: NPCDef[] = [
           { text: 'Snagtooth is dead.', next: 'gobDone', if: (g) => g.quests.stage('goblins') === 20 },
           { text: 'Anything else troubling Saltmere?', next: 'giant', if: (g) => g.quests.done('goblins') && g.quests.stage('giant') === 0 },
           { text: 'Old Grumbold won\'t take any more cattle.', next: 'giantDone', if: (g) => g.quests.stage('giant') === 20 },
+          trade('fenna', 'Can I buy a rod?'),
+          { text: 'Any big fish in this lake?', next: 'whiskers', if: (g) => g.quests.stage('whiskers') === 0 },
+          { text: 'Meet Old Whiskers.', next: 'whiskersDone', if: (g) => g.quests.stage('whiskers') === 20 && g.inv.count('old_whiskers') > 0 },
           bye,
         ],
       },
@@ -524,12 +538,22 @@ export const NPCS: NPCDef[] = [
       { id: 'silver_band', qty: 1 }, { id: 'iron_arrow', qty: 30 }, { id: 'redbloom', qty: 4 }], gold: 500, buys: ['misc', 'food', 'jewelry', 'potion', 'ammo', 'weapon'] },
     barks: ['Ore, fish, trinkets - Oswin has it all!', 'The bell\'s been cracked since spring.', 'Business is slow with goblins about.'],
     dialogue: {
+      feast: {
+        text: 'The harvest feast is coming, and I promised the village a fish of every kind in the lake. A lake trout, a pike, a salmon and an eel. Eels only come out at night, mind. Bring me one of each and I\'ll pay handsomely.',
+        options: [{ text: 'One of each. Got it.', end: true, do: (g) => g.quests.start('fishfeast') }, bye],
+      },
+      feastDone: {
+        text: 'Trout, pike, salmon, eel... perfect! The feast is saved. Here, and come by on feast night.',
+        options: [{ text: 'Enjoy the feast.', end: true, do: (g) => { FEAST_FISH.forEach((f) => g.inv.remove(f, 1)); g.quests.complete('fishfeast', { gold: 180, xp: 220, items: [['fish_stew', 2], ['frost_mead', 2]] }); } }],
+      },
       start: {
         text: 'Oswin\'s Wares! What can I do for you?',
         options: [
           trade('oswin'),
           { text: 'Any work?', next: 'silver', if: (g) => g.quests.stage('silver') === 0 },
           { text: 'I have the silver ingots.', next: 'silverDone', if: (g) => g.quests.stage('silver') === 10 && g.inv.count('silver_ingot') >= 3 },
+          { text: 'Need anything?', next: 'feast', if: (g) => g.quests.stage('fishfeast') === 0 },
+          { text: 'I have the fish for your feast.', next: 'feastDone', if: (g) => g.quests.stage('fishfeast') >= 10 && !g.quests.done('fishfeast') && FEAST_FISH.every((f) => g.inv.count(f) > 0) },
           bye,
         ],
       },
@@ -927,6 +951,39 @@ export const NPCS: NPCDef[] = [
     id, name, spot: 'fhfolk', wander: 28, rig, look: { cloth, skin: [0xf1c9a5, 0xf1d0b5][i], hair: [0xd8c890, 0xa05a2a][i], hairStyle: i + 1, beard: i === 0, pants: 0x3a3a2a },
     barks: ['The salmon run is late this year.', 'Eirik\'s songs get longer every winter.', 'My father saw Hrodmar\'s ghost once. Or a very tall snowdrift.', 'Ulf can forge anything, if you bring him the salt.'],
   })),
+  // ---- the Highcrest Pit
+  {
+    id: 'orsolya', rig: 'guard', name: 'Orsolya', title: 'Pit Master', spot: 'pitmaster', wander: 1,
+    look: { skin: 0xc08860, hair: 0x1a1a1a, hairStyle: 3, beard: false, cloth: 0x6a2a20, pants: 0x3a2a1a },
+    weapon: 'steel_greatsword',
+    barks: ['Blood on the sand, coin in the purse!', 'The crowd wants a show.', 'Nobody dies in my Pit. Usually.'],
+    dialogue: {
+      start: {
+        text: (g) => g.arena.wins >= BOUTS.length ? 'The Champion of the Pit! Back for more?' : g.arena.wins > 0 ? `Back again? You\'ve won ${g.arena.wins} of ${BOUTS.length} bouts. The crowd remembers you.` : 'Orsolya, master of the Highcrest Pit. Six bouts, each harder than the last. Win them all and you\'re Champion.',
+        options: [
+          { text: (g) => `Next bout: ${BOUTS[Math.min(g.arena.wins, BOUTS.length - 1)].name}`, next: 'bout', if: (g) => g.arena.wins < BOUTS.length },
+          { text: 'I want a rematch.', next: 'rematch', if: (g) => g.arena.wins > 0 },
+          { text: 'What are the rules?', next: 'rules' },
+          bye,
+        ],
+      },
+      bout: {
+        text: (g) => { const b = BOUTS[g.arena.wins]; return `${b.name}. ${b.blurb} Purse: ${b.gold} gold. Ready?`; },
+        options: [{ text: 'Open the gate.', end: true, do: (g) => { g.quests.start('pit'); g.arena.start(g.arena.wins); } }, { text: 'Not yet.', next: 'start' }],
+      },
+      rematch: {
+        text: 'Pick your bout. The purse is smaller the second time, but the crowd still cheers.',
+        options: [
+          ...BOUTS.map((b, i): DOption => ({ text: b.name, end: true, if: (g) => g.arena.wins > i, do: (g) => g.arena.start(i) })),
+          { text: 'Never mind.', next: 'start' },
+        ],
+      },
+      rules: {
+        text: 'Simple. Step into the ring, beat everything in it. Leave the ring and you forfeit. Get knocked down and you yield: no one dies in my Pit unless they\'re already dead. You fight at full strength, I see to that.',
+        options: [{ text: 'Understood.', next: 'start' }],
+      },
+    },
+  },
   // ---- Ironhold miners' camp
   {
     id: 'dunmar', rig: 'townsman', name: 'Dunmar', title: 'Mine Foreman', spot: 'dunmar', wander: 3,

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { RNG } from '../core/math';
 import type { Terrain } from './Terrain';
 import { POIS, WATER_LEVEL } from '../data/world';
+
+const PIT = POIS.find((p) => p.id === 'arena') ?? { x: 1e9, z: 1e9 };
 import { windStrength, windTime } from '../render/Wind';
 
 /**
@@ -308,7 +310,7 @@ export class GroundCover {
         if (h < WATER_LEVEL + 0.35) { l.mesh.setMatrixAt(idx, this.zero); continue; }
         const ctx: Ctx = { x, z, h, slope: T.slopeAt(x, z), snow: b.snow, forest: b.forest, meadow: b.meadow, patch, road: T.roadDistanceAt(x, z) };
         const col = l.def.pick(ctx, rng);
-        if (!col || this.blocked(x, z)) { l.mesh.setMatrixAt(idx, this.zero); continue; }
+        if (!col || this.blocked(x, z) || Math.hypot(x - PIT.x, z - PIT.z) < 18) { l.mesh.setMatrixAt(idx, this.zero); continue; }
         this.e.set(0, rot, 0);
         this.q.setFromEuler(this.e);
         this.m4.compose(this.v.set(x, h - 0.02, z), this.q, this.s.set(sc, sc, sc));

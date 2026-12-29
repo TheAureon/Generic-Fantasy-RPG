@@ -34,6 +34,7 @@ export const POIS: POI[] = [
   { id: 'saltmere', name: 'Saltmere', kind: 'village', x: 385, z: 250, flatten: 48, discover: 60 },
   { id: 'gnarlroot', name: 'Gnarlroot Warren', kind: 'camp', x: 470, z: 470, flatten: 34, discover: 55 },
   { id: 'cinderrift', name: 'The Cinder Rift', kind: 'rift', x: 400, z: -290, flatten: 32, discover: 55 },
+  { id: 'arena', name: 'The Highcrest Pit', kind: 'camp', x: -429, z: 221, flatten: 26, discover: 45 },
   { id: 'ironhold', name: 'Ironhold Mine', kind: 'mine', x: -330, z: -230, flatten: 26, discover: 45 },
   // ---- expansion 3
   { id: 'highcrest', name: 'Highcrest', kind: 'village', x: -510, z: 140, flatten: 62, discover: 75 },

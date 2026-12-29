@@ -5,7 +5,7 @@ export type Sfx =
   | 'pickup' | 'coin' | 'levelup' | 'quest' | 'fire' | 'frost' | 'shock' | 'heal' | 'bowDraw' | 'bowRelease'
   | 'arrowHit' | 'growl' | 'death' | 'open' | 'door' | 'click' | 'roar' | 'splash' | 'skill' | 'discover' | 'explode' | 'equip' | 'eat'
   | 'crit' | 'kill' | 'combo' | 'loot' | 'glint' | 'dodge'
-  | 'stepStone' | 'stepWood' | 'uiOpen' | 'uiClose' | 'uiTab' | 'page' | 'cast' | 'howl' | 'thunder' | 'quake' | 'bell' | 'unsheathe' | 'drink' | 'gold';
+  | 'stepStone' | 'stepWood' | 'uiOpen' | 'uiClose' | 'uiTab' | 'page' | 'cast' | 'howl' | 'thunder' | 'quake' | 'bell' | 'unsheathe' | 'drink' | 'gold' | 'cheer';
 
 export interface AudioOpts {
   height: number; weather: number; snow: boolean; combat: boolean; boss: boolean; menu: boolean; title: boolean;
@@ -221,6 +221,11 @@ export class AudioSys {
       case 'bell': [1, 2.76, 5.4].forEach((m, i) => this.tone(330 * m * r, 2.5 / (i + 1), 'sine', 0.12 * v / (i + 1), 1)); break;
       case 'unsheathe': this.burst(0.35, 3000, 'bandpass', 0.25 * v, 6000, 0, 6); this.tone(2600 * r, 0.4, 'sine', 0.03 * v, 1.05, 0.05); break;
       case 'drink': for (let i = 0; i < 3; i++) this.burst(0.08, 500 + i * 80, 'bandpass', 0.3 * v, 300, i * 0.14, 5); break;
+      case 'cheer':
+        // a crowd: many overlapping voices swelling and falling, a few whoops on top
+        for (let i = 0; i < 14; i++) this.burst(0.6 + Math.random() * 1.2, 500 + Math.random() * 900, 'bandpass', 0.09 * v, 400 + Math.random() * 600, Math.random() * 0.6, 3);
+        for (let i = 0; i < 4; i++) this.tone(500 + Math.random() * 300, 0.35, 'sawtooth', 0.012 * v, 1.6, 0.2 + Math.random() * 0.8);
+        break;
       case 'gold': for (let i = 0; i < 6; i++) this.tone(2200 + Math.random() * 1400, 0.09, 'square', 0.035 * v, 1, i * 0.035); break;
       case 'loot': {
         const tier = Math.max(2, Math.min(4, Math.round(pitch)));

@@ -55,6 +55,9 @@ export const RECIPES: Recipe[] = [
   // ---------------------------------------------------------------- cooking
   R('cooking', 'venison', [['raw_meat', 1]]),
   R('cooking', 'grilled_fish', [['raw_fish', 1]]),
+  R('cooking', 'grilled_trout', [['lake_trout', 1]]),
+  R('cooking', 'salmon_steak', [['salmon', 1]]),
+  R('cooking', 'smoked_eel', [['eel', 1]]),
   R('cooking', 'hearty_stew', [['raw_meat', 1], ['capcrown', 1], ['apple', 1]]),
   R('cooking', 'fish_stew', [['raw_fish', 2], ['capcrown', 1], ['bread', 1]]),
   R('cooking', 'apple_pie', [['apple', 2], ['bread', 1]]),

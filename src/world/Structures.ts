@@ -64,6 +64,7 @@ export class Structures {
     this.gnarlroot();
     this.cinderRift();
     this.ironhold();
+    this.pit();
     this.lakeWayshrines();
     this.highcrest();
     this.sunfall();
@@ -1225,6 +1226,48 @@ export class Structures {
       bits.add(c);
     }
     return bits;
+  }
+
+  /** The Highcrest Pit: a sand ring behind a palisade, with stands for the crowd */
+  private pit() {
+    const AX = -429, AZ = 221, R = 16;
+    const b = this.b;
+    const y = this.h(AX, AZ);
+    const gate = Math.atan2(140 - AZ, -510 - AX);
+    // sand floor and a darker inner ring where the blood soaks in
+    b.add(new THREE.CylinderGeometry(R, R, 0.3, 28), 0xc8b088, AX, y + 0.02, AZ, 0, 0, 0, false, undefined, 0);
+    b.add(new THREE.CylinderGeometry(4, 4, 0.31, 20), 0xa88a68, AX, y + 0.03, AZ, 0, 0, 0, false, undefined, 0);
+    this.palisade(AX, AZ, R + 0.6, [gate], 0.13, 2.4);
+    // gate posts with a cross-beam and banners
+    for (const s of [-1, 1]) {
+      const a = gate + s * 0.16, x = AX + Math.cos(a) * (R + 0.6), z = AZ + Math.sin(a) * (R + 0.6), gy = this.h(x, z);
+      b.box(x, gy + 2.4, z, 0.6, 4.8, 0.6, 0x5a3a20, 'solid');
+      b.box(x, gy + 3.4, z, 0.08, 1.6, 0.9, 0x8a2a20, false, -gate);
+      this.flame(x, gy + 5, z, 0.35);
+      this.lights.push({ x, y: gy + 5.2, z, color: 0xffa050, intensity: 2, dist: 14, flicker: true, night: true });
+    }
+    // tiered stands on the far side
+    for (let t = 0; t < 3; t++) {
+      for (let k = -5; k <= 5; k++) {
+        const a = gate + Math.PI + k * 0.11, r = R + 2.4 + t * 1.6;
+        const x = AX + Math.cos(a) * r, z = AZ + Math.sin(a) * r;
+        b.push(x, this.h(x, z), z, -a + Math.PI / 2);
+        b.box(0, 0.6 + t * 0.9, 0, 1.9, 0.25, 1.3, 0x8a6a44, 'walk');
+        b.box(0, (0.6 + t * 0.9) / 2, 0.55, 1.9, 0.6 + t * 0.9, 0.15, 0x6a4a2e);
+        b.pop();
+      }
+    }
+    // a pennant pole and a weapon rack by the gate
+    const gx = AX + Math.cos(gate) * (R + 4), gz = AZ + Math.sin(gate) * (R + 4), gy = this.h(gx, gz);
+    b.box(gx + 2, gy + 4, gz, 0.2, 8, 0.2, 0x5a3a20);
+    b.box(gx + 2.6, gy + 7.2, gz, 1.2, 0.8, 0.05, 0xd0a030);
+    b.push(gx - 2, gy, gz, -gate);
+    b.box(0, 1, 0, 2, 0.12, 0.3, 0x5a3a20); b.box(0, 0.5, 0, 0.1, 1, 0.1, 0x5a3a20);
+    for (let i = 0; i < 4; i++) b.box(-0.7 + i * 0.45, 1.1, 0.12, 0.06, 1.6, 0.04, 0xa0a0a8);
+    b.pop();
+    this.spots.pitmaster = { x: gx, z: gz + 1.5, rot: Math.atan2(AX - gx, AZ - gz) };
+    this.spots.arenaCentre = { x: AX, z: AZ, rot: 0 };
+    b.footprint(AX, AZ, R + 7);
   }
 
   private vein(x: number, z: number, ore: 'iron_ore' | 'silver_ore') {

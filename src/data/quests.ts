@@ -432,6 +432,31 @@ export const QUESTS: Record<string, QuestDef> = {
       100: { text: 'Ironhold has struck gold.' },
     },
   },
+  whiskers: {
+    id: 'whiskers', name: 'The One That Got Away', giver: 'fenna', kind: 'side',
+    summary: 'Old Whiskers, a catfish as long as a boat, has broken the lines of three generations of Saltmere fishers. He lives under the south pier and feeds at night.',
+    stages: {
+      10: { text: 'Catch Old Whiskers off the end of Saltmere\'s south pier, at night.', marker: (g) => g.fishing.spots.find((s) => s.id === 'fish_pier')?.stand ?? null },
+      20: { text: 'Show Old Whiskers to Fenna.', marker: npc('fenna') },
+      100: { text: 'Old Whiskers is caught at last.' },
+    },
+  },
+  fishfeast: {
+    id: 'fishfeast', name: 'A Fish of Every Kind', giver: 'oswin', kind: 'misc',
+    summary: 'Oswin promised Saltmere a harvest feast with a fish of every kind in the lake: a lake trout, a pike, a salmon and an eel.',
+    stages: {
+      10: { text: 'Catch a lake trout, a pike, a salmon and an eel, then bring them to Oswin.', marker: npc('oswin') },
+      100: { text: 'Saltmere feasts.' },
+    },
+  },
+  pit: {
+    id: 'pit', name: 'Blood and Sand', giver: 'orsolya', kind: 'side',
+    summary: 'Orsolya runs the Highcrest Pit. Six bouts, each harder than the last. Win them all and the crowd will call you Champion.',
+    stages: {
+      10: { text: 'Win bouts in the Highcrest Pit', marker: npc('orsolya') },
+      100: { text: 'You are the Champion of the Pit.' },
+    },
+  },
 };
 
 /** the five legends: the boss's unique spawn id and its lair */
@@ -561,10 +586,17 @@ export function questEvent(g: Game, ev: QuestEvent) {
         else if (q.stage('lostshift') === 10) g.notify(`Miners' tags: ${n}/3`, 'quest');
       }
       if (ev.item === 'gold_ore' && q.stage('goldseam') === 10 && g.inv.count('gold_ore') >= 5) q.set('goldseam', 20);
+      if (ev.item === 'old_whiskers' && q.stage('whiskers') === 10) q.set('whiskers', 20);
       if (ev.item === 'bandit_letter') g.notify('The letter speaks of the Ember. Elder Maren should hear of this.', 'quest');
       break;
     }
     case 'location': {
+      if (ev.id.startsWith('arena_win_')) {
+        const n = Number(ev.id.slice(10));
+        if (q.stage('pit') === 0) q.start('pit');
+        if (n >= 6) q.complete('pit', { xp: 300 });
+        else g.notify(`Pit bouts won: ${n}/6`, 'quest');
+      }
       if (q.stage('charting') === 10) {
         const n = g.discovered.size;
         if (n >= CHART_GOAL) q.set('charting', 20);

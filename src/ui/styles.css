@@ -557,3 +557,9 @@ body.touch .jclose { display: block; }
 .note.quest { border: 0; border-left: 2px solid var(--gold); border-radius: 0; cursor: default; padding: 3px 34px 3px 12px; font-size: 15px; }
 .banner.bossb .t1 { color: #ff8a70; letter-spacing: 0.5em; }
 .banner.bossb .t2 { color: #f3dc9c; text-shadow: 0 0 24px rgba(200,40,20,0.55), var(--shadow); }
+
+/* fishing cue */
+.fishcue { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font: 16px 'Cinzel', serif; letter-spacing: 0.1em; color: var(--ink); text-shadow: var(--shadow); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+.fishcue.show { opacity: 0.85; }
+.fishcue.bite { color: #ffe070; font-size: 26px; opacity: 1; animation: fishbite 0.25s ease-in-out infinite alternate; }
+@keyframes fishbite { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.12); } }
