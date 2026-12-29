@@ -72,7 +72,18 @@ export class Music {
   private restUntil = 0;
   private lastLeadNote = 0;
 
-  constructor(private c: AudioContext, private out: GainNode, private verb: AudioNode) {}
+  private comp: DynamicsCompressorNode;
+  private lanes: Partial<Record<Layer | 'lead', AudioNode>> = {};
+  private pieceBar = 0;
+  constructor(private c: AudioContext, out: GainNode, private verb: AudioNode) {
+    // glue the band together and keep the loud themes from clipping
+    this.comp = c.createDynamicsCompressor();
+    this.comp.threshold.value = -20; this.comp.knee.value = 12; this.comp.ratio.value = 3;
+    this.comp.attack.value = 0.02; this.comp.release.value = 0.3;
+    this.comp.connect(out);
+    this.out = this.comp;
+  }
+  private out: AudioNode;
 
   /** Ask for a theme; it starts on the next bar, crossfading from the last. */
   want(id: ThemeId | null) { this.target = id; }
@@ -119,11 +130,13 @@ export class Music {
         this.pieceLeft = th.pieceBars[0] + Math.floor(Math.random() * (th.pieceBars[1] - th.pieceBars[0]));
         this.nextBar = this.restUntil;
         this.bar = 0;
+        this.pieceBar = 0;
         return;
       }
       this.playBar(th, this.nextBar, beat);
       this.nextBar += beat * 4;
       this.bar++;
+      this.pieceBar++;
       this.pieceLeft--;
     }
   }
@@ -144,8 +157,15 @@ export class Music {
     this.bus.gain.setValueAtTime(0, now);
     this.bus.gain.linearRampToValueAtTime(th.level, now + (id === 'combat' || id === 'boss' ? 0.6 : 2.5));
     this.bus.connect(this.out);
+    // each instrument sits in its own place in the stereo field
+    const PAN: Record<string, number> = { lute: -0.45, harp: -0.4, flute: 0.35, lead: 0.3, strings: 0, choir: 0.05, bass: 0, bells: 0.4, brass: 0.15, ostinato: -0.2, drums: 0, shaker: 0.3, drone: 0 };
+    this.lanes = {};
+    for (const [k, v] of Object.entries(PAN)) { const pn = this.c.createStereoPanner(); pn.pan.value = v; pn.connect(this.bus); this.lanes[k as Layer] = pn; }
+    this.pieceBar = 0;
     const wet = this.c.createGain(); wet.gain.value = id === 'dungeon' ? 0.7 : 0.4;
-    this.bus.connect(wet); wet.connect(this.verb);
+    // keep the low end out of the reverb so it doesn't turn to mud
+    const hp = this.c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 220;
+    this.bus.connect(hp); hp.connect(wet); wet.connect(this.verb);
     this.nextBar = now + 0.12;
     this.bar = 0;
     this.restUntil = 0;
@@ -155,20 +175,23 @@ export class Music {
 
   private newPhrase(th: Theme) {
     this.prog = th.progressions[Math.floor(Math.random() * th.progressions.length)];
-    const mk = () => {
+    // a two-bar motif: mostly stepwise, the odd leap, and a longer note to breathe on
+    const mk = (start: number) => {
       const out: { beat: number; len: number; step: number }[] = [];
+      let step = start;
       for (let b = 0; b < 2; b++) {
-        const r = RHYTHMS[Math.floor(Math.random() * RHYTHMS.length)];
-        let step = Math.floor(Math.random() * 3) * 2; // chord tone to start
+        const r = RHYTHMS[b === 1 && Math.random() < 0.6 ? 2 + Math.floor(Math.random() * 3) : Math.floor(Math.random() * RHYTHMS.length)];
         for (const [o, l] of r) {
           out.push({ beat: b * 4 + o, len: l, step });
-          step += [-1, 1, 1, -2, 2, 0, -1][Math.floor(Math.random() * 7)];
+          const roll = Math.random();
+          step += roll < 0.62 ? (Math.random() < 0.5 ? 1 : -1) : roll < 0.8 ? 0 : roll < 0.92 ? (Math.random() < 0.5 ? 2 : -2) : (Math.random() < 0.5 ? 4 : -3);
+          step = Math.max(-2, Math.min(9, step));
         }
       }
       return out;
     };
-    this.motif = mk();
-    this.motifB = mk();
+    this.motif = mk([0, 2, 4][Math.floor(Math.random() * 3)]);
+    this.motifB = mk([4, 5, 7][Math.floor(Math.random() * 3)]);
     this.phraseLead = !!th.lead && Math.random() < th.leadChance;
   }
 
@@ -187,88 +210,109 @@ export class Music {
   }
 
   private playBar(th: Theme, t: number, beat: number) {
-    const phraseBars = th.barsPerChord * 4;
+    // every phrase is 8 bars: the progression runs twice (or once, at two bars a chord)
+    const phraseBars = 8;
     const inPhrase = this.bar % phraseBars;
     if (this.bar > 0 && inPhrase === 0) this.newPhrase(th);
     const chordIdx = Math.floor(inPhrase / th.barsPerChord) % this.prog.length;
-    const deg = this.prog[chordIdx];
-    const chord = this.chordNotes(th, deg);
-    const firstOfChord = inPhrase % th.barsPerChord === 0;
-    const d = this.bus!;
-    const L = new Set(th.layers);
     const combat = this.theme === 'combat' || this.theme === 'boss';
+    // the last bar of a phrase resolves home; in the bar before, the fifth chord pulls toward it
+    const deg = inPhrase === 7 ? 0 : inPhrase === 6 && !combat && this.prog[chordIdx] !== 0 ? 4 : this.prog[chordIdx];
+    const chord = this.voice(this.chordNotes(th, deg), th.root);
+    const firstOfChord = inPhrase % th.barsPerChord === 0 || inPhrase >= 6;
+    const chordBars = inPhrase >= 6 ? 1 : th.barsPerChord;
+    const lane = (k: Layer | 'lead') => this.lanes[k] ?? this.bus!;
+    const d = this.bus!;
+    // a piece builds: pads and picking first, then the bass, then the tune
+    const pb = this.pieceBar;
+    const L = new Set(th.layers.filter((l) => combat || th.pieceBars[1] === 0 || pb >= 4 || (l !== 'bass' && l !== 'shaker')));
+    const leadOn = combat || th.pieceBars[1] === 0 ? pb >= 4 || this.theme === 'title' : pb >= 8;
+    const hum = () => (Math.random() - 0.5) * 0.016; // a little human looseness
+    const swing = this.theme === 'town' ? beat / 6 : 0;
+    const vel = () => 0.85 + Math.random() * 0.3;
 
     if (L.has('bass')) {
       const f = mtof(this.degree(th, deg, -1));
-      if (combat) for (let i = 0; i < 4; i++) this.bass(t + i * beat, f, beat * 0.9, 0.12, d);
-      else { this.bass(t, f, beat * 2.6, 0.11, d); this.bass(t + beat * 2.5, mtof(this.degree(th, deg + 4, -1)), beat * 1.4, 0.07, d); }
+      if (combat) for (let i = 0; i < 4; i++) this.bass(t + i * beat, f, beat * 0.9, 0.09 * (i === 0 ? 1.2 : 1), lane('bass'));
+      else { this.bass(t, f, beat * 2.6, 0.065, lane('bass')); this.bass(t + beat * 2.5 + swing, mtof(this.degree(th, deg + 4, -1)), beat * 1.4, 0.045, lane('bass')); }
     }
-    if (L.has('drone') && firstOfChord) this.drone(t, mtof(th.root - 12), beat * 4 * th.barsPerChord, 0.06, d);
-    if (L.has('strings') && firstOfChord) this.strings(t, chord.map((m) => mtof(m)), beat * 4 * th.barsPerChord, combat ? 0.03 : 0.028, d);
-    if (L.has('choir') && firstOfChord && (combat || this.bar % 2 === 0)) this.choir(t, chord.map((m) => mtof(m + 12)), beat * 4 * th.barsPerChord, 0.03, d);
+    if (L.has('drone') && firstOfChord) this.drone(t, mtof(th.root - 12), beat * 4 * chordBars, 0.035, lane('drone'));
+    if (L.has('strings') && firstOfChord) this.strings(t, chord.map((m) => mtof(m)), beat * 4 * chordBars, combat ? 0.026 : 0.022, lane('strings'));
+    if (L.has('choir') && firstOfChord && (combat || this.bar % 2 === 0 || inPhrase >= 6)) this.choir(t, chord.map((m) => mtof(m + 12)), beat * 4 * chordBars, 0.024, lane('choir'));
     if (L.has('lute')) {
       // broken chord picking pattern in eighths
       const pat = [0, 2, 1, 2, 0, 2, 1, 3];
       const tones = [...chord, chord[0] + 12];
-      pat.forEach((p, i) => { if (i === 0 || Math.random() < 0.85) this.lute(t + i * beat / 2, mtof(tones[p] + 12), 0.07, d); });
+      pat.forEach((p, i) => { if (i === 0 || Math.random() < 0.85) this.lute(t + i * beat / 2 + (i % 2 ? swing : 0) + hum(), mtof(tones[p] + 12), 0.065 * vel() * (i % 4 === 0 ? 1.15 : 1), lane('lute')); });
     }
     if (L.has('harp')) {
       const tones = [...chord, chord[0] + 12, chord[1] + 12, chord[2] + 12];
       const up = this.bar % 2 === 0;
-      for (let i = 0; i < 6; i++) this.harp(t + i * beat * 0.66, mtof(tones[up ? i : 5 - i] + 12), 0.06, d);
+      for (let i = 0; i < 6; i++) this.harp(t + i * beat * 0.66 + hum(), mtof(tones[up ? i : 5 - i] + 12), 0.055 * vel(), lane('harp'));
     }
     if (L.has('ostinato')) {
       const lo = this.degree(th, deg, 0);
-      const pat = [0, 0, 7, 0, 0, 7, 12, 7];
-      for (let i = 0; i < 8; i++) this.pluckSaw(t + i * beat / 2, mtof(lo + pat[i] - 12), beat * 0.45, 0.07, d);
+      const pats = [[0, 0, 7, 0, 0, 7, 12, 7], [0, 12, 0, 7, 0, 12, 7, 3], [0, 0, 3, 0, 7, 0, 3, 5]];
+      const pat = pats[Math.floor(this.bar / 8) % pats.length];
+      for (let i = 0; i < 8; i++) this.pluckSaw(t + i * beat / 2, mtof(lo + pat[i] - 12), beat * 0.45, 0.065 * (i % 2 ? 0.8 : 1.1), lane('ostinato'));
     }
     if (L.has('drums')) {
       const boss = this.theme === 'boss';
       for (let i = 0; i < 8; i++) {
         const tt = t + i * beat / 2;
-        if (i === 0 || i === 3 || (boss && i === 6)) this.tom(tt, 70, 0.55, d);
-        if (i === 4) this.tom(tt, 110, 0.4, d);
-        if (i % 2 === 1) this.hat(tt, 0.05, d);
+        if (i === 0 || i === 3 || (boss && i === 6)) this.tom(tt, 70, 0.55, lane('drums'));
+        if (i === 4) this.tom(tt, 110, 0.4, lane('drums'));
+        if (i % 2 === 1) this.hat(tt, 0.04 * vel(), lane('drums'));
       }
-      if (inPhrase === phraseBars - 1) for (let i = 0; i < 4; i++) this.tom(t + beat * 2 + i * beat / 2, 140 - i * 15, 0.35, d);
-      if (inPhrase === 0) this.boom(t, boss ? 0.9 : 0.6, d);
+      if (inPhrase === phraseBars - 1) for (let i = 0; i < 4; i++) this.tom(t + beat * 2 + i * beat / 2, 140 - i * 15, 0.35, lane('drums'));
+      if (inPhrase === 0) this.boom(t, boss ? 0.8 : 0.5, lane('drums'));
     }
-    if (L.has('shaker')) for (let i = 0; i < 8; i++) this.hat(t + i * beat / 2, i % 2 ? 0.025 : 0.045, d);
+    if (L.has('shaker')) for (let i = 0; i < 8; i++) this.hat(t + i * beat / 2 + (i % 2 ? swing : 0) + hum(), (i % 2 ? 0.02 : 0.035) * vel(), lane('shaker'));
     if (L.has('bells') && !this.phraseLead && Math.random() < 0.5) {
       const m = chord[Math.floor(Math.random() * 3)] + 24;
-      this.bell(t + beat * Math.floor(Math.random() * 4), mtof(m), 0.05, d);
+      this.bell(t + beat * Math.floor(Math.random() * 4), mtof(m), 0.04, lane('bells'));
     }
-    if (L.has('brass') && firstOfChord && combat && this.bar % 2 === 0) chord.forEach((m) => this.brass(t, mtof(m - 12), beat * 1.8, 0.05, d));
+    if (L.has('brass') && firstOfChord && combat && this.bar % 2 === 0) chord.forEach((m) => this.brass(t, mtof(m - 12), beat * 1.8, 0.04, lane('brass')));
 
-    // the lead: motif A on bars 0-1, A again (varied) 2-3, B 4-5, A 6-7
-    if (this.phraseLead && th.lead) {
-      const half = Math.floor(inPhrase / 2) % 4;
+    // the lead: call (A), call again (A'), answer (B), then A that comes home to the tonic
+    if (this.phraseLead && th.lead && leadOn) {
+      const half = Math.floor(inPhrase / 2);
       const motif = half === 2 ? this.motifB : this.motif;
       const sub = inPhrase % 2;
-      const vary = half === 1 ? 1 : 0;
-      for (const n of motif) {
-        if (Math.floor(n.beat / 4) !== sub) continue;
-        const strong = n.beat % 2 === 0;
-        let step = n.step + (vary && n.beat % 4 === 3 ? 1 : 0);
-        // land on a chord tone on strong beats
-        if (strong) step = Math.round(step / 2) * 2;
-        const m = this.degree(th, deg + step, 1);
-        if (half === 3 && n === motif[motif.length - 1]) { this.leadNote(th, t + (n.beat % 4) * beat, this.degree(th, 0, 1), n.len * beat * 1.5, d); continue; }
-        this.leadNote(th, t + (n.beat % 4) * beat, m, n.len * beat, d);
-      }
+      const chordSet = new Set(chord.map((m) => ((m - th.root) % 12 + 12) % 12));
+      const notes = motif.filter((n) => Math.floor(n.beat / 4) === sub);
+      notes.forEach((n, k) => {
+        let step = n.step + (half === 1 && k === notes.length - 1 ? 1 : 0);
+        let m = this.degree(th, step, 1);
+        // strong beats sit on a note of the chord
+        if (n.beat % 2 === 0) m = this.nearestChordTone(m, chordSet, th.root);
+        const last = half === 3 && sub === 1 && k === notes.length - 1;
+        if (last) m = this.degree(th, 0, 1); // home
+        const at = t + (n.beat % 4) * beat + (n.beat % 1 ? swing : 0) + hum();
+        this.leadNote(th, at, m, n.len * beat * (last ? 1.8 : 0.95), lane('lead'), vel());
+      });
     }
   }
 
-  private leadNote(th: Theme, t: number, m: number, dur: number, d: AudioNode) {
+  /** keep chords near the middle so they don't jump around the keyboard */
+  private voice(ns: number[], root: number) {
+    return ns.map((m) => { while (m > root + 14) m -= 12; while (m < root - 2) m += 12; return m; }).sort((a, b) => a - b);
+  }
+  private nearestChordTone(m: number, set: Set<number>, root: number) {
+    for (let d = 0; d < 3; d++) for (const s of [m - d, m + d]) if (set.has(((s - root) % 12 + 12) % 12)) return s;
+    return m;
+  }
+
+  private leadNote(th: Theme, t: number, m: number, dur: number, d: AudioNode, v = 1) {
     while (m - this.lastLeadNote > 9 && this.lastLeadNote) m -= 12;
     while (this.lastLeadNote - m > 9 && this.lastLeadNote) m += 12;
     m = Math.max(th.root + 7, Math.min(th.root + 31, m));
     this.lastLeadNote = m;
     const f = mtof(m);
-    if (th.lead === 'flute') this.flute(t, f, dur, 0.07, d);
-    else if (th.lead === 'bells') this.bell(t, f * 2, 0.07, d);
-    else if (th.lead === 'brass') this.brass(t, f, dur, 0.08, d);
-    else this.harp(t, f, 0.09, d);
+    if (th.lead === 'flute') this.flute(t, f, dur, 0.065 * v, d);
+    else if (th.lead === 'bells') this.bell(t, f * 2, 0.055 * v, d);
+    else if (th.lead === 'brass') this.brass(t, f, dur, 0.07 * v, d);
+    else this.harp(t, f, 0.08 * v, d);
   }
 
   // ------------------------------------------------------------------ instruments
@@ -289,9 +333,9 @@ export class Music {
     const end = t + 1.4;
     const g = this.amp(t, 0.004, v, 0, 1.2);
     const fl = this.lp(f * 6, 2);
-    fl.frequency.setValueAtTime(f * 8, t); fl.frequency.exponentialRampToValueAtTime(f * 1.5, t + 0.4);
+    fl.frequency.setValueAtTime(Math.min(9000, f * 6), t); fl.frequency.exponentialRampToValueAtTime(f * 1.3, t + 0.35);
     const a = this.osc('triangle', f, t, end), b = this.osc('sawtooth', f * 1.003, t, end);
-    const bg = this.c.createGain(); bg.gain.value = 0.35;
+    const bg = this.c.createGain(); bg.gain.value = 0.25;
     a.connect(fl); b.connect(bg); bg.connect(fl); fl.connect(g); g.connect(d);
   }
   harp(t: number, f: number, v: number, d: AudioNode) {
@@ -317,18 +361,27 @@ export class Music {
   }
   strings(t: number, fs: number[], dur: number, v: number, d: AudioNode) {
     const end = t + dur + 1.6;
-    const g = this.amp(t, Math.min(1.2, dur * 0.3), v, Math.max(0, dur - 1.0), 1.4);
-    const fl = this.lp(1400, 0.5);
-    for (const f of fs) for (const det of [0.996, 1.004]) { const o = this.osc('sawtooth', f * det, t, end); o.connect(fl); }
+    const att = Math.min(1.2, dur * 0.3);
+    const g = this.amp(t, att, v, Math.max(0, dur - 1.0), 1.4);
+    // a bowed swell: the filter opens as the note grows, then settles
+    const fl = this.lp(500, 0.4);
+    fl.frequency.setValueAtTime(500, t); fl.frequency.linearRampToValueAtTime(1600, t + att); fl.frequency.linearRampToValueAtTime(1100, t + dur);
+    const vib = this.osc('sine', 4.8 + Math.random() * 0.8, t, end); const vg = this.c.createGain(); vg.gain.value = 3; vib.connect(vg);
+    for (const f of fs) {
+      const a = this.osc('sawtooth', f * 0.997, t, end), b = this.osc('triangle', f * 1.003, t, end);
+      vg.connect(a.detune); vg.connect(b.detune);
+      const ag = this.c.createGain(); ag.gain.value = 0.6; a.connect(ag); ag.connect(fl); b.connect(fl);
+    }
     fl.connect(g); g.connect(d);
   }
   choir(t: number, fs: number[], dur: number, v: number, d: AudioNode) {
     const end = t + dur + 1.8;
     const g = this.amp(t, Math.min(1.4, dur * 0.35), v, Math.max(0, dur - 1.2), 1.6);
     const mix = this.c.createGain(); mix.gain.value = 1;
-    for (const f of fs) for (const det of [0.995, 1.0, 1.006]) { const o = this.osc('sawtooth', f * det, t, end); o.connect(mix); }
-    // "aah": two vowel formants
-    for (const [ff, q, gg] of [[750, 6, 1], [1150, 7, 0.6], [2600, 8, 0.25]] as const) {
+    const vib = this.osc('sine', 5.3, t, end); const vg = this.c.createGain(); vg.gain.value = 6; vib.connect(vg);
+    for (const f of fs) for (const det of [0.995, 1.0, 1.006]) { const o = this.osc('sawtooth', f * det, t, end); vg.connect(o.detune); o.connect(mix); }
+    // "aah": vowel formants, kept soft so it breathes rather than buzzes
+    for (const [ff, q, gg] of [[730, 4, 1], [1100, 5, 0.5], [2450, 6, 0.15]] as const) {
       const bp = this.c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = ff; bp.Q.value = q;
       const bg = this.c.createGain(); bg.gain.value = gg;
       mix.connect(bp); bp.connect(bg); bg.connect(g);
@@ -337,9 +390,9 @@ export class Music {
   }
   brass(t: number, f: number, dur: number, v: number, d: AudioNode) {
     const end = t + dur + 0.5;
-    const g = this.amp(t, 0.05, v, Math.max(0, dur - 0.1), 0.35);
-    const fl = this.lp(f * 1.5, 1.2);
-    fl.frequency.setValueAtTime(f * 1.2, t); fl.frequency.exponentialRampToValueAtTime(f * 5, t + 0.12); fl.frequency.exponentialRampToValueAtTime(f * 3, t + dur);
+    const g = this.amp(t, 0.07, v, Math.max(0, dur - 0.1), 0.4);
+    const fl = this.lp(f * 1.5, 0.9);
+    fl.frequency.setValueAtTime(f * 1.1, t); fl.frequency.exponentialRampToValueAtTime(f * 3.6, t + 0.14); fl.frequency.exponentialRampToValueAtTime(f * 2.2, t + Math.max(0.2, dur));
     for (const det of [0.997, 1.003]) this.osc('sawtooth', f * det, t, end).connect(fl);
     fl.connect(g); g.connect(d);
   }
