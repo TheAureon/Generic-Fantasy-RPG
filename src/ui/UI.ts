@@ -287,7 +287,7 @@ export class UI {
       ['LMB', 'Attack: click in rhythm for a 3-hit combo (hold: power attack) / draw bow'], ['RMB', 'Block (tap just before a hit to parry) / aim'], ['F', 'Cast selected spell'],
       ['1–5', 'Hotbar: 1 melee, 2 staff, 3 bow, 4–5 items'], ['6–0', 'Cast the spell on that key'], ['E', 'Interact / talk / loot'], ['Z / MMB', 'Lock on to target'], ['V / Wheel', 'Toggle first / third person, zoom'],
       ['Tab / I', 'Inventory'], ['P', 'Magic'], ['K', 'Skills & perks'], ['J', 'Quest journal'], ['O', 'Daily deeds & streak'], ['M', 'Map (click to fast travel)'],
-      ['T', 'Wait'], ['F5 / F9', 'Quick save / quick load'], ['R', 'Take all (when looting)'], ['Esc', 'Pause'],
+      ['T', 'Wait'], ['H', 'Show / hide key hints'], ['F5 / F9', 'Quick save / quick load'], ['R', 'Take all (when looting)'], ['Esc', 'Pause'],
     ];
     this.open(this.mode === 'main' ? 'main' : 'pause', `
       <div class="overlay"><div class="panel" style="width:min(760px,94vw)">
@@ -313,6 +313,8 @@ export class UI {
         <div class="setting">Graphics quality <select data-q="1" class="interactive">${(['low', 'medium', 'high'] as const).map((q) => `<option value="${q}" ${s.quality === q ? 'selected' : ''}>${q[0].toUpperCase() + q.slice(1)}</option>`).join('')}</select></div>
         <div class="setting">Shadows <input type="checkbox" ${s.shadows ? 'checked' : ''} data-c="shadows"></div>
         <div class="setting">Invert mouse Y <input type="checkbox" ${s.invertY ? 'checked' : ''} data-c="invertY"></div>
+        <div class="setting">Always show health bars <input type="checkbox" ${s.alwaysShowBars ? 'checked' : ''} data-c="alwaysShowBars"></div>
+        ${this.g.touch ? '' : `<div class="setting">Show key hints (H) <input type="checkbox" ${s.keyHints ? 'checked' : ''} data-c="keyHints"></div>`}
         <button class="btn small" data-a="back">Back</button>
       </div></div>`);
     this.layer.querySelectorAll<HTMLInputElement>('input[data-s]').forEach((inp) => {

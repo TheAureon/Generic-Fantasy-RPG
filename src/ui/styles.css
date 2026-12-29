@@ -563,3 +563,9 @@ body.touch .jclose { display: block; }
 .fishcue.show { opacity: 0.85; }
 .fishcue.bite { color: #ffe070; font-size: 26px; opacity: 1; animation: fishbite 0.25s ease-in-out infinite alternate; }
 @keyframes fishbite { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.12); } }
+
+/* key hints for players who never open the controls screen */
+.keyhints { position: absolute; right: 22px; bottom: 22px; display: grid; gap: 3px; text-align: right; pointer-events: none; opacity: 0.82; }
+.keyhints div { display: flex; justify-content: flex-end; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); text-shadow: var(--shadow); }
+.keyhints kbd { min-width: 22px; padding: 1px 6px; border: 1px solid rgba(232,200,120,0.55); border-radius: 3px; background: rgba(12,10,8,0.6); font: 11px 'Cinzel', serif; color: var(--gold-hi); text-align: center; letter-spacing: 0.04em; }
+.keyhints div:last-child { opacity: 0.6; font-size: 11px; }

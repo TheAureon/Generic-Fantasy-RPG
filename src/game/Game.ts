@@ -63,6 +63,10 @@ export interface Settings {
   quality: Quality;
   /** 0 = off, 1 = full */
   screenShake: number;
+  /** keep the health, magicka and stamina bars on screen all the time */
+  alwaysShowBars: boolean;
+  /** show the key-hints panel in the corner */
+  keyHints: boolean;
 }
 
 interface PickupObj { id: string; item: string; qty: number; mesh: THREE.Object3D; it: Interactable; light?: LightSpec & { off?: boolean } }
@@ -126,7 +130,7 @@ export class Game implements Notifier {
   indoor = false;
   started = false;
   regionName = '';
-  settings: Settings = { sensitivity: 1, fov: 70, volume: 0.7, music: 0.45, viewDistance: 760, shadows: true, invertY: false, quality: 'medium', screenShake: 1 };
+  settings: Settings = { sensitivity: 1, fov: 70, volume: 0.7, music: 0.45, viewDistance: 760, shadows: true, invertY: false, quality: 'medium', screenShake: 1, alwaysShowBars: true, keyHints: true };
   post!: PostFX;
   private clock = new THREE.Clock();
   private lightPool: THREE.PointLight[] = [];
@@ -1245,6 +1249,11 @@ export class Game implements Notifier {
 
     // interaction focus
     this.updateFocus();
+    if (this.input.keyPressed('KeyH') && this.ui.mode === 'none' && !this.touch) {
+      this.settings.keyHints = !this.settings.keyHints;
+      this.applySettings();
+      this.notify(this.settings.keyHints ? 'Key hints shown (H to hide)' : 'Key hints hidden (H to show them again)', 'info');
+    }
     if (this.input.keyPressed('KeyE') && !p.dead && this.ui.mode === 'none') {
       if (this.fishing.active) this.fishing.press();
       else if (this.focus) this.focus.action();

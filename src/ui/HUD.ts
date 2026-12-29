@@ -67,6 +67,8 @@ export class HUD {
   private goalEl: HTMLElement;
   private goalTimer = 0;
   fade: HTMLElement;
+  private keyhints: HTMLElement;
+  private hintT = 0;
   private hotbar: HTMLElement;
   private hotSlots: HTMLElement[] = [];
   private hotKey = '';
@@ -123,6 +125,7 @@ export class HUD {
     this.clock = el('clock', this.root);
     this.buffs = el('buffs', this.root);
     this.tracker = el('tracker', this.root);
+    this.keyhints = el('keyhints', this.root);
     this.ftexts = el('', this.root);
     this.vignette = el('vignette', this.root);
     this.lowhp = el('lowhp', this.root);
@@ -325,7 +328,7 @@ export class HUD {
       v.lag.style.width = pct + '%';
       if (pct < 99.5) this.visTimers[k] = 2.5;
       this.visTimers[k] -= dt;
-      v.root.style.opacity = this.visTimers[k] > 0 || p.combatTimer > 0 ? '1' : '0';
+      v.root.style.opacity = g.settings.alwaysShowBars || this.visTimers[k] > 0 || p.combatTimer > 0 ? '1' : '0';
       v.root.classList.toggle('low', pct < 25);
       const txt = `${Math.ceil(Math.max(0, cur))} / ${Math.round(max)}`;
       if (this.vitalVals[k].textContent !== txt) this.vitalVals[k].textContent = txt;
@@ -397,6 +400,28 @@ export class HUD {
       this.sneak.style.color = aw >= 1 ? '#ff4040' : aw > 0.3 ? '#ffd040' : '#ffffff';
       this.sneak.textContent = aw >= 1 ? '◉' : aw > 0.3 ? '◎' : '◌';
     } else this.sneak.style.opacity = '0';
+
+    // key hints: what you can press right now, for players who never open the controls screen
+    this.hintT -= dt;
+    if (this.hintT <= 0) {
+      this.hintT = 0.3;
+      const show = g.settings.keyHints && !g.touch;
+      let h = '';
+      if (show) {
+        const rows: [string, string][] = [];
+        const fight = p.combatTimer > 0;
+        if (g.fishing.active) rows.push(['E', 'Strike when it bites'], ['Move', 'Reel in']);
+        else {
+          rows.push(['W A S D', 'Move'], ['Shift', 'Sprint'], ['Space', p.onGround ? 'Jump' : 'Glide']);
+          rows.push(['LMB', p.hasBow ? 'Draw bow' : 'Attack (hold: power)'], ['RMB', p.hasBow ? 'Aim' : 'Block / parry'], ['Q', 'Dodge roll']);
+          if (fight) rows.push(['Z', 'Lock on'], ['F', 'Cast spell'], ['1-5', 'Swap weapon / use item']);
+          else rows.push(['C', 'Sneak'], ['Tab', 'Inventory'], ['J', 'Quests'], ['M', 'Map'], ['Esc', 'Menu & controls']);
+        }
+        rows.push(['H', 'Hide these hints']);
+        h = rows.map(([k, v]) => `<div><kbd>${k}</kbd><span>${v}</span></div>`).join('');
+      }
+      if (this.keyhints.innerHTML !== h) this.keyhints.innerHTML = h;
+    }
 
     // interaction prompt
     const it = g.focus;
