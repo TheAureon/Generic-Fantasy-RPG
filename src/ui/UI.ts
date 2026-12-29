@@ -167,13 +167,14 @@ export class UI {
     this.open('main', `
       <div class="overlay"><div class="panel" style="width:min(640px,92vw)">
         <h2>Credits</h2>
-        <p>Game code, world, procedural models, music and sound: built for this project.</p>
+        <p>Game code, world, procedural models, score and sound: built for this project.</p>
         <p>3D models released under <b>CC0 1.0</b> (public domain). Crediting is not required, but we credit them gladly:</p>
         <ul>
           <li><b>Quaternius</b> (quaternius.com): characters, creatures, animals</li>
           <li><b>Kenney</b> (kenney.nl): Nature Kit, props and items</li>
         </ul>
         <p class="hint">Models sourced via the @netforge/asset-library-files package. See src/assets/models/NOTICE-third-party.txt.</p>
+        <p>Orchestral instrument recordings from the <b>FluidR3 GM</b> soundfont by Frank Wen, rendered by gleitz/midi-js-soundfonts, used under <b>CC BY 3.0</b>.</p>
         <button class="btn small" data-a="back">Back</button>
       </div></div>`);
     this.bind({ back: () => this.openMain() });

@@ -88,6 +88,13 @@ The models came from the `@netforge/asset-library-files` npm package, which bund
 verification. See `src/assets/models/NOTICE-third-party.txt` and `src/assets/models/CC0-1.0.txt`.
 The game remaps the Kenney kits' pastel palette to its own colours when it loads them.
 
+## Music credits
+
+The score plays recorded instrument notes from the **FluidR3 GM** soundfont by Frank Wen, as rendered by
+[gleitz/midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts), used under the
+[Creative Commons Attribution 3.0](https://creativecommons.org/licenses/by/3.0/) licence.
+`scripts/build-instruments.mjs` downloads them and writes the trimmed subset to `src/data/instrumentSamples.ts`.
+
 Dev tools for inspecting models: `/tools/viewer.html?models=a,b` (grid with measured sizes) and
 `/tools/rig.html?rig=player_m&mode=attack` (animation and attachment testing).
 
