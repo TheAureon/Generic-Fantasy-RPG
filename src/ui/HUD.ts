@@ -4,8 +4,9 @@ import { POIS } from '../data/world';
 import { QUESTS, TOTAL_CRYSTALS, TOTAL_PAGES } from '../data/quests';
 import { dungeonAt } from '../world/Dungeon';
 import { SPELLS } from '../data/spells';
-import { item, type ItemDef } from '../data/items';
+import { item, RARITY_COLOR, type ItemDef } from '../data/items';
 import { HOTBAR_SIZE } from '../game/Inventory';
+import { itemIcon } from '../render/ItemIcons';
 
 const el = (cls: string, parent: HTMLElement, tag = 'div') => {
   const e = document.createElement(tag);
@@ -78,21 +79,33 @@ export class HUD {
   private bannerQueue: [string, string][] = [];
   private textPool: HTMLElement[] = [];
   private lastEquipKey = '';
+  private compassTicks!: HTMLElement;
+  private enemyTags!: HTMLElement;
+  private xpFill!: HTMLElement;
+  private xpLv!: HTMLElement;
+  private xpWrap!: HTMLElement;
+  private lastXp = -1;
+  private vitalVals: Record<'health' | 'magicka' | 'stamina', HTMLElement> = {} as never;
+  private buffMax = new Map<string, number>();
 
   constructor(private g: Game, parent: HTMLElement) {
     this.root = el('', parent);
     this.root.id = 'hud';
     this.compass = el('compass', this.root);
+    this.compassTicks = el('ticks', this.compass);
     this.compassMarks = el('', this.compass);
     el('center', this.compass);
     this.enemyBar = el('enemybar', this.root);
     this.enemyName = el('name', this.enemyBar);
-    const eb = el('bar', this.enemyBar);
+    const ebw = el('ebw', this.enemyBar);
+    const eb = el('bar', ebw);
     this.enemyLag = el('lag', eb);
     this.enemyFill = el('fill', eb);
+    this.enemyTags = el('etags', this.enemyBar);
     const vit = el('vitals', this.root);
     const mk = (cls: 'health' | 'magicka' | 'stamina') => {
       const r = el(`vital ${cls}`, vit);
+      this.vitalVals[cls] = el('val', r);
       const b = el('bar', r);
       const lag = el('lag', b);
       const fill = el('fill', b);
@@ -136,6 +149,9 @@ export class HUD {
       s.innerHTML = `<span class="hcd"></span><span class="hi"></span><span class="hk">${(i + 6) % 10}</span><span class="hq"></span><span class="hn"></span>`;
       this.spellSlots.push(s);
     }
+    this.xpWrap = el('xpbar', this.hotbar);
+    this.xpLv = el('lv', this.xpWrap);
+    this.xpFill = el('fill', el('track', this.xpWrap));
   }
 
   show(v: boolean) { this.root.classList.toggle('hidden', !v); }
@@ -232,13 +248,14 @@ export class HUD {
   private updateHotbar() {
     const g = this.g;
     const inv = g.inv;
-    const key = inv.hotbar.map((h) => `${h}:${h ? inv.count(h) : 0}`).join('|') + inv.equipped.weapon + inv.equipped.shield;
+    const key = inv.hotbar.map((h) => `${h}:${h ? inv.count(h) : 0}`).join('|') + inv.equipped.weapon + inv.equipped.shield + inv.equipped.ammo + (inv.equipped.ammo ? inv.count(inv.equipped.ammo) : 0);
     if (key !== this.hotKey) {
       this.hotKey = key;
       inv.hotbar.forEach((id, i) => {
         const s = this.hotSlots[i];
         const ic = s.querySelector('.hi') as HTMLElement, n = s.querySelector('.hn')!, q = s.querySelector('.hq')!;
         if (!id) {
+          ic.classList.remove('img');
           ic.textContent = i === 0 ? '⚔' : i === 1 ? '✶' : i === 2 ? '➶' : '';
           ic.style.color = '';
           n.textContent = i === 0 ? 'Melee' : i === 1 ? 'Staff' : i === 2 ? 'Bow' : 'Empty';
@@ -251,10 +268,14 @@ export class HUD {
         s.classList.remove('empty');
         s.classList.toggle('on', Object.values(inv.equipped).includes(id));
         s.classList.toggle('none', cnt <= 0);
-        ic.textContent = itemGlyph(d);
-        ic.style.color = hex(d.color);
+        const src = itemIcon(id);
+        if (src) { ic.innerHTML = `<img src="${src}" alt="">`; ic.classList.add('img'); ic.style.color = ''; }
+        else { ic.textContent = itemGlyph(d); ic.style.color = hex(d.color); ic.classList.remove('img'); }
         n.textContent = d.name.replace(/^(Minor |Spell Tome: )/, '').replace(/ Potion$/, '');
-        q.textContent = d.weapon ? '' : `${cnt}`;
+        const ammo = inv.equipped.ammo;
+        q.textContent = d.weapon ? (d.weapon.kind === 'bow' && ammo ? `${inv.count(ammo)}` : '') : `${cnt}`;
+        s.classList.toggle('rare', !!d.rarity && d.rarity !== 'common');
+        if (d.rarity) s.style.setProperty('--rc', RARITY_COLOR[d.rarity]); else s.style.removeProperty('--rc');
       });
     }
     // spell bar: readied spell, cooldown sweep, not enough magicka
@@ -293,7 +314,11 @@ export class HUD {
       if (pct < 99.5) this.visTimers[k] = 2.5;
       this.visTimers[k] -= dt;
       v.root.style.opacity = this.visTimers[k] > 0 || p.combatTimer > 0 ? '1' : '0';
+      v.root.classList.toggle('low', pct < 25);
+      const txt = `${Math.ceil(Math.max(0, cur))} / ${Math.round(max)}`;
+      if (this.vitalVals[k].textContent !== txt) this.vitalVals[k].textContent = txt;
     };
+    this.root.classList.toggle('combat', p.combatTimer > 0);
     setV('health', st.health, st.maxHealth);
     setV('magicka', st.magicka, st.maxMagicka);
     setV('stamina', st.stamina, st.maxStamina);
@@ -302,6 +327,14 @@ export class HUD {
     // compass
     this.updateCompass();
     this.updateHotbar();
+    const xpPct = Math.min(100, (st.xp / st.xpToNext) * 100);
+    if (Math.abs(xpPct - this.lastXp) > 0.05) {
+      if (this.lastXp >= 0 && xpPct > this.lastXp) { this.xpWrap.classList.remove('gain'); void this.xpWrap.offsetWidth; this.xpWrap.classList.add('gain'); }
+      this.lastXp = xpPct;
+      this.xpFill.style.width = xpPct + '%';
+      this.xpLv.textContent = `${st.level}`;
+      this.xpWrap.title = `Level ${st.level}: ${Math.floor(st.xp)} / ${st.xpToNext} XP`;
+    }
 
     // enemy bar
     let target = p.lock;
@@ -322,6 +355,15 @@ export class HUD {
       this.enemyName.textContent = target.name;
       this.enemyName.style.color = target.champ || target.eliteName ? '#ffc860' : '';
       const pct = (target.health / target.maxHealth) * 100;
+      const tags: string[] = [];
+      if (target.eliteName) tags.push('<span class="elite">Bounty</span>');
+      else if (target.champ) tags.push('<span class="elite">Champion</span>');
+      if (target.def.undead) tags.push('<span>Undead</span>');
+      if (target.enraged) tags.push('<span class="rage">Enraged</span>');
+      if (target.staggerT > 0.3) tags.push('<span class="stun">Staggered</span>');
+      if (target.burnT > 0) tags.push('<span class="burn">Burning</span>');
+      const th = tags.join('');
+      if (this.enemyTags.innerHTML !== th) this.enemyTags.innerHTML = th;
       this.enemyFill.style.width = pct + '%';
       this.enemyLag.style.width = pct + '%';
     } else this.enemyBar.classList.remove('show');
@@ -363,7 +405,7 @@ export class HUD {
     const w = g.inv.equipped.weapon ? item(g.inv.equipped.weapon) : null;
     const ammo = g.inv.equipped.ammo;
     const key = `${w?.id}|${ammo}|${ammo ? g.inv.count(ammo) : 0}|${g.inv.equipped.shield}`;
-    if (key !== this.lastEquipKey) {
+    if (key !== this.lastEquipKey && !this.equip.classList.contains('off')) {
       this.lastEquipKey = key;
       let h = `<div><span class="lbl">Right</span>${w ? w.name : 'Fists'}</div>`;
       if (w?.weapon?.kind === 'bow') h += `<div><span class="lbl">Ammo</span>${ammo ? `${item(ammo).name} (${g.inv.count(ammo)})` : 'None'}</div>`;
@@ -375,7 +417,12 @@ export class HUD {
     this.clock.textContent = `Day ${g.day} · ${String(hr).padStart(2, '0')}:${String(mn).padStart(2, '0')}${g.indoor ? '' : ' · ' + g.regionName}`;
     // buffs
     let bh = '';
-    for (const b of st.buffs) if (b.time > 1) bh += `<div>${b.name} ${Math.ceil(b.time)}s</div>`;
+    for (const b of st.buffs) {
+      if (b.time <= 1) { this.buffMax.delete(b.name); continue; }
+      const mx = Math.max(this.buffMax.get(b.name) ?? 0, b.time);
+      this.buffMax.set(b.name, mx);
+      bh += `<div class="chip">${b.name}<span class="t">${Math.ceil(b.time)}s</span><i style="width:${(b.time / mx) * 100}%"></i></div>`;
+    }
     if (p.wispTime > 0) bh += `<div>Wisplight ${Math.ceil(p.wispTime)}s</div>`;
     if (p.poisoned > 0) bh += `<div style="color:#a0e060">Poisoned</div>`;
     if (st.blessing) bh += `<div style="color:#c8b8f0">Blessing of the ${st.blessing[0].toUpperCase() + st.blessing.slice(1)}</div>`;
@@ -392,7 +439,16 @@ export class HUD {
       if (tq === 'crystals') txt += ` (${st.crystals}/${TOTAL_CRYSTALS})`;
       if (tq === 'paleknights' && g.quests.stage('paleknights') === 10) txt += ` (${g.quests.state.paleknights.count}/5)`;
       if (tq === 'pages' && g.quests.stage('pages') === 10) txt += ` (${g.inv.count('legend_page') + g.quests.state.pages.count}/${TOTAL_PAGES})`;
-      this.tracker.innerHTML = `<div class="qn">${q.name}</div><div class="qo">${txt}</div>`;
+      let dist = '';
+      const m = s?.marker?.(g);
+      if (m) {
+        const dz = dungeonAt(m.x), here = p.indoor ? dungeonAt(p.pos.x) : null;
+        let tx = m.x, tz = m.z;
+        if (dz !== here && dz && !p.indoor) { const d = g.structures.doors.find((x) => x.id === `${dz}_enter`); if (d) { tx = d.x; tz = d.z; } }
+        if (dz === here || (dz && !p.indoor)) dist = `<span class="qd">${Math.round(Math.hypot(tx - p.pos.x, tz - p.pos.z))} m</span>`;
+      }
+      const th = `<div class="qn">${q.name}${dist}</div><div class="qo">${txt}</div>`;
+      if (this.tracker.innerHTML !== th) this.tracker.innerHTML = th;
     } else this.tracker.innerHTML = '';
 
     if (this.goalTimer > 0) {
@@ -436,6 +492,10 @@ export class HUD {
     const yaw = p.camYaw + Math.PI; // facing direction angle (atan2(x,z))
     const width = this.compass.clientWidth;
     const fov = Math.PI * 0.75;
+    // tick marks every 15°, scrolling with the view
+    const spacing = width * (Math.PI / 12) / fov;
+    this.compassTicks.style.backgroundSize = `${spacing}px 100%`;
+    this.compassTicks.style.backgroundPositionX = `${(width / 2 + (yaw / fov) * width) % spacing}px`;
     let idx = 0;
     const place = (angle: number, text: string, cls: string) => {
       let d = angle - yaw;
