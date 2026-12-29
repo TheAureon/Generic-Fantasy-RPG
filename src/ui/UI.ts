@@ -68,6 +68,7 @@ export class UI {
   get captures() { return this.mode !== 'none'; }
 
   close() {
+    if (this.mode !== 'none' && this.mode !== 'dialogue') this.g.audio.play('uiClose', 0.7);
     this.layer.innerHTML = '';
     if (this.mode === 'dialogue' && this.dialogue?.npcId) this.g.endTalk();
     this.mode = 'none';
@@ -80,11 +81,12 @@ export class UI {
   }
 
   private open(mode: Mode, html: string) {
+    const prev = this.mode;
     this.mode = mode;
     this.layer.innerHTML = html;
     this.g.input.enabled = false;
     this.g.input.unlock();
-    this.g.audio.play('click');
+    this.g.audio.play(prev === mode ? 'uiTab' : mode === 'dialogue' ? 'click' : 'uiOpen', 0.7);
   }
 
   private key(e: KeyboardEvent) {

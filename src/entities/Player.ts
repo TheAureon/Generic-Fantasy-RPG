@@ -393,7 +393,8 @@ export class Player extends Actor {
       if (this.stepTimer <= 0) {
         this.stepTimer = 1.6;
         const snow = !this.indoor && g.terrain.biomeAt(this.pos.x, this.pos.z).snow > 0.5;
-        g.audio.play(snow ? 'stepSnow' : 'step', this.crouch ? 0.25 : 0.55);
+        const onBoards = !this.indoor && this.pos.y > g.terrain.heightAt(this.pos.x, this.pos.z) + 0.25;
+        g.audio.play(this.indoor ? 'stepStone' : onBoards ? 'stepWood' : snow ? 'stepSnow' : 'step', this.crouch ? 0.25 : 0.55);
         if (this.sprinting && !this.indoor) g.effects.dust(this.pos.clone().add(new THREE.Vector3(0, 0.1, 0)), snow ? 0xffffff : 0xb0a080);
       }
     }
@@ -679,6 +680,7 @@ export class Player extends Actor {
     st.magicka -= cost;
     this.casting = { t: 0, spell: id };
     this.spellCd = def.cooldown;
+    g.audio.play('cast', 0.6);
     this.human.castGlowColor(def.color);
     (this.vmGlow.material as THREE.MeshLambertMaterial).emissive.setHex(def.color);
   }

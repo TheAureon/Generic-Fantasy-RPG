@@ -24,7 +24,7 @@ import { QuestLog, type Reward } from './Quests';
 import { UI } from '../ui/UI';
 import { TouchControls, isTouchDevice } from '../ui/Touch';
 import { NPCS, RUMOURS, type DTree } from '../data/npcs';
-import { POIS, WATER_LEVEL, WORLD_HALF } from '../data/world';
+import { POIS, WATER_LEVEL, WORLD_HALF, LAKE } from '../data/world';
 import { ITEMS, item } from '../data/items';
 import { questEvent, type QuestEvent } from '../data/quests';
 import { SPELLS } from '../data/spells';
@@ -153,6 +153,7 @@ export class Game implements Notifier {
     this.renderer.autoClear = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.88;
+    this.audio.onThunder = (d) => { if (!this.player?.indoor && d < 0.6) this.thunderFlash = 1 - d; };
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, 1, 0.1, 1500);
     this.scene.fog = new THREE.Fog(0xa8c4e0, 60, this.settings.viewDistance);
     this.input = new Input(canvas);
@@ -556,7 +557,7 @@ export class Game implements Notifier {
     this.ui?.hud.notify(text, kind);
     if (kind === 'quest' && (text.startsWith('Quest started') || text.startsWith('Quest completed'))) this.audio.play('quest');
     else if (kind === 'skill') this.audio.play('skill', 0.6);
-    else if (kind === 'discover') this.audio.play('discover');
+    else if (kind === 'discover') this.audio.stinger('discover');
   }
 
   questEvent(ev: QuestEvent) { questEvent(this, ev); }
@@ -630,7 +631,8 @@ export class Game implements Notifier {
       if (id === 'potion_might') st.addBuff({ id: 'might', name: 'Might', time: 60, damage: 0.3 });
       if (id === 'potion_shadow') st.addBuff({ id: 'shadow', name: 'Shadowveil', time: 60, stealth: 0.5 });
       this.inv.remove(id, 1);
-      this.audio.play(d.type === 'potion' ? 'heal' : 'eat', 0.7);
+      this.audio.play(d.type === 'potion' ? 'drink' : 'eat', 0.7);
+      if (d.type === 'potion') this.audio.play('heal', 0.5);
       if (d.type === 'potion') this.effects.heal(this.player.pos);
       return;
     }
@@ -644,7 +646,8 @@ export class Game implements Notifier {
       this.audio.play('levelup', 0.6);
       return;
     }
-    if (id === 'treasure_map') { this.startTreasure(); return; }
+    if (id === 'treasure_map') { this.audio.play('page', 0.8); this.startTreasure(); return; }
+    if (d.type === 'book' || d.type === 'quest') this.audio.play('page', 0.6);
     if (d.desc) this.notify(d.desc, 'info');
   }
 
@@ -807,7 +810,7 @@ export class Game implements Notifier {
       if (this.inv.equipped.weapon === id || this.inv.count(id) <= 0) return;
       this.inv.equip(id);
       this.player.refreshEquipment();
-      this.audio.play('equip');
+      this.audio.play(def.weapon.kind === 'bow' || def.weapon.kind === 'staff' ? 'equip' : 'unsheathe', 0.8);
       this.ui.hud.pulseHotbar(i);
       return;
     }
@@ -1111,6 +1114,7 @@ export class Game implements Notifier {
     const xp = e.xpValue * (e.spec.unique === '__temp' ? 0.3 : 1);
     this.goals.onKill(e);
     const bonus = this.juice.kill(e, xp);
+    if (e.def.boss) setTimeout(() => this.audio.stinger('victory'), 700);
     st.addXP(xp + bonus);
     // champions, and the last foe of a kill chain, also go down in slow motion
     const last = !this.enemies.some((o) => o !== e && !o.dead && o.alerted && o.distTo(this.player) < 35);
@@ -1135,6 +1139,7 @@ export class Game implements Notifier {
 
   onPlayerDeath() {
     this.input.unlock();
+    this.audio.stinger('death');
     setTimeout(() => this.ui.openDeath(), 2200);
   }
 
@@ -1175,9 +1180,12 @@ export class Game implements Notifier {
       if (playing) { this.juice.update(dt); this.update(wdt); }
       else this.idle(dt);
     }
+    this.updateAudio(total);
+    if (this.thunderFlash > 0) { this.thunderFlash = Math.max(0, this.thunderFlash - total * 3); this.renderer.toneMappingExposure = 0.88 + this.thunderFlash * 0.9; }
     this.render();
     this.input.endFrame();
   };
+  private thunderFlash = 0;
 
   private idle(dt: number) {
     if (this.ui.mode === 'main' || this.ui.mode === 'loading') {
@@ -1286,8 +1294,45 @@ export class Game implements Notifier {
 
     this.updateWorld(dt, p.pos);
     this.ui.hud.update(dt);
-    const combat = this.enemies.some((e) => e.alerted && !e.dead && e.active && e.distTo(p) < 40);
-    this.audio.update(dt, { height: p.pos.y, weather: this.weather.intensity, snow: this.weather.snow, combat, menu: false });
+  }
+
+  private sndT = 0;
+  private snd = { combat: false, boss: false, town: 0, water: 0, fire: 0 };
+  /** ambience and music, every frame, in menus too */
+  private updateAudio(dt: number) {
+    const p = this.player;
+    const title = !this.started || this.ui.mode === 'main' || this.ui.mode === 'create' || this.ui.mode === 'loading';
+    if (title || !p) {
+      this.audio.update(dt, { height: 0, weather: 0, snow: false, combat: false, boss: false, menu: true, title: true, hours: 16, north: false, town: 0, water: 0, fire: 0, dungeon: false, swimming: false });
+      return;
+    }
+    this.sndT -= dt;
+    if (this.sndT <= 0) {
+      this.sndT = 0.25;
+      const S = this.snd;
+      S.combat = !p.dead && this.enemies.some((e) => e.alerted && !e.dead && e.active && e.distTo(p) < 40 && !e.def.passive);
+      S.boss = !p.dead && this.enemies.some((e) => e.def.boss && e.alerted && !e.dead && e.distTo(p) < 50 && e.indoor === p.indoor);
+      let town = 0;
+      if (!p.indoor) for (const poi of POIS) if (poi.kind === 'village') {
+        const d = Math.hypot(poi.x - p.pos.x, poi.z - p.pos.z);
+        town = Math.max(town, Math.min(1, Math.max(0, 1 - (d - poi.flatten * 0.7) / 50)));
+      }
+      S.town = town;
+      const ld = Math.abs(Math.hypot(p.pos.x - LAKE.x, p.pos.z - LAKE.z) - LAKE.r);
+      S.water = p.indoor ? 0 : p.swimming ? 1 : Math.max(0, 1 - ld / 35);
+      let fire = 0;
+      for (const l of this.allLights) {
+        if (!l.flicker || l.off || !!l.indoor !== p.indoor) continue;
+        const d = Math.hypot(l.x - p.pos.x, l.y - p.pos.y, l.z - p.pos.z);
+        if (d < 9) fire = Math.max(fire, 1 - d / 9);
+      }
+      S.fire = fire;
+    }
+    this.audio.update(dt, {
+      height: p.pos.y, weather: this.weather.intensity, snow: this.weather.snow, combat: this.snd.combat, boss: this.snd.boss,
+      menu: this.ui.paused, title: false, hours: this.hours, north: !p.indoor && p.pos.z < -470, town: this.snd.town, water: this.snd.water,
+      fire: this.snd.fire, dungeon: p.indoor, swimming: p.swimming,
+    });
   }
 
   private computeRegion() {

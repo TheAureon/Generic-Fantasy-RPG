@@ -994,7 +994,7 @@ export class Enemy extends Actor {
     this.attackT = 0; this.attackHit = true; this.anim.attackKind = 2;
     g.effects.dust(this.pos.clone().add(new THREE.Vector3(0, 0.2, 0)), 0xb0a080);
     g.effects.ring(this.pos, color, 40, 2);
-    g.audio.play('explode', this.volume() * 0.9);
+    g.audio.play('quake', this.volume());
     g.juice.addShake(0.35 * this.volume());
     this.hz.shockwave(this, this.damage * dmgMul, speed, max, color);
   }
@@ -1060,6 +1060,7 @@ export class Enemy extends Actor {
       ashen_reeve: 'The Reeve calls down burning ash!',
     };
     if (P2[id]) g.notify(P2[id], 'warn');
+    if (id === 'moonhound' || id === 'greymaw') g.audio.play('howl', this.volume() + 0.3);
     if (id === 'moonhound') { this.summon(['wolf', 'wolf', 'wolf'], 5); this.speedMul *= 1.2; }
     if (id === 'ogre_chief') this.summon(['goblin', 'goblin_bomber'], 6);
     if (id === 'greymaw') this.summon(['ice_wolf', 'ice_wolf'], 6);

@@ -174,6 +174,7 @@ export class HUD {
     const t = this.g.time;
     if ((this.bossSeen.get(name) ?? -1e9) > t - 60) return;
     this.bossSeen.set(name, t);
+    this.g.audio.stinger('boss');
     this.bannerQueue.unshift([legend ? 'A Legend Awakens' : 'Boss', name]);
     this.banner.classList.add('bossb');
     this.bannerTimer = Math.min(this.bannerTimer, 0) - 1;
