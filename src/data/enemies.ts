@@ -51,6 +51,10 @@ export interface EnemyDef {
   radius: number;
   /** model rig from data/rigs.ts (falls back to the procedural model) */
   rig?: string;
+  /** sculpted in code instead of a model file */
+  beast?: import('../render/Beasts').BeastKind;
+  beastScale?: number;
+  beastTint?: number;
   /** wildlife: never attacks, flees from the player */
   passive?: boolean;
   /** ranged attacks are spell bolts */
@@ -109,10 +113,10 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     sight: 26, xp: 110, armor: 10, loot: [{ id: 'troll_fat', chance: 1 }, { id: 'frost_salt', chance: 0.4 }], gold: [0, 0], fireWeak: true, regen: 3,
     look: { skin: 0xd8dce0, cloth: 0xe8ecf0, pants: 0xc8ccd0, boots: 0x9aa0a8, hair: 0xf0f4f8, hairStyle: 2, beard: true, scale: 1.75, width: 1.4, armLen: 1.35, hunch: 0.45, eyeGlow: 0xff8020 },
     radius: 0.9, poise: 0.5 },
-  oni: { rig: 'oni', id: 'oni', name: 'Oni', model: 'humanoid', creature: 'oni', trait: 'berserk', health: 140, damage: 18, speed: 4.6, attackRange: 2.8, attackTime: 1.05, cooldown: 1.4,
+  oni: { beast: 'oni', rig: 'oni', id: 'oni', name: 'Oni', model: 'humanoid', creature: 'oni', trait: 'berserk', health: 140, damage: 18, speed: 4.6, attackRange: 2.8, attackTime: 1.05, cooldown: 1.4,
     sight: 26, xp: 95, armor: 14, loot: [{ id: 'oni_horn', chance: 0.9 }, { id: 'rice_ball', chance: 0.4 }], gold: [10, 40], color: 0xa83a2a, radius: 0.9, poise: 0.55,
     tip: 'Hits hard and flies into a rage when hurt. Fight it at the edge of its reach and dodge the big overhead swing.' },
-  akaoni: { rig: 'akaoni', id: 'akaoni', name: 'Akaoni the Red', model: 'humanoid', creature: 'oni', trait: 'charger', boss: true, health: 460, damage: 28, speed: 4.4, attackRange: 3.4, attackTime: 1.2, cooldown: 1.4,
+  akaoni: { beast: 'oni', beastScale: 1.33, beastTint: 0xd0382a, rig: 'akaoni', id: 'akaoni', name: 'Akaoni the Red', model: 'humanoid', creature: 'oni', trait: 'charger', boss: true, health: 460, damage: 28, speed: 4.4, attackRange: 3.4, attackTime: 1.2, cooldown: 1.4,
     sight: 30, xp: 480, armor: 20, loot: [{ id: 'oni_kanabo', chance: 1 }, { id: 'oni_horn', chance: 1, min: 2, max: 2 }], gold: [120, 220], color: 0xc83a2a, radius: 1.2, poise: 0.85,
     tip: 'Charges with its iron club. Step aside, then punish it while it stands dazed.' },
   kitsune: { rig: 'kitsune', id: 'kitsune', name: 'Kitsune', model: 'wolf', trait: 'blink', caster: 'firebolt', health: 70, damage: 11, speed: 7, attackRange: 1.9, attackTime: 0.7, cooldown: 1.2,
@@ -121,24 +125,24 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   kumiho: { rig: 'kumiho', id: 'kumiho', name: 'The Nine-Tailed Kumiho', model: 'wolf', creature: 'kumiho', trait: 'blink', caster: 'firebolt', boss: true, health: 520, damage: 24, speed: 7.4, attackRange: 2.6, attackTime: 0.8, cooldown: 1.1,
     sight: 34, xp: 620, armor: 12, loot: [{ id: 'kumiho_pearl', chance: 1 }, { id: 'fox_tail', chance: 1, min: 3, max: 3 }], gold: [150, 260], color: 0xf0ece4, radius: 1.1, poise: 0.7,
     tip: 'Only appears at night at the fox shrine. It splits into fox-fire wisps when hurt, so cut them down quickly.' },
-  lantern_yokai: { rig: 'lantern_yokai', id: 'lantern_yokai', name: 'Lantern Yōkai', model: 'humanoid', caster: 'firebolt', ranged: true, health: 55, damage: 10, speed: 3.6, attackRange: 14, attackTime: 0.9, cooldown: 2.2,
+  lantern_yokai: { beast: 'lantern', rig: 'lantern_yokai', id: 'lantern_yokai', name: 'Lantern Yōkai', model: 'humanoid', caster: 'firebolt', ranged: true, health: 55, damage: 10, speed: 3.6, attackRange: 14, attackTime: 0.9, cooldown: 2.2,
     sight: 26, xp: 60, armor: 0, fireWeak: false, loot: [{ id: 'ectoplasm', chance: 0.6 }, { id: 'jade', chance: 0.1 }], gold: [2, 18], color: 0xffa050, radius: 0.5, poise: 0, undead: true,
     tip: 'A paper lantern that learned to hate. It keeps its distance and spits fire: close in fast.' },
-  fenghuang: { rig: 'fenghuang', id: 'fenghuang', name: 'The Ashen Fenghuang', model: 'wolf', flying: true, boss: true, health: 760, damage: 30, speed: 6.5, attackRange: 4.2, attackTime: 1.0, cooldown: 1.2,
+  fenghuang: { beast: 'fenghuang', beastScale: 1.4, rig: 'fenghuang', id: 'fenghuang', name: 'The Ashen Fenghuang', model: 'wolf', flying: true, boss: true, health: 760, damage: 30, speed: 6.5, attackRange: 4.2, attackTime: 1.0, cooldown: 1.2,
     sight: 60, xp: 820, armor: 14, loot: [{ id: 'fenghuang_plume', chance: 1 }, { id: 'ember_feather', chance: 1, min: 3, max: 4 }], gold: [200, 320], color: 0xc83a2a, radius: 1.6, poise: 0.85,
     tip: 'A fire-bird maddened by the fox\'s curse. It burns the ground from the air; fight it when it lands to rest on its peak.' },
   qilin: { rig: 'qilin', id: 'qilin', name: 'Qilin', model: 'wolf', creature: 'qilin', passive: true, health: 400, damage: 0, speed: 8, attackRange: 0, attackTime: 1, cooldown: 1,
     sight: 30, xp: 0, armor: 40, loot: [], gold: [0, 0], color: 0x6ab08a, radius: 0.8, poise: 1 },
-  werewolf: { rig: 'werewolf', id: 'werewolf', name: 'Werewolf', model: 'humanoid', creature: 'werewolf', trait: 'berserk', health: 150, damage: 17, speed: 6.4, attackRange: 2.6, attackTime: 0.75, cooldown: 1.0,
+  werewolf: { beast: 'werewolf', rig: 'werewolf', id: 'werewolf', name: 'Werewolf', model: 'humanoid', creature: 'werewolf', trait: 'berserk', health: 150, damage: 17, speed: 6.4, attackRange: 2.6, attackTime: 0.75, cooldown: 1.0,
     sight: 30, xp: 120, armor: 8, loot: [{ id: 'werewolf_pelt', chance: 1 }, { id: 'raw_meat', chance: 0.6 }], gold: [0, 0], color: 0x3a3028, radius: 0.8, poise: 0.4,
     tip: 'Pounces from a distance: dodge sideways as it leaps. Silver weapons and arrows cut it deep; plain steel barely bites.' },
-  hydra: { rig: 'hydra', id: 'hydra', name: 'The Mirefen Hydra', model: 'humanoid', creature: 'hydra', boss: true, health: 520, damage: 22, speed: 3.2, attackRange: 4.2, attackTime: 1.0, cooldown: 1.2,
+  hydra: { beast: 'hydra', rig: 'hydra', id: 'hydra', name: 'The Mirefen Hydra', model: 'humanoid', creature: 'hydra', boss: true, health: 520, damage: 22, speed: 3.2, attackRange: 4.2, attackTime: 1.0, cooldown: 1.2,
     sight: 30, xp: 520, armor: 14, loot: [{ id: 'hydra_heart', chance: 1 }, { id: 'hydra_scale', chance: 1, min: 3, max: 5 }], gold: [120, 220], color: 0x4a6a3a, radius: 2.2, poise: 0.85,
     tip: 'Every few blows a head falls, and two grow back unless you burn the stump in time. Fire spells, flaming weapons and fire arrows all work.' },
   basilisk: { rig: 'basilisk', id: 'basilisk', name: 'Basilisk', model: 'humanoid', creature: 'basilisk', health: 120, damage: 14, speed: 3.6, attackRange: 2.4, attackTime: 0.9, cooldown: 1.4,
     sight: 26, xp: 110, armor: 16, loot: [{ id: 'basilisk_eye', chance: 1 }, { id: 'hydra_scale', chance: 0.3 }], gold: [0, 0], color: 0x5a6a3a, radius: 0.9, poise: 0.5,
     tip: 'Its gaze turns you to stone if you look straight at it. Look away, or raise your guard, and fight it side-on.' },
-  griffin: { rig: 'griffin', id: 'griffin', name: 'Griffin', model: 'wolf', flying: true, boss: true, health: 360, damage: 20, speed: 6.5, attackRange: 3.6, attackTime: 0.9, cooldown: 1.2,
+  griffin: { beast: 'griffin', beastScale: 1.25, rig: 'griffin', id: 'griffin', name: 'Griffin', model: 'wolf', flying: true, boss: true, health: 360, damage: 20, speed: 6.5, attackRange: 3.6, attackTime: 0.9, cooldown: 1.2,
     sight: 50, xp: 360, armor: 10, loot: [{ id: 'griffin_feather', chance: 1, min: 3, max: 5 }, { id: 'raw_meat', chance: 1, min: 1, max: 2 }], gold: [0, 0], color: 0xc8a060, radius: 1.4, poise: 0.7,
     tip: 'It snatches you up on a dive and lets you fall. Open your glider (Space) in mid-air to land safely, then hit it while it rests on the ground.' },
   kelpie: { rig: 'kelpie', id: 'kelpie', name: 'Kelpie', model: 'wolf', creature: 'kelpie', health: 140, damage: 15, speed: 7.2, attackRange: 2.2, attackTime: 0.8, cooldown: 1.3,
@@ -147,7 +151,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   rusalka: { rig: 'rusalka', id: 'rusalka', name: 'Rusalka', model: 'humanoid', creature: 'rusalka', undead: true, health: 110, damage: 14, speed: 3.4, attackRange: 2.2, attackTime: 0.9, cooldown: 1.4,
     sight: 30, xp: 120, armor: 0, loot: [{ id: 'rusalka_pearl', chance: 1 }, { id: 'ectoplasm', chance: 0.5 }], gold: [5, 30], color: 0xa8e8d8, radius: 0.6, poise: 0.2,
     tip: 'Sings by the lake at night and pulls you toward the water. Raise your guard to cover your ears, or strike her to break the song.' },
-  leshy: { rig: 'leshy', id: 'leshy', name: 'Leshy', model: 'humanoid', creature: 'leshy', health: 220, damage: 19, speed: 3.8, attackRange: 3.0, attackTime: 1.1, cooldown: 1.5,
+  leshy: { beast: 'leshy', rig: 'leshy', id: 'leshy', name: 'Leshy', model: 'humanoid', creature: 'leshy', health: 220, damage: 19, speed: 3.8, attackRange: 3.0, attackTime: 1.1, cooldown: 1.5,
     sight: 20, xp: 170, armor: 12, fireWeak: true, regen: 2, loot: [{ id: 'heartwood', chance: 1 }, { id: 'capcrown', chance: 0.6, min: 1, max: 3 }], gold: [0, 0], color: 0x5a4a30, radius: 1.0, poise: 0.7,
     tip: 'Stands among the trees pretending to be one. Roots hold you in place every few seconds; fire burns it badly and stops it healing.' },
   dullahan: { rig: 'dullahan', id: 'dullahan', name: 'The Dullahan', model: 'wolf', creature: 'dullahan', trait: 'charger', undead: true, health: 240, damage: 24, speed: 8.4, attackRange: 2.6, attackTime: 0.9, cooldown: 1.3,

@@ -3,6 +3,7 @@ import { Actor } from './Actor';
 import type { Game } from '../game/Game';
 import { BOSS_LEVELS, ENEMIES, type EnemyDef, type EnemyType } from '../data/enemies';
 import { Humanoid, Spider, Wolf } from '../render/Characters';
+import { Beast, makeBeast } from '../render/Beasts';
 import { GLBCharacter, assetsReady, hasModel, propObject, staticMesh } from '../render/Assets';
 import { defaultAnim } from '../render/Characters';
 import { LAKE } from '../data/world';
@@ -146,6 +147,7 @@ export class Enemy extends Actor {
   }
 
   private buildModel(d: EnemyDef) {
+    if (d.beast) return makeBeast(d.beast, d.beastScale ?? 1, d.beastTint);
     const rig = d.rig ? RIGS[d.rig] : undefined;
     if (rig && assetsReady() && hasModel(rig.model)) {
       if (rig.rightHand !== undefined || ['adventurer', 'hooded_adventurer', 'monarch', 'worker'].includes(rig.model)) {
@@ -1147,7 +1149,8 @@ export class Enemy extends Actor {
       C.it = g.addInteractable({ id: `kelpie_${Math.round(this.home.x)}_${Math.round(this.home.z)}`, kind: 'npc', pos: this.pos, radius: 3.2, verb: 'Ride', name: 'Black Horse', indoor: false, enabled: true, action: () => this.kelpieGrab() });
     }
     // a few touches that make borrowed bodies read as something else
-    const head = (this.model as GLBCharacter).headSlot;
+    const sculpted = this.model instanceof Beast;
+    const head = sculpted ? null : (this.model as GLBCharacter).headSlot;
     if (head && d.creature === 'leshy') {
       const bark = new THREE.MeshLambertMaterial({ color: 0x4a3420 });
       for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) {
@@ -1194,7 +1197,7 @@ export class Enemy extends Actor {
       snout.rotation.x = Math.PI / 2; snout.position.set(0, 0.08, 0.26);
       head.add(snout);
     }
-    if (d.creature === 'hydra') {
+    if (d.creature === 'hydra' && !sculpted) {
       // the extra heads, on their own long necks
       for (let i = 0; i < 6; i++) {
         const h = staticMesh('dragon', 1.9, { Dragon_Main: 0x4a6a3a, Dragon_Secondary: 0x8a9a5a, Dragon_Horn: 0x3a3020 });
@@ -1246,6 +1249,7 @@ export class Enemy extends Actor {
     C.heads = n;
     if (this.def.creature !== 'hydra') return;
     this.damage = C.baseDmg * (0.7 + n * 0.12);
+    (this.model as Beast).setHeads?.(n);
     C.extra.forEach((h, i) => { h.visible = i < n - 1; });
   }
 
