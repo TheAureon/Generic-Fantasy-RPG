@@ -50,3 +50,9 @@ Audio, CC0 1.0
 - "Battle Theme A" by cynicmusic, https://opengameart.org/content/battle-theme-a
   (the page lists License(s): CC0; verified 2026-10-16).
 
+
+Added for Golden Legend (CC0 1.0, Quaternius, https://quaternius.com):
+- horse.glb, horse_white.glb  Ultimate Animated Animal Pack (https://quaternius.com/packs/ultimateanimatedanimals.html)
+- rat.glb, spider.glb, snake.glb (Snake_angry)  Easy Enemy Pack (https://quaternius.com/packs/easyenemy.html)
+  Fetched from the github.com/trebeljahr/quaternius-showcase mirror, whose LICENSES.md
+  records each pack's CC0 source page; re-compressed with meshopt.

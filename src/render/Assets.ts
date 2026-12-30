@@ -14,6 +14,7 @@ export const MODEL_NAMES = [
   // characters & creatures
   'adventurer', 'hooded_adventurer', 'monarch', 'worker', 'skeleton', 'skeleton_grunt', 'orc_brute', 'yeti',
   'wolf', 'deer', 'stag', 'fox', 'ghost', 'zombie', 'wyvern', 'goblin', 'demon', 'imp', 'demon_blue', 'rogue', 'dragon',
+  'horse', 'horse_white', 'rat', 'spider', 'snake',
   // nature
   'tree_oak', 'tree_pine', 'tree_pine_tall', 'tree_dark', 'tree_fat', 'tree_autumn', 'bush', 'bush_large',
   'rock_large', 'rock_small', 'rock_tall', 'stump', 'log', 'flower_red', 'mushroom_red', 'crystal', 'crystal_rock', 'pumpkin',
@@ -212,6 +213,14 @@ export interface RigSpec {
   hideBones?: string[];
   /** raise or lower the model from the ground, as a fraction of its height */
   lift?: number;
+  /** resize bones (e.g. smaller heads), by exact bone name */
+  boneScale?: Record<string, number | [number, number, number]>;
+  /** borrow animation clips from another model with the same bone names */
+  clipsFrom?: ModelName;
+  /** hide the model's own hand-held props (the game attaches its own weapons) */
+  hideProps?: boolean;
+  /** how a weapon sits in this rig's hand: [rx, ry, rz] */
+  weaponRot?: [number, number, number];
 }
 
 /** Animated glTF character driven by the game's AnimState. Faces +Z. */
@@ -230,14 +239,21 @@ export class GLBCharacter implements CharModel {
   private baseEmissive: THREE.Color[] = [];
   protected bones = new Map<string, THREE.Bone>();
   private hidden: THREE.Bone[] = [];
+  private scaled: [THREE.Bone, THREE.Vector3][] = [];
+  private applyBoneScale() { for (const [b, v] of this.scaled) b.scale.copy(v); }
   bone(name: string) { return this.bones.get(name) ?? this.bones.get(name.replace(/[[\].:/]/g, "")); }
 
   constructor(public spec: RigSpec, scale = 1) {
     const g = store.get(spec.model)!;
     this.inner = SkeletonUtils.clone(g.scene);
-    for (const c of g.animations) {
+    for (const c of [...g.animations, ...(spec.clipsFrom ? store.get(spec.clipsFrom)?.animations ?? [] : [])]) {
       const short = c.name.split('|').filter(Boolean).pop()!;
       if (!this.clips.has(short)) this.clips.set(short, c);
+    }
+    if (spec.hideProps) {
+      const drop: THREE.Object3D[] = [];
+      this.inner.traverse((o) => { if ((o as THREE.Mesh).isMesh && /^handslot/.test(o.parent?.name ?? '')) drop.push(o); });
+      drop.forEach((o) => o.removeFromParent());
     }
     // materials: per-instance lambert copies with tints
     const matMap = new Map<THREE.Material, THREE.MeshLambertMaterial>();
@@ -267,6 +283,8 @@ export class GLBCharacter implements CharModel {
     // pose with idle and measure to normalise height
     this.play(spec.idle, 0);
     this.mixer.update(0);
+    if (spec.boneScale) for (const [n, v] of Object.entries(spec.boneScale)) { const b = this.bones.get(n); if (b) this.scaled.push([b, Array.isArray(v) ? new THREE.Vector3(...v) : new THREE.Vector3(v, v, v)]); }
+    this.applyBoneScale();
     this.inner.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(this.inner, true);
     const h = Math.max(1e-4, box.max.y - box.min.y);
@@ -359,7 +377,13 @@ export class GLBCharacter implements CharModel {
 
   update(s: AnimState, dt: number) {
     const sp = this.spec;
-    if (s.dead >= 0) this.scrub(sp.death, Math.min(1, s.dead * 1.15), 0.12);
+    if (s.dead >= 0 && sp.death === sp.idle) {
+      // no death clip: freeze and roll onto its side
+      this.inner.rotation.z = -Math.min(1, s.dead * 1.5) * Math.PI / 2;
+      this.mixer.timeScale = 0;
+    } else if (s.dead < 0 && this.inner.rotation.z !== 0) { this.inner.rotation.z = 0; this.mixer.timeScale = 1; }
+    if (s.dead >= 0 && sp.death === sp.idle) { /* handled above */ }
+    else if (s.dead >= 0) this.scrub(sp.death, Math.min(1, s.dead * 1.15), 0.12);
     else if (s.roll >= 0 && sp.roll) this.scrub(sp.roll, s.roll, 0.06);
     else if (s.attack >= 0) {
       const clip = s.attackKind === 2 && sp.power ? sp.power : sp.attack[s.attackKind % sp.attack.length];
@@ -377,6 +401,7 @@ export class GLBCharacter implements CharModel {
     // crouching: simple squash of the whole body
     this.inner.scale.y = this.inner.scale.x * (s.crouch ? 0.82 : 1);
     this.mixer.update(dt);
+    this.applyBoneScale();
     for (const b of this.hidden) b.scale.setScalar(0.001);
   }
 }

@@ -1206,9 +1206,19 @@ export class Enemy extends Actor {
         C.extra.push(h);
       }
     }
+    if (d.creature === 'qilin') {
+      // a single gilded horn and a mane of light
+      const hd = (this.model as GLBCharacter).bone?.('Head');
+      if (hd) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.45, 6), new THREE.MeshLambertMaterial({ color: 0xe8c050, emissive: 0x604010 }));
+        const slot = new THREE.Group(); hd.add(slot);
+        const ws = new THREE.Vector3(); hd.getWorldScale(ws); slot.scale.setScalar(1 / ws.x);
+        horn.position.set(0, 0.32, 0.18); horn.rotation.x = 0.5; slot.add(horn);
+      }
+    }
     if (d.creature === 'dullahan' && assetsReady() && hasModel('skeleton_grunt')) {
       const rider = new GLBCharacter(RIGS.dullahan_rider);
-      rider.root.position.set(0, 0.62, -0.15);
+      rider.root.position.set(0, (this.model as GLBCharacter).height * 0.5, -0.25);
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffa040 }));
       rider.leftHand.add(lamp);
       this.model.root.add(rider.root);
