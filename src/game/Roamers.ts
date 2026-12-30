@@ -42,7 +42,6 @@ const ROAMS: Roam[] = [
   { types: ['frost_wight', 'frost_wight'], w: 2, biome: 'snow', when: 'night', level: 4 },
   // big things on the hills
   { types: ['ogre'], w: 1.5, biome: 'any', high: true, level: 4 },
-  { types: ['wyvern'], w: 0.6, biome: 'any', high: true, level: 7 },
 ];
 
 /**
