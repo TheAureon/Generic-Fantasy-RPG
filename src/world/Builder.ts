@@ -33,6 +33,7 @@ interface Part {
 }
 
 /** Surface kinds understood by the structure shader. */
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), _up = new THREE.Vector3(0, 1, 0);
 export const SURF = { plain: 0, stone: 1, wood: 2, roof: 3, plaster: 4 } as const;
 const _hsl = { h: 0, s: 0, l: 0 };
 const _c = new THREE.Color();
@@ -156,7 +157,14 @@ export class Builder {
   add(geo: THREE.BufferGeometry, color: number, lx: number, ly: number, lz: number, rx = 0, ry = 0, rz = 0, glow = false, scale?: [number, number, number], surf = 0) {
     const w = this.toWorld(lx, ly, lz);
     const list = glow ? (WINDOW_COLORS.has(color) ? this.windows : this.glow) : this.parts;
-    list.push({ geo, color, pos: [w.x, w.y, w.z], rot: [rx, ry + this.frame.rot, rz], scale, surf });
+    let rot: [number, number, number] = [rx, ry + this.frame.rot, rz];
+    if ((rx || rz) && this.frame.rot) {
+      // tilts are given in the local frame: turn the whole local rotation by the frame's heading
+      _q.setFromAxisAngle(_up, this.frame.rot).multiply(_q2.setFromEuler(_e.set(rx, ry, rz)));
+      _e.setFromQuaternion(_q);
+      rot = [_e.x, _e.y, _e.z];
+    }
+    list.push({ geo, color, pos: [w.x, w.y, w.z], rot, scale, surf });
   }
 
   /** Box; collide: false | 'solid' | 'walk' */

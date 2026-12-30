@@ -138,6 +138,12 @@ export class Structures {
           if (Math.abs(zc) < 1.3) continue;
           b.add(new THREE.BoxGeometry(0.06, 2.2, 0.16), DARKWOOD, sx * (ww / 2 + 0.03), y0 + 1.45, zc, -sz * 0.55, 0, 0);
         }
+        // studs between the openings on the long walls
+        for (let sx = -ww / 2 + 0.8; sx < ww / 2 - 0.5; sx += 1.15) {
+          const nearWin = Math.abs(Math.abs(sx) - (w / 4 + 0.5)) < 0.85, nearDoor = f === 0 && Math.abs(sx) < 1.0;
+          if (!nearWin && !nearDoor) b.box(sx, y0 + 1.45, dd / 2 + 0.035, 0.13, 2.1, 0.06, DARKWOOD);
+          if (!nearWin) b.box(sx, y0 + 1.45, -dd / 2 - 0.035, 0.13, 2.1, 0.06, DARKWOOD);
+        }
         for (const sz of [-1, 1]) b.box(0, y0 + 2.5, sz * (dd / 2 + 0.03), ww, 0.14, 0.08, DARKWOOD); // head rail
         for (const sx of [-1, 1]) b.box(sx * (ww / 2 + 0.03), y0 + 2.5, 0, 0.08, 0.14, dd, DARKWOOD);
       }
@@ -340,6 +346,40 @@ export class Structures {
     b.pop();
   }
 
+  /** the Sleeping Boar: a porch over the door, a swinging boar sign, a stable lean-to and a second chimney */
+  private innDressing(x: number, z: number, rot: number, base: number) {
+    const b = this.b, w = 13, d = 9;
+    b.push(x, base, z, rot);
+    // porch: posts, a shingled roof, a rail
+    for (const sx of [-3, -1, 1, 3]) b.box(sx, 1.45, d / 2 + 2.2, 0.22, 2.9, 0.22, DARKWOOD, sx === -3 || sx === 3 ? 'solid' : false);
+    b.add(new THREE.BoxGeometry(7, 0.12, 2.8), ROOF_RED, 0, 3.05, d / 2 + 1.25, 0.28, 0, 0);
+    b.box(0, 2.85, d / 2 + 2.25, 7, 0.18, 0.18, DARKWOOD);
+    for (const sx of [-1, 1]) b.box(sx * 2.0, 0.85, d / 2 + 2.2, 1.8, 0.1, 0.1, WOOD);
+    b.box(0, 0.06, d / 2 + 1.2, 7.2, 0.12, 2.6, 0x6a5a48);
+    // the boar sign on a bracket off the corner
+    b.box(w / 2 + 0.9, 4.2, d / 2 + 0.2, 1.9, 0.12, 0.12, DARKWOOD);
+    b.add(new THREE.BoxGeometry(0.08, 1.0, 0.08), DARKWOOD, w / 2 + 0.45, 3.85, d / 2 + 0.2, 0, 0, -0.75);
+    for (const sx of [0.4, 1.3]) b.box(w / 2 + sx + 0.2, 3.95, d / 2 + 0.2, 0.03, 0.45, 0.03, 0x2a2a2c);
+    b.box(w / 2 + 1.05, 3.3, d / 2 + 0.2, 1.4, 0.95, 0.08, 0x6a4628);
+    b.box(w / 2 + 1.05, 3.3, d / 2 + 0.2, 1.25, 0.8, 0.1, 0x8a2a20);
+    // a boar in profile, painted dark on the board
+    b.add(new THREE.SphereGeometry(0.28, 7, 5), 0x2a1a12, w / 2 + 1.0, 3.3, d / 2 + 0.27, 0, 0, 0, false, [1.4, 0.8, 0.2]);
+    b.add(new THREE.SphereGeometry(0.15, 6, 4), 0x2a1a12, w / 2 + 0.55, 3.27, d / 2 + 0.27, 0, 0, 0, false, [1.2, 0.9, 0.2]);
+    for (const lx of [0.85, 1.2]) b.box(w / 2 + lx, 3.0, d / 2 + 0.27, 0.06, 0.2, 0.02, 0x2a1a12);
+    b.box(w / 2 + 0.42, 3.2, d / 2 + 0.28, 0.12, 0.03, 0.02, 0xe8dcc0);
+    // second chimney at the other gable
+    b.box(-w / 2 + 1, 6.25 + 3.4, d / 4, 0.9, 3.0, 0.9, DSTONE);
+    b.box(-w / 2 + 1, 6.25 + 5.0, d / 4, 1.1, 0.16, 1.1, DSTONE);
+    // stable lean-to on the gable end, with hay and a trough
+    const sx0 = w / 2 + 2.3;
+    for (const zz of [-3.5, 0, 3.5]) b.box(sx0 + 1.8, 1.3, zz, 0.25, 2.6, 0.25, DARKWOOD, 'solid');
+    b.add(new THREE.BoxGeometry(4.6, 0.12, 8.2), 0x7a6a44, sx0, 2.9, 0, 0, 0, -0.3);
+    b.box(sx0, 0.06, 0, 4.2, 0.12, 7.6, 0x6a5a3a);
+    for (let k = 0; k < 3; k++) b.box(sx0 - 0.6, 0.4 + k * 0.5, -2.2 + k * 0.3, 1.2, 0.5, 1.0, 0xc8a850);
+    b.box(sx0 + 1.2, 0.35, 1.8, 0.6, 0.5, 2.0, WOOD); b.box(sx0 + 1.2, 0.58, 1.8, 0.45, 0.06, 1.8, 0x3a5a6a);
+    b.pop();
+  }
+
   /** shade trees and flower beds in the open ground of every town */
   private townGreenery() {
     const b = this.b, rng = new RNG(777);
@@ -533,6 +573,7 @@ export class Structures {
     const innInfo = this.cottage(inn.x, inn.z, innR, 13, 9, ROOF_RED, PLASTER, 2);
     this.doors.push({ id: 'inn_bed', name: 'The Sleeping Boar Inn', verb: 'Rent a Room', x: innInfo.front.x, y: innInfo.base, z: innInfo.front.z });
     this.sign(innInfo.front.x, innInfo.front.z, innR, 0xa03020);
+    this.innDressing(inn.x, inn.z, innR, innInfo.base);
     this.spots.rolf = { x: innInfo.front.x + Math.cos(innR) * 3, z: innInfo.front.z - Math.sin(innR) * 3, rot: innR };
     // inn tables
     for (const off of [-4.5, 4.5]) {
@@ -567,6 +608,18 @@ export class Structures {
     const elR = face(elder.x, elder.z);
     const elInfo = this.cottage(elder.x, elder.z, elR, 14, 8, ROOF_BLUE, PLASTER, 1);
     this.spots.maren = { x: elInfo.front.x + Math.sin(elR) * 1.5, z: elInfo.front.z + Math.cos(elR) * 1.5, rot: elR };
+    {
+      // the elder's hall gets a covered porch with turned posts and a bell on the gable
+      b.push(elder.x, elInfo.base, elder.z, elR);
+      for (const sx of [-4.5, -1.6, 1.6, 4.5]) { b.cyl(sx, 1.45, 6.1, 0.14, 0.17, 2.9, DARKWOOD, 8, true); b.box(sx, 0.12, 6.1, 0.45, 0.24, 0.45, STONE); b.box(sx, 2.85, 6.1, 0.4, 0.15, 0.4, DARKWOOD); }
+      b.add(new THREE.BoxGeometry(10.2, 0.14, 2.6), ROOF_BLUE, 0, 3.15, 5.0, 0.25, 0, 0);
+      b.box(0, 2.98, 6.15, 10, 0.2, 0.2, DARKWOOD);
+      b.box(0, 0.1, 5.0, 10.4, 0.2, 2.6, STONE);
+      for (const sz of [-0.4, 0.4]) b.box(-6.6, 8.4, sz, 0.16, 1.4, 0.16, DARKWOOD);
+      b.box(-6.6, 9.2, 0, 1.0, 0.14, 1.2, ROOF_BLUE);
+      b.add(new THREE.CylinderGeometry(0.12, 0.3, 0.45, 8), 0xb08a40, -6.6, 8.6, 0);
+      b.pop();
+    }
     // banners
     for (const off of [-3, 3]) {
       const bx = elInfo.front.x + Math.cos(elR) * off, bz = elInfo.front.z - Math.sin(elR) * off;
@@ -687,6 +740,32 @@ export class Structures {
     // weapon rack
     b.box(3.6, 1.2, -3.4, 1.8, 0.1, 0.3, WOOD);
     for (let i = 0; i < 4; i++) b.box(3.0 + i * 0.4, 1.2, -3.3, 0.06, 1.6, 0.04, 0xb0b4b8);
+    // the chimney climbs through the roof
+    b.box(-2.6, 6.6, -3.0, 1.2, 1.6, 1.2, STONE); b.box(-2.6, 7.45, -3.0, 1.45, 0.18, 1.45, DSTONE);
+    // a hood over the hearth
+    b.add(new THREE.CylinderGeometry(0.55, 1.4, 1.0, 4), DSTONE, -2.6, 2.3, -2.6, 0, Math.PI / 4, 0);
+    // bellows beside it
+    b.add(new THREE.BoxGeometry(0.9, 0.22, 1.3), 0x5a3a24, -0.9, 0.85, -2.6, 0, 0, 0.12);
+    b.add(new THREE.BoxGeometry(0.85, 0.08, 1.2), WOOD, -0.9, 1.0, -2.6, 0, 0, 0.3);
+    b.add(new THREE.CylinderGeometry(0.06, 0.1, 0.9, 6), 0x2a2a2c, -1.45, 0.85, -2.6, 0, 0, Math.PI / 2);
+    for (const zz of [-3.1, -2.1]) b.box(-0.9, 0.4, zz, 0.12, 0.8, 0.12, DARKWOOD);
+    // quench trough and a water barrel
+    b.box(-2.6, 0.45, -0.6, 1.6, 0.6, 0.8, DARKWOOD, 'solid'); b.box(-2.6, 0.72, -0.6, 1.4, 0.04, 0.6, 0x2a4a5a);
+    b.cyl(-4.0, 0.5, -0.4, 0.38, 0.35, 1.0, WOOD, 8); b.cyl(-4.0, 1.0, -0.4, 0.33, 0.33, 0.04, 0x2a4a5a, 8);
+    // tools hung on the back wall
+    for (let k = 0; k < 5; k++) {
+      const tx = -0.6 + k * 0.55;
+      b.box(tx, 2.1, -3.6, 0.06, 0.8, 0.05, 0x5a4030);
+      b.box(tx, 2.55, -3.6, k % 2 ? 0.35 : 0.18, 0.18, 0.08, 0x3a3a3e);
+    }
+    b.box(0.5, 2.9, -3.62, 3.2, 0.1, 0.1, DARKWOOD);
+    // a grindstone on its frame
+    b.add(new THREE.CylinderGeometry(0.45, 0.45, 0.16, 12), 0x8a8478, 3.4, 0.9, 1.6, 0, 0, Math.PI / 2);
+    for (const zz of [-0.35, 0.35]) b.box(3.4, 0.45, 1.6 + zz, 0.1, 0.9, 0.1, DARKWOOD);
+    b.box(3.4, 0.2, 1.6, 0.1, 0.1, 0.9, DARKWOOD);
+    // finished blades and a horseshoe-studded beam at the front
+    b.box(0, 3.35, 3.65, 9.2, 0.25, 0.3, DARKWOOD);
+    for (let k = 0; k < 6; k++) b.add(new THREE.TorusGeometry(0.13, 0.03, 4, 8, Math.PI * 1.4), 0x3a3a3e, -3 + k * 1.2, 3.1, 3.82, 0, 0, Math.PI * 0.8);
     b.pop();
     const fx = x + (-2.6 * Math.cos(rot) + -2.4 * Math.sin(rot)), fz = z - (-2.6 * Math.sin(rot)) + -2.4 * Math.cos(rot);
     this.flame(fx, y + 1.7, fz, 0.6);
@@ -1591,14 +1670,30 @@ export class Structures {
     b.box(0, 3.0, 0, 10, 5, 20, TIMBER, 'solid');
     for (let i = -4; i <= 4; i++) b.box(5.05, 3.0, i * 2.2, 0.25, 5, 0.3, DARK);
     for (let i = -4; i <= 4; i++) b.box(-5.05, 3.0, i * 2.2, 0.25, 5, 0.3, DARK);
+    b.push(0, 0, 0, Math.PI / 2); // the ridge runs the length of the hall
     b.roof(0, 5.5, 0, 21, 12.4, 4.6, 0x4a3a2a);
     b.roof(0, 5.75, 0, 20.4, 12.8, 4.5, SNOW);
+    b.pop();
     // carved gable posts with dragon heads
     for (const sz of [-1, 1]) {
       b.box(0, 9.2, sz * 10.4, 0.4, 3.6, 0.4, DARK);
       b.box(0, 10.8, sz * 10.9, 0.35, 0.5, 1.2, DARK);
       b.box(0, 10.5, sz * 11.4, 0.3, 0.3, 0.3, 0xd0a040, false, 0, true);
     }
+    // crossed bargeboards at the gables, ending in carved heads
+    for (const sz of [-1, 1]) for (const sx of [-1, 1]) {
+      b.add(new THREE.BoxGeometry(8.4, 0.5, 0.35), DARK, sx * 2.9, 8.0, sz * 10.6, 0, 0, -sx * 0.64);
+    }
+    // a row of painted round shields along each long wall
+    const SH = [0x8a2a20, 0x2a4a7a, 0xd0b050, 0x3a5a3a];
+    for (const sx of [-1, 1]) for (let i = -3; i <= 3; i++) {
+      b.add(new THREE.CylinderGeometry(0.6, 0.6, 0.1, 10), SH[(i + 3 + (sx > 0 ? 1 : 0)) % 4], sx * 5.2, 3.6, i * 2.2 + 1.1, 0, 0, Math.PI / 2);
+      b.add(new THREE.CylinderGeometry(0.16, 0.16, 0.16, 8), 0x6a6a70, sx * 5.26, 3.6, i * 2.2 + 1.1, 0, 0, Math.PI / 2);
+    }
+    // smoke vents on the ridge
+    for (const zz of [-5, 0, 5]) { b.box(0, 10.4, zz, 1.4, 0.6, 1.0, DARK); b.box(0, 10.8, zz, 1.8, 0.12, 1.4, SNOW); }
+    // carved door posts
+    for (const sx of [-1, 1]) { b.box(sx * 1.55, 2.2, 10.15, 0.4, 4.4, 0.3, DARK); for (let k = 0; k < 4; k++) b.box(sx * 1.55, 0.8 + k, 10.32, 0.3, 0.12, 0.06, 0xd0a040); }
     b.box(0, 2.2, 10.05, 2.6, 4, 0.2, 0x2a1a10);
     b.box(0, 4.5, 10.1, 3.4, 0.5, 0.4, DARK);
     for (const sx of [-1, 1]) b.box(sx * 2.6, 3.4, 10.1, 1.2, 3.2, 0.06, 0x2a4a7a);
@@ -2289,18 +2384,47 @@ export class Structures {
     b.box(0, 0, 0, 20, 2, 18, 0x6a6a68, 'walk');
     b.box(0, 6, -2, 16, 11, 12, 0x9a968c, 'solid');
     b.roof(0, 11.4, -2, 17, 13, 5, 0x5a2a30);
+    const KS = 0x9a968c, KD = 0x7a766e, KR = 0x5a2a30;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      b.cyl(sx * 8, 8, -2 + sz * 6, 2.2, 2.4, 16, 0x9a968c, 10, true);
-      b.cone(sx * 8, 17.6, -2 + sz * 6, 2.8, 4, 0x5a2a30, 10);
+      const tx = sx * 8, tz = -2 + sz * 6;
+      b.cyl(tx, 8, tz, 2.2, 2.5, 16, KS, 12, true);
+      b.cyl(tx, 0.6, tz, 2.7, 2.8, 1.2, KD, 12); // batter at the foot
+      b.cyl(tx, 15.7, tz, 2.75, 2.3, 0.6, KD, 12); // corbelled parapet
+      b.cyl(tx, 16.4, tz, 2.75, 2.75, 0.9, KS, 12);
+      for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; b.box(tx + Math.sin(a) * 2.65, 17.15, tz + Math.cos(a) * 2.65, 0.7, 0.7, 0.35, KS, false, a); }
+      b.cone(tx, 19.0, tz, 2.2, 4.6, KR, 12);
+      // arrow slits and a pennant
+      for (const [a, yy] of [[sx * Math.PI / 2, 6], [sz > 0 ? 0 : Math.PI, 10], [sx * Math.PI / 2 + (sz > 0 ? -0.6 : 0.6), 13]]) b.box(tx + Math.sin(a) * 2.24, yy, tz + Math.cos(a) * 2.24, 0.22, 1.2, 0.1, 0x1a1614, false, a);
+      b.box(tx, 22.2, tz, 0.08, 1.6, 0.08, 0x3a3a3c);
+      b.add(new THREE.ConeGeometry(0.35, 1.4, 3), sx > 0 ? 0xd0b050 : 0x6a1a2a, tx + 0.7, 22.6, tz, 0, 0, -Math.PI / 2, false, [1, 1, 0.1]);
     }
-    b.box(0, 2.8, 4.05, 3.2, 4.6, 0.2, 0x3a2a1a);
-    b.box(0, 5.4, 4.1, 3.8, 0.4, 0.3, 0x7a7870);
+    // the hall block: plinth, string course, a crenellated wall-walk under the roof
+    b.box(0, 0.9, -2, 16.6, 0.8, 12.6, KD);
+    b.box(0, 6.6, 4.05, 16, 0.3, 0.25, KD);
+    b.box(0, 11.0, -2, 16.8, 0.5, 12.8, KD);
+    for (let k = -7; k <= 7; k += 2) { b.box(k, 11.65, 4.3, 0.9, 0.8, 0.4, KS); b.box(k, 11.65, -8.3, 0.9, 0.8, 0.4, KS); }
+    // buttresses between the bays
+    for (const sx of [-4.4, 4.4]) b.add(new THREE.BoxGeometry(0.8, 6.5, 1.0), KD, sx, 3.25, 4.3, -0.12, 0, 0);
+    // a gate arch with a portcullis over the door
+    b.add(new THREE.TorusGeometry(1.75, 0.35, 4, 10, Math.PI), KD, 0, 4.9, 4.15);
+    for (const sx of [-1, 1]) b.box(sx * 1.75, 2.45, 4.15, 0.7, 4.9, 0.5, KD);
+    b.add(new THREE.CircleGeometry(1.45, 10, 0, Math.PI), 0x1a1410, 0, 4.9, 4.08);
+    b.box(0, 2.45, 4.08, 2.9, 4.9, 0.1, 0x1a1410);
+    for (let k = -2; k <= 2; k++) b.box(k * 0.55, 3.5, 4.2, 0.08, 4.4, 0.08, 0x2a2a2c);
+    for (const yy of [1.6, 3.0, 4.4]) b.box(0, yy, 4.2, 2.8, 0.08, 0.08, 0x2a2a2c);
+    b.box(0, 7.2, 4.2, 1.6, 1.0, 0.1, 0xd0b050); b.box(0, 7.2, 4.24, 1.2, 0.7, 0.06, 0x6a1a2a);
     for (const sx of [-1, 1]) {
       b.box(sx * 3.2, 4.8, 4.1, 1.4, 3.2, 0.08, 0x6a1a2a);
       b.box(sx * 3.2, 4.8, 4.14, 0.5, 0.5, 0.04, 0xd0b050, false, 0, true);
     }
     for (let i = 0; i < 5; i++) b.box(0, 0.95 - i * 0.22, 5.4 + i * 0.7, 6 - i * 0.2, 0.3, 0.8, 0x7a7870, 'walk');
-    for (const wx of [-5.5, 5.5]) for (const wy of [4, 8]) b.box(wx, wy, 4.05, 1, 1.6, 0.1, 0xffd890, false, 0, true);
+    for (const wx of [-5.5, 5.5]) for (const wy of [4, 8]) {
+      b.box(wx, wy, 4.05, 1, 1.6, 0.1, 0xffd890, false, 0, true);
+      b.box(wx, wy - 0.95, 4.15, 1.4, 0.18, 0.3, KD);
+      b.add(new THREE.TorusGeometry(0.55, 0.13, 4, 8, Math.PI), KD, wx, wy + 0.8, 4.12);
+      for (const sx of [-1, 1]) b.box(wx + sx * 0.62, wy, 4.12, 0.22, 1.7, 0.2, KD);
+      b.box(wx, wy, 4.12, 0.08, 1.6, 0.12, 0x2a2a2c);
+    }
     b.pop();
     b.footprint(KX, KZ, 16);
     const kf = { x: KX + Math.sin(kr) * 10, z: KZ + Math.cos(kr) * 10 };
@@ -2311,16 +2435,60 @@ export class Structures {
     const tr = face(tp.x, tp.z);
     const ty = this.h(tp.x, tp.z);
     b.push(tp.x, ty, tp.z, tr);
-    b.box(0, 0.2, 0, 12, 0.8, 14, 0x8a8a84, 'walk');
-    b.box(0, 4, -1, 9, 7, 11, 0xd8d0b8, 'solid');
-    b.roof(0, 7.4, -1, 10, 12, 3.6, 0x8a6a30);
-    b.cyl(0, 11.5, -1, 0.9, 0.9, 0.2, 0xffd040, 12, false, true);
-    for (const sx of [-1, 1]) for (const zz of [5.5, 2.5]) {
-      if (!b.model('column', sx * 3.8, 0.6, zz, 6.2, 0, 'circle')) b.cyl(sx * 3.8, 3.4, zz, 0.4, 0.45, 6.2, 0xe0d8c0, 8, true);
+    {
+      const MARB = 0xe4dcc6, MD = 0xbab09a, GOLD = 0xd0a040, TROOF = 0x8a6a30;
+      // stepped platform
+      b.box(0, 0.2, 0, 12.4, 0.8, 15, 0x8a8a84, 'walk');
+      for (let k = 0; k < 3; k++) b.box(0, 0.62 + k * 0.18, 6.9 - k * 0.45, 10.6 - k * 0.3, 0.18, 0.5, MD, 'walk');
+      // the sanctuary, with pilasters, a base and a cornice
+      b.box(0, 4.1, -2.2, 9, 6.6, 9.6, MARB, 'solid');
+      b.box(0, 1.05, -2.2, 9.3, 0.5, 9.9, MD);
+      for (const sx of [-1, 1]) for (let k = 0; k < 4; k++) b.box(sx * 4.55, 4.1, -6.2 + k * 2.6, 0.3, 6.4, 0.55, MD);
+      // tall arched windows down the sides
+      for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) {
+        const zz = -5 + k * 2.6;
+        b.box(sx * 4.52, 4.3, zz, 0.1, 2.4, 0.9, 0xffd890, false, 0, true);
+        b.add(new THREE.CylinderGeometry(0.45, 0.45, 0.1, 8, 1, false, 0, Math.PI), 0xffd890, sx * 4.52, 5.5, zz, Math.PI / 2, 0, Math.PI / 2, true);
+      }
+      // the portico: six columns with bases and capitals, an architrave and a pediment
+      for (const sx of [-3.9, -2.35, -0.8, 0.8, 2.35, 3.9]) {
+        b.box(sx, 1.15, 5.6, 0.95, 0.3, 0.95, MD);
+        b.cyl(sx, 4.0, 5.6, 0.36, 0.42, 5.4, MARB, 10, true);
+        for (let f = 0; f < 6; f++) { const a = (f / 6) * Math.PI * 2; b.box(sx + Math.sin(a) * 0.38, 4.0, 5.6 + Math.cos(a) * 0.38, 0.06, 5.2, 0.06, MD, false, a); }
+        b.box(sx, 6.85, 5.6, 1.0, 0.3, 1.0, MD);
+        b.cyl(sx, 6.65, 5.6, 0.5, 0.38, 0.2, MD, 10);
+      }
+      b.box(0, 7.3, 1.6, 9.6, 0.6, 9.4, MARB); // architrave all round the portico
+      b.box(0, 7.68, 1.6, 9.9, 0.16, 9.7, MD);
+      for (let k = -4; k <= 4; k++) b.box(k * 1.05, 7.3, 6.32, 0.3, 0.5, 0.04, MD); // triglyphs
+      // the roof with its ridge running front to back, so the pediment faces the square
+      b.push(0, 0, -0.6, Math.PI / 2);
+      b.roof(0, 7.76, 0, 14.6, 10.4, 3.0, TROOF);
+      b.pop();
+      b.add(new THREE.ConeGeometry(4.95, 2.9, 3), MARB, 0, 9.2, 6.55, 0, Math.PI, 0, false, [1, 1, 0.03]);
+      b.add(new THREE.CircleGeometry(0.75, 16), GOLD, 0, 8.6, 6.62);
+      for (let k = 0; k < 12; k++) b.add(new THREE.BoxGeometry(0.08, 0.5, 0.02), GOLD, Math.sin(k * 0.524) * 1.0, 8.6 + Math.cos(k * 0.524) * 1.0, 6.62, 0, 0, -k * 0.524);
+      // the door: bronze leaves in a moulded frame
+      b.box(0, 2.6, 2.65, 2.6, 3.6, 0.15, MD);
+      for (const sx of [-0.55, 0.55]) { b.box(sx, 2.4, 2.75, 1.0, 3.1, 0.08, 0x7a5a30); b.add(new THREE.CircleGeometry(0.22, 10), GOLD, sx, 2.6, 2.8); }
+      // a bell cupola on the ridge with the sun on top
+      b.push(0, 0, -5, 0);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(sx * 0.7, 11.3, sz * 0.7, 0.22, 1.6, 0.22, MARB);
+      b.box(0, 10.4, 0, 1.9, 0.3, 1.9, MD);
+      b.box(0, 12.2, 0, 1.9, 0.25, 1.9, MD);
+      b.add(new THREE.CylinderGeometry(0.18, 0.4, 0.55, 8), 0xb08a40, 0, 11.6, 0);
+      b.cone(0, 12.9, 0, 1.3, 1.2, TROOF, 4);
+      b.pop();
+      b.cyl(0, 14.25, -5, 0.05, 0.05, 0.6, GOLD, 5);
+      b.add(new THREE.CylinderGeometry(0.42, 0.42, 0.06, 12), 0xffd040, 0, 14.75, -5, Math.PI / 2, 0, 0, true);
+      // braziers either side of the steps
+      for (const sx of [-1, 1]) {
+        b.cyl(sx * 5.6, 0.95, 7.2, 0.18, 0.28, 1.1, 0x3a3a3c, 6);
+        b.cyl(sx * 5.6, 1.6, 7.2, 0.5, 0.25, 0.3, 0x3a3a3c, 8);
+      }
     }
-    b.box(0, 6.8, 4, 9, 0.5, 3.6, 0xd8d0b8);
-    b.box(0, 2.2, 4.55, 2.2, 3.4, 0.1, 0x5a3a20);
     b.pop();
+    for (const sx of [-1, 1]) this.flame(tp.x + Math.cos(tr) * sx * 5.6 + Math.sin(tr) * 7.2, ty + 1.95, tp.z - Math.sin(tr) * sx * 5.6 + Math.cos(tr) * 7.2, 0.45);
     b.footprint(tp.x, tp.z, 10);
     this.spots.mirelle = { x: tp.x + Math.sin(tr) * 9, z: tp.z + Math.cos(tr) * 9, rot: tr };
     this.lights.push({ x: tp.x + Math.sin(tr) * 6, y: ty + 3, z: tp.z + Math.cos(tr) * 6, color: 0xffe0a0, intensity: 2.5, dist: 14, flicker: false, night: true });
@@ -2328,11 +2496,35 @@ export class Structures {
     const ap = polar(200, 32);
     const ay = this.h(ap.x, ap.z);
     b.push(ap.x, ay, ap.z, face(ap.x, ap.z));
-    b.cyl(0, 6, 0, 4.2, 4.6, 14, 0xc8c0a8, 12, true);
-    b.cyl(0, 13.4, 0, 4.8, 4.8, 0.8, 0x8a8880, 12);
-    b.cone(0, 16.6, 0, 5, 5.6, 0x3a4a6a, 12);
-    b.box(0, 1.6, 4.3, 1.6, 3, 0.3, 0x4a3220);
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; b.box(Math.sin(a) * 4.45, 7.5, Math.cos(a) * 4.45, 0.7, 1.4, 0.2, 0xffd890, false, a, true); }
+    {
+      const AS = 0xc8c0a8, AD = 0x9a9280, BL = 0x3a4a6a;
+      b.cyl(0, 6, 0, 4.2, 4.6, 14, AS, 14, true);
+      b.cyl(0, 0.5, 0, 4.9, 5.0, 1.0, AD, 14);
+      for (const yy of [4.6, 9.4]) b.cyl(0, yy, 0, 4.45, 4.45, 0.3, AD, 14); // string courses
+      // a reading gallery: a corbelled balcony with a rail
+      b.cyl(0, 12.6, 0, 5.4, 4.4, 0.8, AD, 14);
+      b.cyl(0, 13.05, 0, 5.4, 5.4, 0.12, 0x6a5a48, 14);
+      for (let k = 0; k < 20; k++) { const a = (k / 20) * Math.PI * 2; b.box(Math.sin(a) * 5.25, 13.5, Math.cos(a) * 5.25, 0.1, 0.8, 0.1, DARKWOOD); }
+      b.cyl(0, 13.9, 0, 5.3, 5.3, 0.1, DARKWOOD, 14);
+      b.cyl(0, 15.2, 0, 3.8, 3.8, 3.0, AS, 14);
+      b.cone(0, 18.8, 0, 4.4, 4.4, BL, 14);
+      b.cone(0, 21.4, 0, 0.6, 1.4, BL, 8);
+      b.cyl(0, 22.4, 0, 0.04, 0.04, 1.2, 0x3a3a3c, 4);
+      b.add(new THREE.ConeGeometry(0.3, 1.1, 3), 0xd0b050, 0.55, 22.6, 0, 0, 0, -Math.PI / 2, false, [1, 1, 0.1]);
+      // an arched door with steps
+      b.box(0, 1.6, 4.45, 1.6, 3, 0.2, 0x4a3220);
+      b.add(new THREE.TorusGeometry(1.05, 0.22, 4, 10, Math.PI), AD, 0, 3.1, 4.5);
+      for (const sx of [-1, 1]) b.box(sx * 1.05, 1.6, 4.5, 0.4, 3.1, 0.3, AD);
+      for (let k = 0; k < 2; k++) b.box(0, 0.15 + k * 0.25, 5.2 - k * 0.35, 2.6 - k * 0.4, 0.25, 0.8, AD, 'walk');
+      // tall arched windows in two tiers
+      for (let i = 0; i < 6; i++) for (const yy of [7.2, 11.0]) {
+        const a = (i / 6) * Math.PI * 2 + (yy > 9 ? 0.52 : 0);
+        b.box(Math.sin(a) * 4.42, yy, Math.cos(a) * 4.42, 0.7, 1.6, 0.2, 0xffd890, false, a, true);
+        b.box(Math.sin(a) * 4.5, yy + 0.95, Math.cos(a) * 4.5, 0.95, 0.3, 0.25, AD, false, a);
+        b.box(Math.sin(a) * 4.5, yy - 0.9, Math.cos(a) * 4.5, 0.95, 0.15, 0.35, AD, false, a);
+      }
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; b.box(Math.sin(a) * 3.82, 15.4, Math.cos(a) * 3.82, 0.5, 1.0, 0.15, 0xffd890, false, a, true); }
+    }
     b.pop();
     b.footprint(ap.x, ap.z, 7);
     const ar = face(ap.x, ap.z);
