@@ -9,8 +9,8 @@ const hump = (t: number) => Math.sin(clamp(t, 0, 1) * Math.PI);
 const shade = (c: number, k: number) => new THREE.Color(c).multiplyScalar(k).getHex();
 
 // ===================================================================== brutes: goblins, orcs, ogres, trolls, demons, the armoured dead
-export type HeadKind = 'goblin' | 'orc' | 'ogre' | 'troll' | 'demon' | 'skull';
-export type WeaponKind = 'club' | 'greatclub' | 'axe' | 'cleaver' | 'sword' | 'greatsword' | 'dagger' | 'staff' | 'bomb' | 'mace' | 'none';
+export type HeadKind = 'goblin' | 'orc' | 'ogre' | 'troll' | 'demon' | 'skull' | 'man';
+export type WeaponKind = 'club' | 'greatclub' | 'axe' | 'cleaver' | 'sword' | 'greatsword' | 'dagger' | 'staff' | 'bomb' | 'mace' | 'macuahuitl' | 'spear' | 'none';
 
 export interface BruteSpec {
   height: number;
@@ -22,7 +22,11 @@ export interface BruteSpec {
   eyes?: number;
   hair?: number;
   armor?: number;
-  helm?: 'helm' | 'horned' | 'crown' | 'spiked' | 'hood';
+  helm?: 'helm' | 'horned' | 'crown' | 'spiked' | 'hood' | 'jaguar';
+  /** a fan of long plumes behind the head */
+  feathers?: number[];
+  /** spotted pelt over the shoulders and back */
+  spots?: boolean;
   crown?: number;
   pauldrons?: boolean;
   fur?: number;
@@ -105,6 +109,14 @@ export class BruteBeast extends Beast {
       const F: Paint = { top: S.fur, bottom: shade(S.fur, 0.6), jitter: 0.2 };
       this.put(this.chest, blob([chestW * 1.2, 0.12, 0.26], F, 0.25), 0, 0.16, -0.02);
       for (let k = 0; k < 12; k++) { const a = (k / 11 - 0.5) * 3; const t = this.put(this.chest, spike(0.06, 0.18, F, 4), Math.sin(a) * chestW * 1.1, 0.18, -Math.cos(a) * 0.18); t.rotation.set(-1.2, 0, -Math.sin(a) * 0.8); }
+    }
+
+    if (S.spots) {
+      // a jaguar pelt over the shoulders and down the back
+      const PEL: Paint = { top: 0xd8a040, bottom: 0xb07820, jitter: 0.1 };
+      this.put(this.chest, blob([chestW * 1.15, 0.1, 0.24], PEL, 0.1), 0, 0.14, -0.02);
+      this.put(this.chest, tube([[0, 0.12, -0.2], [0, -0.15, -0.26], [0, -0.45, -0.24]], [0.2, 0.22, 0.16], PEL, { squash: [1.3, 0.3], sides: 6 }));
+      for (let k = 0; k < 16; k++) { const a = k * 2.2; this.put(this.chest, blob([0.03, 0.03, 0.012], { top: 0x2a1a10 }, 0, 0), Math.sin(a) * chestW * 0.9, 0.14 - (k % 5) * 0.12, -0.27 - (k % 2) * 0.02); }
     }
 
     // ---- arms
@@ -225,6 +237,21 @@ export class BruteBeast extends Beast {
         for (const s of [-1, 1]) { const t = this.put(J, spike(0.015, 0.06, tooth, 3), s * 0.05, 0.03, 0.15); t.rotation.x = 0; }
         break;
       }
+      case 'man': {
+        this.put(H, blob([0.12, 0.14, 0.13], SK, 0.03), 0, 0.11, 0);
+        this.put(H, blob([0.11, 0.03, 0.05], { top: brow }, 0.06, 0), 0, 0.15, 0.1);
+        this.put(H, tube([[0, 0.13, 0.12], [0, 0.08, 0.15], [0, 0.06, 0.15]], [0.02, 0.026, 0.022], SK, { sides: 5 }));
+        for (const s of [-1, 1]) {
+          this.put(H, blob([0.02, 0.012, 0.01], { top: 0xf0ece0 }, 0, 0), s * 0.045, 0.12, 0.115);
+          this.put(H, blob([0.01, 0.01, 0.008], { top: S.eyes ?? 0x1a120c }, 0, 0), s * 0.045, 0.12, 0.123, S.eyes !== undefined ? this.glow(S.eyes, 1.6) : this.mat);
+          this.put(H, blob([0.015, 0.03, 0.02], SK, 0.05, 0), s * 0.12, 0.1, 0);
+          // war paint: a bar across the eyes
+          this.put(H, blob([0.05, 0.012, 0.01], { top: 0x1a1414 }, 0, 0), s * 0.05, 0.1, 0.118);
+        }
+        this.put(J, blob([0.09, 0.04, 0.08], SK, 0.04, 0), 0, 0.0, 0.05);
+        if (S.hair !== undefined && !S.helm) this.put(H, blob([0.13, 0.1, 0.13], { top: S.hair }, 0.12), 0, 0.17, -0.03);
+        break;
+      }
       case 'skull': {
         const BN: Paint = { top: S.skin, bottom: shade(S.skin, 0.7), jitter: 0.06 };
         this.put(H, blob([0.12, 0.13, 0.135], BN, 0.04), 0, 0.12, 0);
@@ -253,6 +280,27 @@ export class BruteBeast extends Beast {
       const HD: Paint = { top: S.cloth, bottom: shade(S.cloth, 0.6), jitter: 0.1 };
       this.put(H, blob([0.18, 0.17, 0.18], HD, 0.08), 0, 0.14, -0.04);
       this.put(H, tube([[0, 0.24, -0.08], [0, 0.32, -0.2], [0, 0.22, -0.32]], [0.07, 0.05, 0.01], HD, { sides: 5 }));
+    }
+    if (S.helm === 'jaguar') {
+      // the jaguar's own head worn as a helm: the face looks out from between its jaws
+      const PEL: Paint = { top: 0xd8a040, bottom: 0xb07820, jitter: 0.1 };
+      this.put(H, blob([0.16, 0.12, 0.17], PEL, 0.05), 0, 0.2, -0.02);
+      this.put(H, tube([[0, 0.24, 0.08], [0, 0.22, 0.2], [0, 0.18, 0.27]], [0.12, 0.1, 0.07], PEL, { squash: [1.1, 0.7], sides: 7 })); // the muzzle over the brow
+      this.put(H, blob([0.03, 0.02, 0.02], { top: 0x2a1a14 }, 0, 0), 0, 0.2, 0.33);
+      for (const s of [-1, 1]) {
+        this.put(H, blob([0.04, 0.05, 0.02], PEL, 0.05, 0), s * 0.11, 0.31, -0.02);
+        this.put(H, blob([0.02, 0.012, 0.01], { top: 0xe8c040 }, 0, 0), s * 0.07, 0.27, 0.2, this.glow(0xe8c040, 0.6));
+        const f = this.put(H, spike(0.014, 0.07, { top: 0xf0e8d0 }, 3), s * 0.06, 0.13, 0.25); f.rotation.x = Math.PI;
+        this.put(H, blob([0.06, 0.14, 0.04], PEL, 0.08, 0), s * 0.15, 0.04, -0.02); // pelt down the cheeks
+      }
+      for (let k = 0; k < 10; k++) { const a = k * 2.4; this.put(H, blob([0.022, 0.02, 0.012], { top: 0x2a1a10 }, 0, 0), Math.sin(a) * 0.12, 0.26 + (k % 3) * 0.02, Math.cos(a) * 0.1 - 0.04); }
+    }
+    if (S.feathers) {
+      const n = S.feathers.length * 3;
+      for (let k = 0; k < n; k++) {
+        const a = (k / (n - 1) - 0.5) * 2.2, c = S.feathers[k % S.feathers.length], L = 0.4 + (1 - Math.abs(a) / 1.1) * 0.25;
+        this.put(H, tube([[0, 0, 0], [Math.sin(a) * L * 0.5, Math.cos(a) * L * 0.55, -0.06], [Math.sin(a) * L, Math.cos(a) * L, -0.12]], [0.02, 0.04, 0.006], { top: c, bottom: shade(c, 0.6), tip: 0xf0e8d0, tipFrom: 0.85 }, { squash: [1, 0.2], sides: 5 }), 0, 0.22, -0.1);
+      }
     }
     if (S.helm === 'crown') {
       const CR: Paint = { top: S.crown ?? 0xd8b040, bottom: shade(S.crown ?? 0xd8b040, 0.6) };
@@ -308,6 +356,17 @@ export class BruteBeast extends Beast {
         this.put(W, tube([[0, -0.7, 0], [0, 0.2, 0.01], [0, 0.95, 0]], [0.025, 0.03, 0.028], WOOD, { sides: 5, lumps: 0.15 }));
         for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2; this.put(W, tube([[0, 0.9, 0], [Math.sin(a) * 0.06, 1.0, Math.cos(a) * 0.06], [Math.sin(a) * 0.03, 1.12, Math.cos(a) * 0.03]], [0.018, 0.014, 0.004], WOOD, { sides: 4 })); }
         this.put(W, blob([0.06, 0.06, 0.06], { top: S.glow ?? 0x9a60ff }, 0, 1), 0, 1.03, 0, this.glow(S.glow ?? 0x9a60ff, 2));
+        break;
+      case 'macuahuitl':
+        // a flat wooden club edged with obsidian blades
+        grip();
+        this.put(W, tube([[0, 0.1, 0], [0, 0.5, 0], [0, 0.85, 0]], [0.06, 0.08, 0.07], WOOD, { squash: [0.25, 1], sides: 5 }));
+        for (let k = 0; k < 6; k++) for (const s of [-1, 1]) { const b = this.put(W, spike(0.03, 0.07, { top: 0x1a1a22, bottom: 0x2a2a3a }, 3), 0, 0.22 + k * 0.11, s * 0.075); b.rotation.x = s * Math.PI / 2; }
+        break;
+      case 'spear':
+        this.put(W, tube([[0, -0.9, 0], [0, 0.2, 0], [0, 1.0, 0]], [0.022, 0.024, 0.022], WOOD, { sides: 5 }));
+        this.put(W, tube([[0, 1.0, 0], [0, 1.12, 0], [0, 1.28, 0]], [0.05, 0.045, 0.003], { top: 0x1a1a22, bottom: 0x3a3a4a }, { squash: [1, 0.25], sides: 4 }));
+        for (let k = 0; k < 3; k++) this.put(W, tube([[0, 0.98, 0], [0.04 * (k - 1), 0.85, 0.02], [0.06 * (k - 1), 0.75, 0.03]], [0.012, 0.015, 0.004], { top: [0x2a8a4a, 0xc83a2a, 0x2a6ac8][k] }, { sides: 4 }));
         break;
       case 'bomb':
         W.rotation.x = 0.4;
@@ -561,6 +620,10 @@ export const BRUTES: Record<string, BruteSpec> = {
   pale_king: { height: 2.8, head: 'skull', skin: BONE, cloth: 0xe8d890, bones: true, weapon: 'greatsword', armor: 0xd8c070, pauldrons: true, helm: 'crown', crown: 0xf0c840, glow: 0xffe080, eyes: 0xffe080, hunch: 0.05 },
   frost_wight: { height: 2.0, head: 'skull', skin: 0xc8d8e4, cloth: 0x4a6a8a, bones: true, weapon: 'sword', glow: 0x80d0ff, armor: 0x7a90a8, helm: 'horned', eyes: 0x60d0ff, hunch: 0.2 },
   rime_king: { height: 2.9, head: 'skull', skin: 0xd0e0ec, cloth: 0x2a4a6a, bones: true, weapon: 'greatsword', glow: 0x80d0ff, armor: 0x6a88a8, pauldrons: true, helm: 'crown', crown: 0xb8e0ff, eyes: 0x60d0ff, fur: 0xe0eaf0, hunch: 0.05 },
+  jaguar_warrior: { height: 1.9, head: 'man', skin: 0xa8704a, cloth: 0xe8e0c8, shoulders: 1.05, belly: 0.1, limbs: 1.0, headSize: 1.0, weapon: 'macuahuitl', helm: 'jaguar', spots: true, shield: 0xd8c090, feathers: [0x2a9a5a, 0xc83a2a], hunch: 0.05 },
+  eagle_warrior: { height: 1.85, head: 'man', skin: 0xa06a48, cloth: 0xe8e0c8, shoulders: 1.0, belly: 0.05, limbs: 0.95, headSize: 1.0, weapon: 'spear', fur: 0x6a4a2a, feathers: [0x6a4a2a, 0xf0ece0, 0x2a2a2a], hair: 0x1a1410, hunch: 0.05 },
+  balam: { height: 2.5, head: 'man', skin: 0x9a6440, cloth: 0x1a1a1a, shoulders: 1.25, belly: 0.1, limbs: 1.2, headSize: 0.95, weapon: 'macuahuitl', helm: 'jaguar', spots: true, armor: 0xc89a30, pauldrons: true, feathers: [0x2a9a5a, 0x2a6ac8, 0xe8c030, 0xc83a2a], eyes: 0xffd040, hunch: 0.05 },
+  star_demon: { height: 2.0, head: 'skull', skin: 0xd8dcf0, cloth: 0x1a1a3a, bones: true, weapon: 'dagger', glow: 0x9ab8ff, helm: 'crown', crown: 0x3a3a6a, feathers: [0x1a1a3a, 0x9ab8ff], eyes: 0xb0c8ff, hunch: 0.25 },
   imp: { height: 1.3, head: 'demon', skin: 0xb03a22, cloth: 0x2a1410, shoulders: 0.8, belly: 0.15, legs: 0.8, arms: 1.0, limbs: 0.75, headSize: 1.35, hunch: 0.2, eyes: 0xffd040, wings: 0x6a1a12, hover: 0.55 },
   zombie: { height: 1.8, head: 'skull', skin: 0x8a9a74, cloth: 0x4a4436, shoulders: 0.95, belly: 0.15, limbs: 0.85, arms: 1.1, hunch: 0.45, eyes: 0xd0ff60 },
   bone_colossus: { height: 5.0, head: 'skull', skin: 0xe8dcc0, cloth: 0x4a3a2a, bones: true, shoulders: 1.4, limbs: 1.6, arms: 1.2, headSize: 1.2, weapon: 'greatclub', eyes: 0xff5020, hunch: 0.25 },

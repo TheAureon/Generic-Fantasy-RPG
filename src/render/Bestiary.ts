@@ -1,4 +1,4 @@
-import { Beast, DrakeBeast, SerpentBeast, WerewolfBeast, LeshyBeast, HydraBeast, OniBeast, LanternBeast, FenghuangBeast, GriffinBeast, type BeastKind } from './Beasts';
+import { Beast, DrakeBeast, SerpentBeast, WerewolfBeast, LeshyBeast, HydraBeast, OniBeast, LanternBeast, FenghuangBeast, GriffinBeast, CatBeast, PlumedSerpentBeast, type BeastKind } from './Beasts';
 import { BruteBeast, WraithBeast, BRUTES, WRAITHS } from './Folk';
 
 export { Beast };
@@ -27,5 +27,8 @@ export function makeBeast(kind: BeastKind, scale = 1, tint?: number): Beast {
     case 'lantern': return new LanternBeast(scale);
     case 'fenghuang': return new FenghuangBeast(scale);
     case 'griffin': return new GriffinBeast(scale);
+    case 'jaguar': return new CatBeast(tint === 0x1a1a1e ? { fur: 0x2c2a34, belly: 0x3a3842, spots: 0x111014, eyes: 0x60ff90, seed: 5153 } : { fur: 0xd8a040, belly: 0xf0e0c0, spots: 0x2a1a10, eyes: 0xe8d040 }, scale);
+    case 'ahuizotl': return new CatBeast({ fur: tint ?? 0x3a5560, belly: 0x6a7a78, eyes: 0x60e0ff, tailHand: true, length: 0.8, seed: 5252 }, scale);
+    case 'plumed': return new PlumedSerpentBeast(scale);
   }
 }

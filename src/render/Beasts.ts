@@ -7,7 +7,7 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 /** a hump: 0 at 0 and 1, 1 in the middle */
 const hump = (t: number) => Math.sin(clamp(t, 0, 1) * Math.PI);
 
-export type BeastKind = 'werewolf' | 'leshy' | 'hydra' | 'oni' | 'lantern' | 'fenghuang' | 'griffin';
+export type BeastKind = 'werewolf' | 'leshy' | 'hydra' | 'oni' | 'lantern' | 'fenghuang' | 'griffin' | 'jaguar' | 'ahuizotl' | 'plumed';
 
 /**
  * Creatures sculpted and animated in code. Every body is a tree of joints carrying sculpted parts;
@@ -941,8 +941,8 @@ export class DrakeBeast extends Beast {
 
 // ===================================================================== serpents
 export class SerpentBeast extends Beast {
-  private segs: THREE.Group[] = []; private head: THREE.Group; private jaw: THREE.Group; private frill: THREE.Group;
-  constructor(scale = 1, scales = 0x4a6a2e, belly = 0xc8c080, crest = 0xb83a2a, eyes = 0xffe020) {
+  protected segs: THREE.Group[] = []; protected head: THREE.Group; protected jaw: THREE.Group; protected frill: THREE.Group;
+  constructor(scale = 1, scales = 0x4a6a2e, belly = 0xc8c080, crest = 0xb83a2a, eyes = 0xffe020, noFinish = false) {
     super(1717, scale);
     const SC: Paint = { top: scales, bottom: belly, jitter: 0.12 };
     const DK: Paint = { top: new THREE.Color(scales).multiplyScalar(0.55).getHex(), bottom: scales };
@@ -983,7 +983,7 @@ export class SerpentBeast extends Beast {
       tips.push(tip);
     }
     this.membrane(this.frill, [[0, 0, 0], ...tips], crest, 0xf0a040);
-    this.finish(1.6);
+    if (!noFinish) this.finish(1.6);
   }
 
   protected pose(s: AnimState) {
@@ -1019,5 +1019,159 @@ export class SerpentBeast extends Beast {
     this.segs[0].position.y = 0.9 - k * 0.7;
     this.head.position.y = 0.95 - k * 0.8;
     this.body.rotation.z = k * 1.3;
+  }
+}
+
+// ===================================================================== great cats
+export interface CatSpec {
+  fur: number; belly: number; spots?: number; eyes: number;
+  /** the ahuizotl: sleek, wet-dark, with a little hand at the tip of its tail */
+  tailHand?: boolean;
+  length?: number;
+  seed?: number;
+}
+
+export class CatBeast extends Beast {
+  private torso: THREE.Group; private neck: THREE.Group; private head: THREE.Group; private jaw: THREE.Group;
+  private legs: THREE.Group[][] = []; private tail: THREE.Group[] = []; private hand: THREE.Group | null = null;
+  constructor(public spec: CatSpec, scale = 1) {
+    super(spec.seed ?? 5151, scale);
+    const S = spec, L = S.length ?? 1;
+    const F: Paint = { top: S.fur, bottom: S.belly, jitter: 0.08 };
+    const claw: Paint = { top: 0xe8e0d0, bottom: 0x8a8070 };
+    this.stride = 2.2;
+    this.torso = this.J(this.body, 0, 0.62, 0);
+    this.put(this.torso, tube([[0, 0.02, -0.62 * L], [0, 0.07, -0.12], [0, 0.06, 0.38 * L], [0, 0.0, 0.56 * L]], [0.2, 0.29, 0.31, 0.28, 0.2], F, { squash: [0.85, 1.0], sides: 10, lumps: 0.03 }));
+    if (S.spots !== undefined) {
+      // rosettes along the flanks and back
+      for (let k = 0; k < 70; k++) {
+        const z = -0.58 * L + (k % 14) / 13 * 1.1 * L, a = (Math.floor(k / 14) - 2) * 0.55 + Math.sin(k * 3.1) * 0.2;
+        const r = 0.27 * Math.sin(((z / L + 0.62) / 1.24) * Math.PI) + 0.06;
+        const sp = this.put(this.torso, blob([0.05, 0.042, 0.014], { top: S.spots }, 0, 0), Math.sin(a) * r * 0.86, 0.06 + Math.cos(a) * r * 1.0, z);
+        sp.lookAt(sp.position.x * 3, sp.position.y * 3 - 0.1, z);
+      }
+    }
+    // legs: long and loose, big soft paws
+    const leg = (o: V3, front: boolean) => {
+      const Lg = this.limb(this.torso, o, front ? [[0, -0.26, 0.04], [0, -0.26, -0.02]] : [[0, -0.22, -0.1], [0, -0.22, 0.09], [0, -0.1, -0.02]], front ? [0.14, 0.1, 0.075] : [0.16, 0.11, 0.08, 0.065], F, 0.04, 7);
+      const ft = Lg[Lg.length - 1];
+      this.put(ft, blob([0.075, 0.045, 0.1], F, 0.05, 0), 0, -0.02, 0.04);
+      if (front) for (const x of [-0.04, 0, 0.04]) this.put(ft, spike(0.012, 0.05, claw, 3), x, -0.02, 0.13).rotation.x = 1.5;
+      return Lg;
+    };
+    for (const sd of [-1, 1]) { this.legs.push(leg([sd * 0.17, -0.1, 0.38 * L], true)); this.legs.push(leg([sd * 0.17, -0.06, -0.5 * L], false)); }
+    // neck and head
+    this.neck = this.J(this.torso, 0, 0.06, 0.56 * L);
+    this.put(this.neck, tube([[0, 0, 0], [0, 0.06, 0.1], [0, 0.1, 0.18]], [0.17, 0.14, 0.12], F, { sides: 8 }));
+    this.head = this.J(this.neck, 0, 0.1, 0.22);
+    this.head.add(this.headSlot);
+    if (S.tailHand) {
+      // a dog-like, sleek otter head with small round ears
+      this.put(this.head, blob([0.12, 0.1, 0.14], F, 0.04), 0, 0.02, 0);
+      this.put(this.head, tube([[0, 0.0, 0.08], [0, -0.02, 0.2], [0, -0.04, 0.27]], [0.08, 0.06, 0.035], F, { squash: [1, 0.8], sides: 7 }));
+      for (const sd of [-1, 1]) this.put(this.head, blob([0.03, 0.035, 0.015], F, 0.05, 0), sd * 0.09, 0.1, -0.04);
+    } else {
+      this.put(this.head, blob([0.15, 0.13, 0.15], F, 0.04), 0, 0.03, 0);
+      this.put(this.head, blob([0.1, 0.07, 0.08], { top: S.belly, bottom: S.fur }, 0.03, 0), 0, -0.03, 0.12); // muzzle
+      for (const sd of [-1, 1]) { const e = this.put(this.head, spike(0.05, 0.08, { top: S.fur, tip: 0x1a1410 }, 4), sd * 0.1, 0.13, -0.03); e.rotation.set(-0.2, 0, -sd * 0.35); }
+      if (S.spots !== undefined) for (let k = 0; k < 8; k++) this.put(this.head, blob([0.018, 0.016, 0.008], { top: S.spots }, 0, 0), Math.sin(k * 2.3) * 0.1, 0.1 + (k % 3) * 0.02, 0.06 - (k % 4) * 0.04);
+    }
+    this.put(this.head, blob([0.025, 0.018, 0.015], { top: 0x2a1a14 }, 0, 0), 0, 0.0, S.tailHand ? 0.29 : 0.2); // nose
+    for (const sd of [-1, 1]) this.put(this.head, blob([0.03, 0.022, 0.012], { top: S.eyes }, 0, 0), sd * 0.07, 0.06, S.tailHand ? 0.1 : 0.125, this.glow(S.eyes, 1.6));
+    this.jaw = this.J(this.head, 0, -0.06, 0.06);
+    this.put(this.jaw, tube([[0, 0, 0], [0, -0.015, 0.08], [0, -0.02, S.tailHand ? 0.18 : 0.12]], [0.07, 0.055, 0.03], { top: S.belly }, { squash: [1, 0.5], sides: 6 }));
+    for (const sd of [-1, 1]) { const f = this.put(this.head, spike(0.012, 0.06, { top: 0xf4eee0 }, 3), sd * 0.04, -0.05, S.tailHand ? 0.22 : 0.16); f.rotation.x = Math.PI; }
+    // the tail: a long chain that curls and flicks
+    let j = this.J(this.torso, 0, 0.06, -0.66 * L);
+    const n = S.tailHand ? 7 : 6;
+    for (let i = 0; i < n; i++) {
+      const r0 = 0.06 - i * 0.006, r1 = 0.06 - (i + 1) * 0.006;
+      this.put(j, tube([[0, 0, 0], [0, -0.02, -0.08], [0, -0.03, -0.16]], [r0, (r0 + r1) / 2, r1], { top: i === n - 1 && !S.tailHand ? 0x1a1410 : S.fur, bottom: S.belly }, { sides: 6 }));
+      j = this.J(j, 0, -0.03, -0.16);
+      this.tail.push(j);
+    }
+    if (S.tailHand) {
+      // the hand: a small grasping human hand at the end of the tail
+      const H = this.hand = this.J(j, 0, 0, -0.03);
+      const SKN: Paint = { top: 0x8a6a5a, bottom: 0x5a4038 };
+      this.put(H, blob([0.05, 0.02, 0.05], SKN, 0.05, 0), 0, 0, -0.03);
+      for (let k = 0; k < 4; k++) this.put(H, tube([[0, 0, 0], [0, -0.01, -0.05], [0, -0.03, -0.09]], [0.012, 0.01, 0.006], SKN, { sides: 4 }), (k - 1.5) * 0.024, 0, -0.06);
+      this.put(H, tube([[0, 0, 0], [0.04, -0.01, -0.02], [0.07, -0.02, -0.03]], [0.012, 0.01, 0.006], SKN, { sides: 4 }), 0.04, 0, -0.03);
+    }
+    this.finish(S.tailHand ? 0.95 : 1.15);
+  }
+
+  protected pose(s: AnimState) {
+    const t = this.t, a = clamp(s.speed / 7, 0, 1), ph = this.phase;
+    const run = clamp((s.speed - 3) / 4, 0, 1);
+    this.torso.position.y = 0.62 + Math.abs(Math.sin(ph)) * 0.04 * a - run * 0.04;
+    this.torso.rotation.set(Math.sin(ph * 2) * 0.05 * run, 0, Math.sin(ph) * 0.03 * a);
+    this.legs.forEach((L, i) => {
+      // a gallop pairs the fronts and the hinds; a walk alternates diagonals
+      const front = i % 2 === 0, side = i < 2 ? 0 : 1;
+      const p = ph + (run > 0.5 ? (front ? 0 : Math.PI * 0.8) + side * 0.4 : side * Math.PI + (front ? 0 : Math.PI / 2));
+      L[0].rotation.x = -Math.sin(p) * (0.45 + run * 0.35) * a;
+      L[1].rotation.x = (front ? -1 : 1) * Math.max(0, Math.sin(p + 1.2)) * 0.7 * a;
+    });
+    this.neck.rotation.x = 0.1 + Math.sin(t * 1.1) * 0.03 + run * 0.15;
+    this.head.rotation.set(-0.1 - run * 0.1, Math.sin(t * 0.5) * 0.3 * (1 - a), 0);
+    this.jaw.rotation.x = Math.max(0, Math.sin(t * 0.6)) ** 12 * 0.4;
+    this.tail.forEach((j, i) => j.rotation.set((i === 0 ? -0.5 : 0.25) + Math.sin(t * 1.4 - i * 0.5) * 0.08, Math.sin(t * 1.8 - i * 0.6) * (0.2 + i * 0.03), 0));
+    if (this.hand) { this.hand.rotation.x = Math.sin(t * 3) * 0.3; this.hand.children.forEach((c, k) => { if (k > 0) c.rotation.x = Math.max(0, Math.sin(t * 2.5 + k)) * 0.6; }); }
+    if (s.attack >= 0) {
+      const tt = clamp(s.attack, 0, 1);
+      const crouch = tt < 0.35 ? smooth(tt / 0.35) : 1 - smooth((tt - 0.35) / 0.65);
+      const lunge = tt > 0.35 ? hump((tt - 0.35) / 0.65) : 0;
+      this.torso.rotation.x += -0.2 * lunge + 0.15 * crouch;
+      this.torso.position.y -= 0.08 * crouch;
+      this.legs[0][0].rotation.x = -1.3 * lunge; this.legs[2][0].rotation.x = -1.3 * lunge;
+      this.jaw.rotation.x = 0.8 * Math.max(crouch, lunge);
+      this.head.rotation.x -= 0.2 * lunge;
+    }
+    if (s.airborne) { this.legs.forEach((L, i) => { L[0].rotation.x = i % 2 === 0 ? -1.2 : 1.0; L[1].rotation.x = 0; }); }
+    if (s.stagger > 0) this.torso.rotation.x -= s.stagger * 0.3;
+  }
+}
+
+/** a great serpent with feathered wings, a plumed ruff and a crest of long quills */
+export class PlumedSerpentBeast extends SerpentBeast {
+  private wings: { sh: THREE.Group; el: THREE.Group }[] = [];
+  private ruff: THREE.Group;
+  constructor(scale = 1) {
+    super(scale, 0x2a8a6a, 0xe8d080, 0x2ab0a0, 0xffd040, true);
+    const GREEN: Paint = { top: 0x2a9a5a, bottom: 0x1a6a8a, tip: 0xe8c030, tipFrom: 0.75, jitter: 0.1 };
+    const RED: Paint = { top: 0xc83a2a, bottom: 0xe88a30, tip: 0x30c0a0, tipFrom: 0.7 };
+    // a ruff of long feathers fanned behind the head
+    this.ruff = this.J(this.head, 0, 0.05, -0.05);
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2, L = 0.4 + (k % 2) * 0.12;
+      this.put(this.ruff, tube([[0, 0, 0], [Math.sin(a) * L * 0.5, Math.cos(a) * L * 0.5, -0.12], [Math.sin(a) * L, Math.cos(a) * L, -0.3]], [0.03, 0.045, 0.006], k % 3 === 0 ? RED : GREEN, { squash: [1, 0.2], sides: 5 }));
+    }
+    // feather tufts down the length of the body
+    this.segs.forEach((g, i) => {
+      if (i < 2 || i > 10) return;
+      for (const sd of [-1, 1]) { const t = this.put(g, tube([[0, 0, 0], [sd * 0.12, 0.08, -0.1], [sd * 0.2, 0.04, -0.28]], [0.025, 0.035, 0.005], GREEN, { squash: [1, 0.2], sides: 4 }), sd * 0.12, 0.1, -0.2); t.rotation.z = sd * 0.2; }
+    });
+    // two great feathered wings behind the neck
+    for (const sd of [-1, 1]) {
+      const w = this.wing(this.segs[1], sd, 2.4, GREEN, 0xe8c030);
+      w.sh.position.set(sd * 0.18, 0.12, -0.2);
+      this.wings.push(w);
+    }
+    this.finish(1.8);
+  }
+
+  protected override pose(s: AnimState) {
+    super.pose(s);
+    const t = this.t, fly = s.airborne ? 1 : 0;
+    const f = Math.sin(t * (fly ? 1.5 : 0.4) * Math.PI * 2);
+    this.wings.forEach((w, i) => {
+      const sd = i ? 1 : -1;
+      if (fly) { w.sh.rotation.set(0.1, 0, sd * (f * 0.8 + 0.1)); w.el.rotation.set(0, 0, sd * Math.max(0, -f) * 0.5); }
+      else { w.sh.rotation.set(0.3, sd * 0.7, sd * (0.5 + f * 0.05)); w.el.rotation.set(0, sd * 1.4, sd * 0.2); }
+    });
+    if (fly) this.segs.forEach((g, i) => { if (i > 0) g.rotation.x = 0.04 * Math.sin(t * 2 - i * 0.5); });
+    this.ruff.rotation.z = Math.sin(t * 0.8) * 0.1;
+    this.ruff.scale.setScalar(s.attack >= 0 || s.cast >= 0 ? 1.25 : 1);
   }
 }

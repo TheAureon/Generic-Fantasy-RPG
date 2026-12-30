@@ -476,6 +476,60 @@ export const QUESTS: Record<string, QuestDef> = {
       100: { text: 'The qilin blessed you.' },
     },
   },
+  westvoyage: {
+    id: 'westvoyage', name: 'Beyond the Western Sea', giver: 'captain_ysra', kind: 'side',
+    summary: 'Captain Ysra sometimes sails west, past where the charts go blank, to a jungle coast called the Sunscale Coast.',
+    stages: {
+      10: { text: 'Sail west with Captain Ysra to the Sunscale Coast.', marker: npc('captain_ysra') },
+      20: { text: 'Find Itza, the elder of Tecalli.', marker: npc('itza') },
+      100: { text: 'You have reached the Sunscale Coast.' },
+    },
+  },
+  ixcoatl: {
+    id: 'ixcoatl', name: 'The Feathered Storm', giver: 'itza', kind: 'side',
+    summary: 'Ixcoatl, the plumed serpent who guarded the Pyramid of the Sun, was burned by a fallen star and now rains fire on anyone who climbs the steps.',
+    stages: {
+      10: { text: 'Climb the Pyramid of the Sun and defeat Ixcoatl when it lands on the summit.', marker: (g) => g.enemyPos('ixcoatl') ?? g.coast.marks.pyramid },
+      20: { text: 'Return to Elder Itza in Tecalli.', marker: npc('itza') },
+      100: { text: 'The rains have come back to the Sunscale Coast.' },
+    },
+  },
+  balam: {
+    id: 'balam', name: 'Claws of Balam', giver: 'nakum', kind: 'side',
+    summary: 'Balam, lord of the jaguar knights, drank from a fallen star and thinks he is a god. His knights and his cats follow him.',
+    stages: {
+      10: { text: 'Kill Balam at the Jaguar Lodge, east of Tecalli.', marker: (g) => g.enemyPos('balam') ?? g.coast.marks.lodge },
+      20: { text: 'Tell Nakum that Balam is dead.', marker: npc('nakum') },
+      100: { text: 'Balam is free of the star.' },
+    },
+  },
+  cenote: {
+    id: 'cenote', name: 'The Drowned Well', giver: 'ixel', kind: 'side',
+    summary: 'An old ahuizotl, big as a bull, lives in the cenote west of Tecalli with its brood. It took Ixel\'s brother.',
+    stages: {
+      10: { text: 'Kill the Old Ahuizotl at the Drowned Cenote.', marker: (g) => g.enemyPos('old_ahuizotl') ?? g.coast.marks.cenote },
+      20: { text: 'Return to Ixel on the beach.', marker: npc('ixel') },
+      100: { text: 'The cenote is safe again.' },
+    },
+  },
+  starfall: {
+    id: 'starfall', name: 'When Stars Fall', giver: 'chimal', kind: 'side',
+    summary: 'Star demons climb out of fallen stars around the old watch-tower in the north-west, and walk only at night.',
+    stages: {
+      10: { text: 'Destroy star demons around the Star-Watchers\' Tower. They walk at night', marker: (g) => g.coast.marks.observatory },
+      20: { text: 'Return to Chimal in Tecalli.', marker: npc('chimal') },
+      100: { text: 'Chimal is back at his tower.' },
+    },
+  },
+  cacao: {
+    id: 'cacao', name: 'Bitter Harvest', giver: 'tlali', kind: 'misc',
+    summary: 'Jaguars prowl Tlali\'s cacao grove and her pickers will not go in.',
+    stages: {
+      10: { text: 'Kill jaguars in the jungle', marker: (g) => g.coast.marks.cacao },
+      20: { text: 'Return to Tlali at the cacao grove.', marker: npc('tlali') },
+      100: { text: 'The cacao harvest is in.' },
+    },
+  },
   hydra: {
     id: 'hydra', name: 'Heads You Lose', giver: 'ilsa', kind: 'side',
     summary: 'Ilsa\'s herb-gatherers have stopped going to Mirefen Bog. Something with many heads lives in the drowned hollow past Morwen\'s hut, and it grows two back for every one you cut.',
@@ -525,6 +579,8 @@ const KILL_COUNTS: [string, EnemyType[], number, string][] = [
   ['ogres', ['ogre'], 2, 'Hill ogres slain'],
   ['cellar', ['giant_rat'], 10, 'Giant rats slain'],
   ['heretics', ['hedge_priest'], 3, 'Hedge-priests slain'],
+  ['starfall', ['star_demon'], 5, 'Star demons destroyed'],
+  ['cacao', ['jaguar', 'shadow_jaguar'], 4, 'Jaguars slain'],
 ];
 
 export const TOTAL_CRYSTALS = 15;
@@ -545,6 +601,9 @@ export function questEvent(g: Game, ev: QuestEvent) {
       if (ev.unique === 'akaoni') { if (q.stage('oniraid') === 0) q.start('oniraid'); if (q.stage('oniraid') === 10) q.set('oniraid', 20); }
       if (ev.unique === 'kumiho') { if (q.stage('kumiho') === 0) q.start('kumiho'); if (q.stage('kumiho') === 10) q.set('kumiho', 20); }
       if (ev.unique === 'fenghuang') { if (q.stage('fenghuang') === 0) q.start('fenghuang'); if (q.stage('fenghuang') === 10) q.set('fenghuang', 20); }
+      if (ev.unique === 'ixcoatl') { if (q.stage('ixcoatl') === 0) q.start('ixcoatl'); if (q.stage('ixcoatl') === 10) q.set('ixcoatl', 20); }
+      if (ev.unique === 'balam') { if (q.stage('balam') === 0) q.start('balam'); if (q.stage('balam') === 10) q.set('balam', 20); }
+      if (ev.unique === 'old_ahuizotl') { if (q.stage('cenote') === 0) q.start('cenote'); if (q.stage('cenote') === 10) q.set('cenote', 20); }
       if (ev.unique === 'hydra') { if (q.stage('hydra') === 0) q.start('hydra'); if (q.stage('hydra') === 10) q.set('hydra', 20); }
       if (ev.unique === 'frostjaw') {
         if (q.stage('troll') === 0) q.start('troll');
@@ -649,6 +708,7 @@ export function questEvent(g: Game, ev: QuestEvent) {
     }
     case 'location': {
       if (ev.id === 'isles_arrive' && q.stage('voyage') === 10) q.set('voyage', 20);
+      if (ev.id === 'coast_arrive' && q.stage('westvoyage') === 10) q.set('westvoyage', 20);
       if (ev.id === 'qilin_bow') { if (q.stage('qilin') === 0) q.start('qilin'); q.complete('qilin', { xp: 250, items: [['jade', 2]] }); }
       if (ev.id.startsWith('arena_win_')) {
         const n = Number(ev.id.slice(10));

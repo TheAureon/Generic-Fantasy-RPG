@@ -212,7 +212,7 @@ export class Enemy extends Actor {
         const c = this.alerted ? pl.pos : this.home;
         target.set(c.x + Math.cos(F.angle) * 34, Math.max(ground, this.gy(c.x, c.z)) + 24, c.z + Math.sin(F.angle) * 34);
         if (this.alerted && F.t <= 0) { F.mode = 'swoop'; F.t = 6; }
-        if (this.alerted && F.breath <= 0 && distP < 55 && this.def.id !== 'griffin') { F.breath = 4.5; if (this.def.id === 'storm_drake') this.callLightning(); else this.breathFire(); }
+        if (this.alerted && F.breath <= 0 && distP < 55 && this.def.id !== 'griffin') { F.breath = 4.5; if (this.def.id === 'storm_drake' || this.def.id === 'plumed_serpent') this.callLightning(); else this.breathFire(); }
         break;
       }
       case 'swoop':
@@ -1100,6 +1100,9 @@ export class Enemy extends Actor {
       akaoni: 'Akaoni bellows, and the camp answers!',
       fenghuang: 'The Fenghuang\'s feathers blaze white-hot!',
       deep_maw: 'The Maw roars, and the tunnels answer!',
+      balam: 'Balam roars, and the jungle answers!',
+      old_ahuizotl: 'The Old Ahuizotl calls its brood from the water!',
+      plumed_serpent: 'Ixcoatl spreads its wings and the sky darkens!',
     };
     if (P2[id]) g.notify(P2[id], 'warn');
     if (id === 'moonhound' || id === 'greymaw') g.audio.play('howl', this.volume() + 0.3);
@@ -1113,6 +1116,9 @@ export class Enemy extends Actor {
     if (id === 'smuggler_captain') this.smokeVanish();
     if (id === 'kumiho') this.summon(['kitsune', 'kitsune', 'kitsune'], 4);
     if (id === 'akaoni') { this.summon(['oni'], 5); this.enrage(); }
+    if (id === 'balam') { this.summon(['jaguar', 'jaguar'], 6); this.enrage(); }
+    if (id === 'old_ahuizotl') this.summon(['ahuizotl', 'ahuizotl', 'ahuizotl'], 5);
+    if (id === 'plumed_serpent') this.summon(['eagle_warrior', 'eagle_warrior'], 7);
     this.specialCd = Math.min(this.specialCd, 1.2);
   }
 
@@ -1306,6 +1312,21 @@ export class Enemy extends Actor {
           C.pounce = true;
           g.audio.play('howl', this.volume() * 0.7);
           this.beginLeap(pl.pos.clone(), 0.7);
+          return true;
+        }
+        return false;
+
+      case 'jaguar':
+        // stalk, then pounce
+        if (C.pounce && this.leap.t < 0) {
+          C.pounce = false;
+          if (this.distTo(pl) < 2.8) { if (pl.takeHit(this.damage * 1.25, this, 'melee') > 0) pl.stagger = 0.45; g.juice.addShake(0.18); }
+        }
+        if (this.alerted && near && C.t <= 0 && distP > 4.5 && distP < 13 && this.attackT < 0 && this.staggerT <= 0) {
+          C.t = 4.5 + Math.random() * 2.5;
+          C.pounce = true;
+          g.audio.play('swing', this.volume() * 0.8);
+          this.beginLeap(pl.pos.clone(), 0.6);
           return true;
         }
         return false;
@@ -1585,6 +1606,26 @@ export class Enemy extends Actor {
       case 'bandit_chief':
         if (close) { this.stomp(0.45, 0xd0b090, 9, 10); this.specialCd = 7; return true; }
         return false;
+      case 'balam': {
+        // leap onto where you stand, then slam
+        const to = pl.pos.clone(); to.y = this.gy(to.x, to.z);
+        g.hazards.strike(this, to.x, to.z, 2.8, 0.9, this.damage, 'shadow');
+        this.beginLeap(to, 0.85);
+        this.specialCd = p2 ? 4 : 5.5;
+        return true;
+      }
+      case 'old_ahuizotl':
+        // the water bursts up in rings round you, and it surfaces behind
+        this.strikesAround(p2 ? 5 : 3, 2.4, 1.1, 0.65, 'frost', 5);
+        if (close || Math.random() < 0.4) this.blink();
+        this.specialCd = p2 ? 4.5 : 6;
+        return true;
+      case 'plumed_serpent':
+        if (close) this.stomp(0.6, 0x6ae0a0, 11, 14);
+        this.strikesAround(p2 ? 6 : 4, 2.6, 1.2, 0.65, 'holy', 7);
+        if (p2) this.callLightning();
+        this.specialCd = p2 ? 4.5 : 6;
+        return true;
       case 'wyvern':
         return false;
     }
@@ -1593,7 +1634,7 @@ export class Enemy extends Actor {
 }
 
 const LEGEND_IDS = new Set(['storm_drake', 'bone_colossus', 'ogre_chief', 'moonhound', 'weeping_bride']);
-const RANGED_SPECIALS = new Set(['storm_drake', 'bone_colossus', 'ogre_chief', 'giant', 'moonhound', 'weeping_bride', 'pale_king', 'rime_king', 'greymaw', 'mire_hag', 'smuggler_captain', 'ashen_reeve', 'sun_warden', 'broodmother']);
+const RANGED_SPECIALS = new Set(['balam', 'old_ahuizotl', 'plumed_serpent', 'storm_drake', 'bone_colossus', 'ogre_chief', 'giant', 'moonhound', 'weeping_bride', 'pale_king', 'rime_king', 'greymaw', 'mire_hag', 'smuggler_captain', 'ashen_reeve', 'sun_warden', 'broodmother']);
 
 export function enemyType(id: string): id is EnemyType {
   return id in ENEMIES;

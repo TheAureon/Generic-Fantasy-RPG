@@ -9,7 +9,7 @@
  */
 import { INSTRUMENT_SAMPLES } from '../data/instrumentSamples';
 
-export type ThemeId = 'title' | 'day' | 'night' | 'north' | 'town' | 'dungeon' | 'combat' | 'boss' | 'isles';
+export type ThemeId = 'title' | 'day' | 'night' | 'north' | 'town' | 'dungeon' | 'combat' | 'boss' | 'isles' | 'jungle';
 type Inst = 'strings' | 'horn' | 'flute' | 'cello' | 'harp' | 'guitar' | 'choir' | 'timpani' | 'taiko' | 'pizz' | 'bells' | 'contrabass' | 'brass';
 
 interface Theme {
@@ -42,6 +42,7 @@ const THEMES: Record<ThemeId, Theme> = {
   dungeon: { bpm: 50, root: 38, mode: PHRYGIAN, progressions: [[0, 1, 0, 6], [0, 5, 1, 0]], barsPerChord: 2, lead: null, leadChance: 0, pieceBars: [0, 0], rest: [0, 0], level: 1.3 },
   combat: { bpm: 120, root: 52, mode: AEOLIAN, progressions: [[0, 5, 6, 4], [0, 0, 5, 6], [0, 3, 5, 4]], barsPerChord: 1, lead: 'horn', leadChance: 0.6, pieceBars: [0, 0], rest: [0, 0], level: 0.9 },
   isles: { bpm: 66, root: 50, mode: PENTA, progressions: [[0, 3, 4, 0], [0, 2, 3, 1], [4, 3, 0, 0]], barsPerChord: 2, lead: 'flute', leadChance: 0.8, pieceBars: [20, 32], rest: [25, 45], level: 1.3 },
+  jungle: { bpm: 88, root: 45, mode: DORIAN, progressions: [[0, 6, 0, 3], [0, 3, 6, 0], [5, 6, 0, 0]], barsPerChord: 2, lead: 'flute', leadChance: 0.8, pieceBars: [20, 32], rest: [20, 40], level: 1.25 },
   boss: { bpm: 128, root: 48, mode: HARMONIC, progressions: [[0, 5, 1, 4], [0, 0, 5, 4], [0, 3, 1, 4]], barsPerChord: 1, lead: 'brass', leadChance: 0.75, pieceBars: [0, 0], rest: [0, 0], level: 1 },
 };
 
@@ -332,6 +333,17 @@ export class Music {
         pat.forEach((k, i) => { if (i % 2 === 0 || Math.random() < 0.5) this.note('harp', tones[k] + 12, t + i * beat / 2 + h(), beat * 1.5, 0.5 * v() * (i === 0 ? 1.15 : 0.9)); });
         if (pb >= 4 && Math.random() < 0.3) this.note('bells', tones[Math.floor(Math.random() * 3)] + 24, t + beat * (Math.random() < 0.5 ? 1 : 3), 3, 0.3);
         if (pb >= 6 && inPhrase % 4 === 0) this.note('taiko', 45, t, 0.6, 0.25);
+        break;
+      }
+      case 'jungle': {
+        // a plucked ostinato like a marimba, hand drums in a lilting three-against-two, a reedy flute over warm strings
+        if (firstOfChord) this.chordOn('strings', [chord[0] - 12, chord[2] - 12], t, len, 0.3, 1.2, 1.8);
+        const pat = [0, 2, 1, 2, 0, 2, 1, 3];
+        const tones = [chord[0], chord[1], chord[2], chord[0] + 12];
+        pat.forEach((k, i) => { if (i % 2 === 0 || Math.random() < 0.7) this.note('pizz', tones[k] + 24, t + i * beat / 2 + h(), beat * 0.6, 0.5 * v() * (i % 3 === 0 ? 1.15 : 0.85)); });
+        if (pb >= 2) for (const [b, a] of [[0, 0.32], [1.5, 0.18], [2, 0.24], [3, 0.16], [3.5, 0.2]] as [number, number][]) this.note('taiko', b === 0 ? 43 : 50, t + b * beat + h(), 0.4, a * v());
+        if (pb >= 4) this.note('pizz', this.degree(th, deg, -1) + 12, t, beat, 0.7);
+        if (pb >= 6 && Math.random() < 0.2) this.note('bells', tones[Math.floor(Math.random() * 3)] + 24, t + beat * 3, 2, 0.25);
         break;
       }
       case 'night': {

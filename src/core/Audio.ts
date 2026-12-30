@@ -9,7 +9,7 @@ export type Sfx =
 
 export interface AudioOpts {
   height: number; weather: number; snow: boolean; storm?: boolean; wind?: number; combat: boolean; boss: boolean; menu: boolean; title: boolean;
-  hours: number; north: boolean; town: number; water: number; fire: number; dungeon: boolean; isles?: boolean; swimming: boolean;
+  hours: number; north: boolean; town: number; water: number; fire: number; dungeon: boolean; isles?: boolean; jungle?: boolean; swimming: boolean;
 }
 
 export class AudioSys {
@@ -346,6 +346,7 @@ export class AudioSys {
     else if (this.bossHold > 0) theme = 'boss';
     else if (this.combatHold > 0) theme = 'combat';
     else if (o.dungeon) theme = 'dungeon';
+    else if (o.jungle) theme = dusk ? 'night' : 'jungle';
     else if (o.isles) theme = dusk ? 'night' : 'isles';
     else if (o.town > 0.5 && o.hours > 6 && o.hours < 21) theme = 'town';
     else if (dusk) theme = 'night';

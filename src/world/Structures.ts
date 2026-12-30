@@ -1549,7 +1549,8 @@ export class Structures {
     // Captain Ysra's ship ties up at Saltmere
     const smp = POIS.find((p) => p.id === 'saltmere')!;
     this.spots.captain = { x: smp.x - 30, z: smp.z + 10, rot: -Math.PI / 2 };
-    { const dx = smp.x - 33, dz = smp.z + 10; this.doors.push({ id: 'isles_enter', name: 'The Swallow (to the Jade Isles, 50 gold)', verb: 'Board', x: dx, y: this.terrain.heightAt(dx, dz), z: dz }); }
+    { const dx = smp.x - 33, dz = smp.z + 10; this.doors.push({ id: 'isles_enter', name: 'The Swallow (east, to the Jade Isles, 50 gold)', verb: 'Board', x: dx, y: this.terrain.heightAt(dx, dz), z: dz }); }
+    { const dx = smp.x - 33, dz = smp.z + 14; this.doors.push({ id: 'coast_enter', name: 'The Swallow (west, to the Sunscale Coast, 60 gold)', verb: 'Board', x: dx, y: this.terrain.heightAt(dx, dz), z: dz }); }
     // kelpies graze on the lakeshore by day; rusalki sing there at night
     for (let k = 0; k < 6; k++) {
       const a = 0.9 + k * 1.05, dx = Math.cos(a), dz = Math.sin(a);

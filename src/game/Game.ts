@@ -11,6 +11,7 @@ import { Structures, type LightSpec, type SpawnSpec } from '../world/Structures'
 import { WINDOW_MAT } from '../world/Builder';
 import { Dungeon, BARROW, CRYPT, THORNWALL, RIMEHOLD, IRONHOLD, dungeonAt } from '../world/Dungeon';
 import { Isles } from '../world/Isles';
+import { Coast } from '../world/Coast';
 import { Bounties } from './Bounties';
 import { Hazards } from './Hazards';
 import { addVariety } from './Variety';
@@ -106,9 +107,11 @@ export class Game implements Notifier {
   rimehold!: Dungeon;
   ironhold!: Dungeon;
   isles!: Isles;
-  get dungeons(): Dungeon[] { return [this.dungeon, this.crypt, this.thornwall, this.rimehold, this.ironhold, this.isles]; }
-  /** in the open-air Jade Isles: indoor for collision, outdoor for sky and light */
-  get inIsles() { return !!this.player?.indoor && this.player.pos.x > 3200; }
+  coast!: Coast;
+  get dungeons(): Dungeon[] { return [this.dungeon, this.crypt, this.thornwall, this.rimehold, this.ironhold, this.isles, this.coast]; }
+  /** in an open-air land over the sea (the Jade Isles or the Sunscale Coast): indoor for collision, outdoor for sky and light */
+  get inIsles() { return !!this.player?.indoor && Math.abs(this.player.pos.x) > 3200; }
+  get inCoast() { return !!this.player?.indoor && this.player.pos.x < -3200; }
   dungeonById(id: string | null) { return this.dungeons.find((d) => d.def.id === id) ?? this.dungeon; }
   dungeonGroup(x: number) { return this.dungeonById(dungeonAt(x)).group; }
   effects!: Effects;
@@ -254,6 +257,10 @@ export class Game implements Notifier {
     this.isles.build();
     this.scene.add(this.isles.group);
     for (const [k, v] of Object.entries(this.isles.spots)) this.structures.spots[k] = v;
+    this.coast = new Coast(this.col);
+    this.coast.build();
+    this.scene.add(this.coast.group);
+    for (const [k, v] of Object.entries(this.coast.spots)) this.structures.spots[k] = v;
     for (const d of this.dungeons) for (const v of d.veins) this.structures.addIndoorVein(v.x, v.y, v.z, v.ore, d.group);
     this.ui.loading('Growing forests...');
     await frame();
@@ -1090,6 +1097,12 @@ export class Game implements Notifier {
         this.inv.gold -= 50; this.sail('isles'); break;
       }
       case 'isles_exit': this.sail('home'); break;
+      case 'coast_enter': {
+        if (this.quests.stage('westvoyage') === 0) { this.notify('Talk to Captain Ysra about passage west.', 'info'); break; }
+        if (this.inv.gold < 60) { this.notify('Passage to the Sunscale Coast costs 60 gold.', 'warn'); break; }
+        this.inv.gold -= 60; this.sail('coast'); break;
+      }
+      case 'coast_exit': this.sail('home'); break;
       case 'claw_door':
         if (this.flags.clawOpen) return;
         if (this.inv.count('barrow_key') > 0) {
@@ -1107,7 +1120,7 @@ export class Game implements Notifier {
   }
 
   /** cross the sea: to the Jade Isles from Saltmere, or home again */
-  sail(to: 'isles' | 'home') {
+  sail(to: 'isles' | 'coast' | 'home') {
     const p = this.player;
     if (p.combatTimer > 0) { this.notify('Not with enemies about.', 'warn'); return; }
     this.ui.close();
@@ -1120,6 +1133,14 @@ export class Game implements Notifier {
         this.setIndoor(true);
         this.notify('The Jade Isles', 'discover');
         this.questEvent({ type: 'location', id: 'isles_arrive' });
+      } else if (to === 'coast') {
+        p.indoor = true;
+        p.pos.copy(this.coast.entry);
+        p.camYaw = 0; p.yaw = Math.PI;
+        this.advanceHours(10);
+        this.setIndoor(true);
+        this.notify('The Sunscale Coast', 'discover');
+        this.questEvent({ type: 'location', id: 'coast_arrive' });
       } else {
         const sm = POIS.find((x) => x.id === 'saltmere')!;
         p.indoor = false;
@@ -1161,7 +1182,7 @@ export class Game implements Notifier {
 
   private setIndoor(v: boolean) {
     this.indoor = v;
-    this.audio.indoor = v && !(this.player?.pos.x > 3200);
+    this.audio.indoor = v && !(Math.abs(this.player?.pos.x ?? 0) > 3200);
     for (const d of this.dungeons) d.group.visible = v;
     for (const g of this.outdoorGroups) g.visible = !v;
     this.projectiles.clear();
@@ -1385,7 +1406,11 @@ export class Game implements Notifier {
       questTick(this);
     }
     if (p.indoor) {
-      if (this.inIsles) {
+      if (this.inCoast) {
+        const m = this.coast.marks, near = (k: string, r: number) => m[k] && Math.hypot(m[k].x - p.pos.x, m[k].z - p.pos.z) < r;
+        this.regionName = near('village', 42) ? 'Tecalli' : near('pyramid', 34) ? 'The Pyramid of the Sun' : near('cenote', 24) ? 'The Drowned Cenote'
+          : near('lodge', 24) ? 'The Jaguar Lodge' : near('observatory', 20) ? 'The Star-Watchers\' Tower' : near('cacao', 22) ? 'The Cacao Grove' : near('ballcourt', 16) ? 'The Ball Court' : 'The Sunscale Coast';
+      } else if (this.inIsles) {
         const m = this.isles.marks, near = (k: string, r: number) => m[k] && Math.hypot(m[k].x - p.pos.x, m[k].z - p.pos.z) < r;
         this.regionName = near('harbour', 45) ? 'Lantern Harbour' : near('grove', 36) ? 'The Whispering Bamboo' : near('foxshrine', 24) ? 'The Fox Shrine'
           : near('shrine', 30) ? 'Shrine Hill' : near('oni', 26) ? 'The Oni Camp' : near('peak', 26) ? 'Ember Peak' : near('farm', 30) ? 'The Terraced Fields' : 'The Jade Isles';
@@ -1438,7 +1463,7 @@ export class Game implements Notifier {
     this.audio.update(dt, {
       height: p.pos.y, weather: this.weather.intensity, snow: this.weather.snow, storm: this.weather.kind === 'storm' && this.weather.intensity > 0.6, wind: this.weather.wind, combat: this.snd.combat, boss: this.snd.boss,
       menu: this.ui.paused, title: false, hours: this.hours, north: !p.indoor && p.pos.z < -470, town: this.snd.town, water: this.snd.water,
-      fire: this.snd.fire, dungeon: p.indoor && !this.inIsles, isles: this.inIsles, swimming: p.swimming,
+      fire: this.snd.fire, dungeon: p.indoor && !this.inIsles, isles: this.inIsles && !this.inCoast, jungle: this.inCoast, swimming: p.swimming,
     });
   }
 

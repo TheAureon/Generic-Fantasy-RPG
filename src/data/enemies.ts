@@ -13,7 +13,8 @@ export type EnemyType =
   | 'bandit_shield' | 'hedge_priest' | 'goblin_bomber' | 'orc_berserker' | 'ogre' | 'shade' | 'giant_rat'
   | 'storm_drake' | 'bone_colossus' | 'ogre_chief' | 'moonhound' | 'weeping_bride' | 'deep_maw'
   | 'werewolf' | 'hydra' | 'basilisk' | 'griffin' | 'kelpie' | 'rusalka' | 'leshy' | 'dullahan'
-  | 'oni' | 'akaoni' | 'kitsune' | 'kumiho' | 'lantern_yokai' | 'fenghuang' | 'qilin';
+  | 'oni' | 'akaoni' | 'kitsune' | 'kumiho' | 'lantern_yokai' | 'fenghuang' | 'qilin'
+  | 'jaguar' | 'shadow_jaguar' | 'jaguar_warrior' | 'eagle_warrior' | 'balam' | 'ahuizotl' | 'old_ahuizotl' | 'star_demon' | 'plumed_serpent';
 
 export interface LootEntry { id: string; chance: number; min?: number; max?: number }
 
@@ -72,7 +73,7 @@ export interface EnemyDef {
    */
   trait?: 'shield' | 'charger' | 'berserk' | 'bomber' | 'blink' | 'healer';
   /** creatures of legend with their own tricks (see Enemy.updateCreature) */
-  creature?: 'werewolf' | 'hydra' | 'basilisk' | 'kelpie' | 'rusalka' | 'leshy' | 'dullahan' | 'oni' | 'kumiho' | 'qilin';
+  creature?: 'werewolf' | 'hydra' | 'basilisk' | 'kelpie' | 'rusalka' | 'leshy' | 'dullahan' | 'oni' | 'kumiho' | 'qilin' | 'jaguar';
   /** one line in the Codex on how to beat it */
   tip?: string;
 }
@@ -299,6 +300,34 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     sight: 30, xp: 780, armor: 12, undead: true, boss: true, ranged: true, caster: 'frostspike',
     loot: [{ id: 'staff_lament', chance: 1 }, { id: 'ring_weeping', chance: 1 }, { id: 'ectoplasm', chance: 1, min: 3, max: 5 }], gold: [120, 200],
     look: { skeleton: true, skin: 0xc8d8ff, thin: 0.7, eyeGlow: 0xa0c0ff }, radius: 0.6, poise: 0.6 },
+  // ---- the Sunscale Coast
+  jaguar: { beast: 'jaguar', id: 'jaguar', name: 'Jaguar', model: 'wolf', creature: 'jaguar', health: 90, damage: 14, speed: 7.6, attackRange: 2.1, attackTime: 0.7, cooldown: 1.1,
+    sight: 26, xp: 60, armor: 4, loot: [{ id: 'jaguar_pelt', chance: 0.9 }, { id: 'raw_meat', chance: 0.6 }], gold: [0, 0], color: 0xd8a040, radius: 0.7, poise: 0.25,
+    tip: 'Stalks close, then pounces from up to a dozen paces. Sidestep the leap and strike while it lands.' },
+  shadow_jaguar: { beast: 'jaguar', beastTint: 0x1a1a1e, beastScale: 1.15, id: 'shadow_jaguar', name: 'Shadow Jaguar', model: 'wolf', creature: 'jaguar', trait: 'blink', health: 130, damage: 18, speed: 8, attackRange: 2.2, attackTime: 0.7, cooldown: 1.0,
+    sight: 30, xp: 110, armor: 6, loot: [{ id: 'jaguar_pelt', chance: 1 }, { id: 'obsidian', chance: 0.5 }], gold: [0, 0], color: 0x1a1a1e, radius: 0.75, poise: 0.35,
+    tip: 'A black jaguar that hunts at night and slips through shadow to strike from behind. Keep your back to a wall.' },
+  jaguar_warrior: { id: 'jaguar_warrior', name: 'Jaguar Warrior', model: 'humanoid', trait: 'shield', health: 110, damage: 15, speed: 4.8, attackRange: 2.4, attackTime: 0.9, cooldown: 1.2,
+    sight: 28, xp: 70, armor: 16, loot: [{ id: 'obsidian', chance: 0.6 }, { id: 'cacao', chance: 0.4, min: 1, max: 3 }, { id: 'potion_health_minor', chance: 0.2 }], gold: [8, 30], color: 0xd8a040, radius: 0.45, poise: 0.4,
+    tip: 'Hides behind a feathered shield. Break its guard with a power attack or get round behind it.' },
+  eagle_warrior: { id: 'eagle_warrior', name: 'Eagle Warrior', model: 'humanoid', ranged: true, health: 80, damage: 13, speed: 4.6, attackRange: 22, attackTime: 1.1, cooldown: 1.7,
+    sight: 32, xp: 60, armor: 10, loot: [{ id: 'iron_arrow', chance: 0.8, min: 3, max: 8 }, { id: 'quetzal_feather', chance: 0.4 }], gold: [6, 24], color: 0x8a6a4a, radius: 0.42, poise: 0.2,
+    tip: 'Throws darts from a distance. Close the gap fast; it is weak up close.' },
+  balam: { id: 'balam', name: 'Balam, the Jaguar Lord', model: 'humanoid', trait: 'berserk', boss: true, health: 560, damage: 26, speed: 5.4, attackRange: 2.9, attackTime: 0.95, cooldown: 1.1,
+    sight: 32, xp: 640, armor: 22, loot: [{ id: 'jaguar_lord_pelt', chance: 1 }, { id: 'obsidian', chance: 1, min: 3, max: 4 }, { id: 'potion_health', chance: 1 }], gold: [160, 260], color: 0xe8b040, radius: 0.7, poise: 0.8,
+    tip: 'Leaps onto the spot you stand on, then calls jaguars from the trees. Keep moving and fight his cats away from him.' },
+  ahuizotl: { beast: 'ahuizotl', id: 'ahuizotl', name: 'Ahuizotl', model: 'wolf', health: 70, damage: 12, speed: 7, attackRange: 1.9, attackTime: 0.65, cooldown: 1.0,
+    sight: 22, xp: 55, armor: 4, loot: [{ id: 'ahuizotl_hand', chance: 0.8 }], gold: [0, 0], poison: 3, color: 0x22303a, radius: 0.55, poise: 0.1,
+    tip: 'A sleek water-dog with a hand on its tail, which it uses to drag swimmers under. Fight it on dry ground.' },
+  old_ahuizotl: { beast: 'ahuizotl', beastScale: 2.0, beastTint: 0x40584a, id: 'old_ahuizotl', name: 'The Old Ahuizotl', model: 'wolf', trait: 'blink', boss: true, health: 480, damage: 24, speed: 7, attackRange: 2.8, attackTime: 0.8, cooldown: 1.1,
+    sight: 30, xp: 560, armor: 14, loot: [{ id: 'ahuizotl_hand', chance: 1, min: 2, max: 2 }, { id: 'ring_cenote', chance: 1 }], gold: [120, 220], poison: 5, color: 0x2a3a30, radius: 1.1, poise: 0.7,
+    tip: 'It sinks into the cenote and surfaces behind you, and the water bursts up where it swims. Watch for the rings.' },
+  star_demon: { id: 'star_demon', name: 'Star Demon', model: 'humanoid', trait: 'blink', caster: 'frostspike', undead: true, health: 95, damage: 15, speed: 4.6, attackRange: 18, attackTime: 0.9, cooldown: 1.6,
+    sight: 30, xp: 85, armor: 10, loot: [{ id: 'star_shard', chance: 0.8 }, { id: 'bone_dust', chance: 0.5 }], gold: [4, 20], color: 0xc8d8ff, radius: 0.42, poise: 0.3,
+    tip: 'Skeletal things that fall with the stars and hunt at night. They blink about and throw starlight: rush them.' },
+  plumed_serpent: { beast: 'plumed', beastScale: 2.4, id: 'plumed_serpent', name: 'Ixcoatl, the Plumed Serpent', model: 'wolf', flying: true, boss: true, health: 820, damage: 30, speed: 6, attackRange: 4.0, attackTime: 1.0, cooldown: 1.2,
+    sight: 60, xp: 950, armor: 16, loot: [{ id: 'serpent_plume', chance: 1 }, { id: 'quetzal_feather', chance: 1, min: 4, max: 6 }, { id: 'jade', chance: 1, min: 2, max: 3 }], gold: [260, 400], color: 0x2a9a6a, radius: 1.6, poise: 0.85,
+    tip: 'It circles the pyramid and calls down sunfire. Fight it when it lands on the summit, and step out of the burning circles.' },
 };
 
 /**
@@ -312,5 +341,6 @@ export const BOSS_LEVELS: Partial<Record<EnemyType, [number, number]>> = {
   wyvern: [7, 14], ashen_reeve: [7, 14],
   malgrath: [8, 16], orc_warlord: [8, 16], giant: [9, 17], pale_king: [9, 18], rime_king: [10, 19],
   deep_maw: [5, 12], hydra: [6, 14], griffin: [6, 15], akaoni: [7, 15], kumiho: [9, 18], fenghuang: [10, 20],
+  balam: [8, 16], old_ahuizotl: [7, 15], plumed_serpent: [11, 22],
   storm_drake: [11, 22], ogre_chief: [11, 22], moonhound: [11, 22], weeping_bride: [11, 22], bone_colossus: [12, 23],
 };

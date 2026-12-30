@@ -971,6 +971,7 @@ export const NPCS: NPCDef[] = [
         text: (g) => g.quests.stage('voyage') === 0 ? 'Ysra, captain of the Swallow. I run spice and silk to the Jade Isles, ten days east over open water. I could use a sword aboard.' : 'Ready to cross?',
         options: [
           { text: 'Tell me about the Jade Isles.', next: 'isles' },
+          { text: 'Do you ever sail west?', next: 'west' },
           { text: (g) => g.quests.stage('voyage') === 0 ? 'I\'ll sail with you. (Free passage)' : 'Sail to the Jade Isles. (50 gold)', end: true,
             do: (g) => {
               if (g.quests.stage('voyage') === 0) g.quests.start('voyage');
@@ -978,6 +979,18 @@ export const NPCS: NPCDef[] = [
               g.sail('isles');
             } },
           bye,
+        ],
+      },
+      west: {
+        text: 'Now and then. Twelve days west, past where the charts go blank, there is a jungle coast: the Sunscale Coast. Hot, green, loud with birds. The people of Tecalli trade cacao and jade for iron. Lately their elder sends word of a great serpent with wings over their pyramid.',
+        options: [
+          { text: (g) => g.quests.stage('westvoyage') === 0 ? 'Take me west. (Free passage)' : 'Sail to the Sunscale Coast. (60 gold)', end: true,
+            do: (g) => {
+              if (g.quests.stage('westvoyage') === 0) g.quests.start('westvoyage');
+              else { if (g.inv.gold < 60) { g.notify('You need 60 gold for passage.', 'warn'); return; } g.inv.gold -= 60; }
+              g.sail('coast');
+            } },
+          { text: 'Not yet.', next: 'start' },
         ],
       },
       isles: {
@@ -1092,6 +1105,150 @@ export const NPCS: NPCDef[] = [
     dialogue: { start: { text: 'Welcome. Tea? Something to eat? You look like you have walked a long way.', options: [trade('mei', 'What do you have?'), { text: 'Any news?', next: 'rumour' }, bye] },
       rumour: { text: (g) => g.pickRumour(), options: [{ text: 'Anything else?', next: 'start' }] } },
   },
+  // ---- the Sunscale Coast
+  {
+    id: 'bosun_tarro', rig: 'townsman', name: 'Tarro', title: 'Bosun', spot: 'bosun_tarro', wander: 1,
+    look: { skin: 0x9a6a4a, hair: 0x1a1a1a, hairStyle: 1, beard: true, cloth: 0x3a4a6a, pants: 0x3a3028 },
+    barks: ['Hot enough to cook on the deck.', 'The Swallow sails when you say.'],
+    dialogue: { start: { text: 'Had your fill of jungle? We can have you back in Saltmere in a few days.', options: [{ text: 'Take me back to Saltmere.', end: true, do: (g) => g.sail('home') }, bye] } },
+  },
+  {
+    id: 'itza', rig: 'elder', name: 'Itza', title: 'Elder of Tecalli', spot: 'itza', wander: 2,
+    look: { skin: 0x9a6440, hair: 0xd8d8d8, hairStyle: 3, beard: false, cloth: 0xe8e0c8, pants: 0xa83a28 },
+    barks: ['The sun climbs the pyramid every morning. So should we.', 'Welcome, traveller.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('westvoyage') === 20 ? 'A traveller from over the sea, on the Swallow. Welcome to Tecalli. You come in a dark season.'
+          : g.quests.done('ixcoatl') ? 'The sky over the pyramid is clear again. Tecalli remembers you.' : 'Welcome back to Tecalli.',
+        options: [
+          { text: 'A dark season?', next: 'welcome', if: (g) => g.quests.stage('westvoyage') === 20 },
+          { text: 'Tell me of the serpent.', next: 'serpent', if: (g) => g.quests.done('westvoyage') && g.quests.stage('ixcoatl') === 0 },
+          { text: 'Ixcoatl is at rest.', next: 'serpentDone', if: (g) => g.quests.stage('ixcoatl') === 20 },
+          { text: 'Any news?', next: 'rumour' },
+          bye,
+        ],
+      },
+      welcome: {
+        text: 'Stars have been falling on the old watch-tower, and what climbs out of them walks at night. The jaguar knights of the lodge have gone wild under their lord, Balam. Something old lives in the cenote again. And Ixcoatl, the plumed serpent who guards the pyramid, has turned on us. Talk to my people. They will tell you more.',
+        options: [{ text: 'I\'ll help where I can.', end: true, do: (g) => g.quests.complete('westvoyage', { gold: 120, xp: 220, items: [['tamale', 4], ['cacao', 3]] }) }],
+      },
+      serpent: {
+        text: 'Ixcoatl brought the rains for a thousand years. Then a star fell into its nest on top of the pyramid, and it has burned with that cold light ever since. It calls down fire on anyone who climbs the steps. It must be ended. The summit is the only place it lands.',
+        options: [{ text: 'I\'ll climb the pyramid.', end: true, do: (g) => g.quests.start('ixcoatl') }, bye],
+      },
+      serpentDone: {
+        text: 'We saw it fall and the clouds came back over the jungle. Tonight it rains for the first time in a year. Take this, from our temple: it belonged to the last hero who climbed those steps.',
+        options: [{ text: 'Thank you, Itza.', end: true, do: (g) => g.quests.complete('ixcoatl', { gold: 600, xp: 1100, items: [['chocolate', 4], ['jaguar_helm', 1]] }) }],
+      },
+      rumour: { text: (g) => g.pickRumour(), options: [{ text: 'Anything else?', next: 'start' }] },
+    },
+  },
+  {
+    id: 'oxa', rig: 'townswoman', name: 'Oxa', title: 'Trader', spot: 'oxa', wander: 2,
+    look: { skin: 0xa06a48, hair: 0x1a1010, hairStyle: 3, beard: false, cloth: 0x2a8a6a, pants: 0x8a3a2a },
+    merchant: { stock: [{ id: 'cacao', qty: 10 }, { id: 'chocolate', qty: 4 }, { id: 'tamale', qty: 10 }, { id: 'potion_health', qty: 4 }, { id: 'potion_stamina', qty: 3 }, { id: 'obsidian', qty: 3 }, { id: 'jade', qty: 2 }], gold: 700, buys: ['food', 'potion', 'misc'] },
+    barks: ['Cacao, fresh from the grove!', 'Iron? You have iron? I will pay in jade.'],
+    dialogue: { start: { text: 'Oxa. I trade anything that fits in a canoe. What do you need?', options: [trade('oxa', 'Show me.'), bye] } },
+  },
+  {
+    id: 'nakum', rig: 'guard', name: 'Nakum', title: 'Hunter', spot: 'nakum', wander: 3,
+    look: { skin: 0x8a5a3a, hair: 0x1a1a1a, hairStyle: 4, beard: false, cloth: 0xd8a040, pants: 0x3a2a1a },
+    weapon: 'macuahuitl',
+    merchant: { stock: [{ id: 'macuahuitl', qty: 1 }, { id: 'jaguar_helm', qty: 1 }, { id: 'steel_arrow', qty: 30 }, { id: 'hunting_bow', qty: 1 }], gold: 900, buys: ['weapon', 'armor', 'misc'] },
+    barks: ['A jaguar is never where you are looking.', 'I was a jaguar knight once. Before Balam.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.done('balam') ? 'The lodge is quiet. I may go back and light the fire there one day.' : 'Nakum. I hunt, and I trade what I hunt.',
+        options: [
+          trade('nakum', 'What have you got?'),
+          { text: 'Who is Balam?', next: 'balam', if: (g) => g.quests.done('westvoyage') && g.quests.stage('balam') === 0 },
+          { text: 'Balam is dead.', next: 'balamDone', if: (g) => g.quests.stage('balam') === 20 },
+          bye,
+        ],
+      },
+      balam: {
+        text: 'The lord of the jaguar knights, and once my friend. He drank from the fallen star and now he thinks he is a jaguar god. His knights follow him, his cats come when he roars. The lodge is east, past the ball court. He leaps like a cat: keep moving.',
+        options: [{ text: 'I\'ll put him down.', end: true, do: (g) => g.quests.start('balam') }, bye],
+      },
+      balamDone: {
+        text: 'Then he is free of it. Thank you. Take my old blade, I will not need it again.',
+        options: [{ text: 'Rest, Nakum.', end: true, do: (g) => g.quests.complete('balam', { gold: 320, xp: 780, items: [['macuahuitl', 1]] }) }],
+      },
+    },
+  },
+  {
+    id: 'ixel', rig: 'villager', name: 'Ixel', title: 'Fisher', spot: 'ixel', wander: 3,
+    look: { skin: 0x9a6a4a, hair: 0x1a1a1a, hairStyle: 1, beard: false, cloth: 0x5a8a8a, pants: 0x3a3a2a },
+    barks: ['The sea gives. The cenote takes.', 'Don\'t swim in the well.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.done('cenote') ? 'I took my daughter to the cenote today. First time in years.' : 'Ixel. I fish the reef.',
+        options: [
+          { text: 'What lives in the cenote?', next: 'well', if: (g) => g.quests.done('westvoyage') && g.quests.stage('cenote') === 0 },
+          { text: 'The Old Ahuizotl is dead.', next: 'wellDone', if: (g) => g.quests.stage('cenote') === 20 },
+          bye,
+        ],
+      },
+      well: {
+        text: 'An ahuizotl. A water-dog with a hand on its tail. The old one is as big as a bull, and its brood follows it. It took my brother when he went down for water. It sinks and comes up behind you. Watch the water.',
+        options: [{ text: 'I\'ll go to the cenote.', end: true, do: (g) => g.quests.start('cenote') }, bye],
+      },
+      wellDone: {
+        text: 'Then my brother can rest. Here, the village put this together for whoever did it.',
+        options: [{ text: 'For your brother.', end: true, do: (g) => g.quests.complete('cenote', { gold: 280, xp: 680, items: [['tamale', 4], ['potion_health', 2]] }) }],
+      },
+    },
+  },
+  {
+    id: 'chimal', rig: 'elder', name: 'Chimal', title: 'Star-Watcher', spot: 'chimal', wander: 2,
+    look: { skin: 0x8a5a3a, hair: 0x3a3a3a, hairStyle: 2, beard: true, cloth: 0x1a1a3a, pants: 0x3a2a3a },
+    barks: ['Count the stars. Then count them again.', 'Something fell last night. I saw it.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.done('starfall') ? 'The tower is ours again. Come and look at the sky with me some night.' : 'Chimal. I watched the stars from the old tower until the stars came down to watch me.',
+        options: [
+          { text: 'What came down?', next: 'stars', if: (g) => g.quests.done('westvoyage') && g.quests.stage('starfall') === 0 },
+          { text: 'The star demons are destroyed.', next: 'starsDone', if: (g) => g.quests.stage('starfall') === 20 },
+          bye,
+        ],
+      },
+      stars: {
+        text: 'Star demons: bones wrapped in cold light. They walk only at night, around the tower in the north-west. Destroy five and the rest will not stay. I cannot work with them there.',
+        options: [{ text: 'I\'ll go after dark.', end: true, do: (g) => g.quests.start('starfall') }, bye],
+      },
+      starsDone: {
+        text: 'Five! Then the tower is mine again. Take this bow: the string is a thread of starlight. I wove it myself from what they left.',
+        options: [{ text: 'Clear skies, Chimal.', end: true, do: (g) => g.quests.complete('starfall', { gold: 260, xp: 720, items: [['starfall_bow', 1], ['steel_arrow', 30]] }) }],
+      },
+    },
+  },
+  {
+    id: 'tlali', rig: 'villager', name: 'Tlali', title: 'Cacao Farmer', spot: 'tlali', wander: 4,
+    look: { skin: 0x9a6440, hair: 0x1a1a1a, hairStyle: 3, beard: false, cloth: 0xa86a3a, pants: 0x3a3a2a },
+    barks: ['The pods are ripe and I cannot pick them.', 'Jaguars in my grove. Again.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.done('cacao') ? 'The pickers are back. Have some chocolate, I insist.' : 'Tlali. This is my grove, when the jaguars let me have it.',
+        options: [
+          { text: 'Jaguars?', next: 'cats', if: (g) => g.quests.done('westvoyage') && g.quests.stage('cacao') === 0 },
+          { text: 'The jaguars are dealt with.', next: 'catsDone', if: (g) => g.quests.stage('cacao') === 20 },
+          bye,
+        ],
+      },
+      cats: {
+        text: 'Since Balam went mad his cats roam everywhere. Two took my pickers\' goats, and now nobody will go into the grove. Kill four of them, anywhere, and the rest will learn.',
+        options: [{ text: 'Four jaguars. Done.', end: true, do: (g) => g.quests.start('cacao') }, bye],
+      },
+      catsDone: {
+        text: 'You smell like jaguar. Good. Here: the first chocolate of the harvest, and a little coin.',
+        options: [{ text: 'Sweet.', end: true, do: (g) => g.quests.complete('cacao', { gold: 200, xp: 420, items: [['chocolate', 5], ['cacao', 6]] }) }],
+      },
+    },
+  },
+  ...([['yaotl', 'Yaotl', 0xe8e0c8, 'villager'], ['cuetla', 'Cuetla', 0x2a8a6a, 'townswoman'], ['malin', 'Malin', 0xa83a28, 'townsman']] as [string, string, number, string][]).map(([id, name, cloth, rig], i): NPCDef => ({
+    id, name, spot: 'coastfolk', wander: 14, rig, look: { cloth, skin: [0x9a6440, 0xa06a48, 0x8a5a3a][i], hair: 0x1a1210, hairStyle: i + 1, beard: false, pants: 0x3a2a1a },
+    barks: ['Have you tried the chocolate? With chilli. Trust me.', 'The ball game is on at the feast. You should watch.', 'My grandmother says the serpent used to bring the rain.', 'Don\'t go into the jungle at night.'],
+  })),
   // ---- the Highcrest Pit
   {
     id: 'orsolya', rig: 'guard', name: 'Orsolya', title: 'Pit Master', spot: 'pitmaster', wander: 1,

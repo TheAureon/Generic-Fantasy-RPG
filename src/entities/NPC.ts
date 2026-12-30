@@ -36,7 +36,7 @@ export class NPC extends Actor {
     this.height = this.human.height;
     game.scene.add(this.human.root);
     const sy = (spot as { y?: number }).y;
-    if (spot.x > 3200) this.indoor = true;
+    if (Math.abs(spot.x) > 3200) this.indoor = true;
     this.home.set(spot.x, sy ?? game.terrain.heightAt(spot.x, spot.z), spot.z);
     this.homeYaw = spot.rot;
     this.pos.copy(this.home);
