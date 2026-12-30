@@ -82,8 +82,19 @@ export class Structures {
     this.scatterPots();
     this.wilds();
     this.signposts();
+    this.townGreenery();
     this.group.add(this.b.build());
   }
+
+  /** like blocked, but a whole town's footprint does not count: grass grows in its yards */
+  blockedSmall = (x: number, z: number) => {
+    for (const f of this.b.footprints) {
+      if (f.r > 30) continue;
+      const dx = x - f.x, dz = z - f.z;
+      if (dx * dx + dz * dz < f.r * f.r) return true;
+    }
+    return false;
+  };
 
   blocked = (x: number, z: number) => {
     for (const f of this.b.footprints) {
@@ -108,8 +119,29 @@ export class Structures {
     const fh = base - lo + 1.5;
     b.box(0, -fh / 2 + 0.25, 0, w + 0.5, fh, d + 0.5, DSTONE);
     const H = 3 * floors;
-    b.box(0, 0.25 + H / 2, 0, w, H, d, wall, 'solid');
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(sx * w / 2, 0.25 + H / 2, sz * d / 2, 0.3, H, 0.3, DARKWOOD);
+    const hash = Math.abs(Math.floor(x * 7.31 + z * 13.17)) % 9973;
+    const wc = new THREE.Color(wall), light = wc.r + wc.g + wc.b > 1.9;
+    // a jettied upper storey overhangs the street on taller houses
+    const jet = floors > 1 ? 0.35 : 0;
+    b.box(0, 0.25 + 1.5, 0, w, 3, d, wall, 'solid');
+    if (floors > 1) {
+      b.box(0, 0.25 + 3 + (H - 3) / 2, 0, w + jet * 2, H - 3, d + jet * 2, wall);
+      for (let k = -Math.floor(w / 2); k <= Math.floor(w / 2); k += 1.5) b.box(k, 3.1, d / 2 + jet / 2, 0.18, 0.18, jet + 0.2, DARKWOOD); // joist ends
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(sx * w / 2, 0.25 + 1.5, sz * d / 2, 0.3, 3, 0.3, DARKWOOD);
+    if (light) {
+      // half-timbering: braces in the corners of the gable walls, studs on long walls
+      for (let f = 0; f < floors; f++) {
+        const ww = f ? w + jet * 2 : w, dd = f ? d + jet * 2 : d, y0 = 0.25 + f * 3;
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+          const zc = sz * (dd / 2 - 0.75);
+          if (Math.abs(zc) < 1.3) continue;
+          b.add(new THREE.BoxGeometry(0.06, 2.2, 0.16), DARKWOOD, sx * (ww / 2 + 0.03), y0 + 1.45, zc, -sz * 0.55, 0, 0);
+        }
+        for (const sz of [-1, 1]) b.box(0, y0 + 2.5, sz * (dd / 2 + 0.03), ww, 0.14, 0.08, DARKWOOD); // head rail
+        for (const sx of [-1, 1]) b.box(sx * (ww / 2 + 0.03), y0 + 2.5, 0, 0.08, 0.14, dd, DARKWOOD);
+      }
+    }
     for (let f = 0; f <= floors; f++) {
       const yy = 0.25 + f * 3;
       b.box(0, yy, d / 2 + 0.02, w + 0.1, 0.22, 0.12, DARKWOOD);
@@ -117,8 +149,16 @@ export class Structures {
       b.box(w / 2 + 0.02, yy, 0, 0.12, 0.22, d + 0.1, DARKWOOD);
       b.box(-w / 2 - 0.02, yy, 0, 0.12, 0.22, d + 0.1, DARKWOOD);
     }
-    b.box(0, 1.35, d / 2 + 0.06, 1.2, 2.2, 0.1, DARKWOOD);
-    b.box(0, 2.55, d / 2 + 0.08, 1.5, 0.2, 0.14, WOOD);
+    for (const sx of [-1, 1]) b.box(sx * 0.68, 1.35, d / 2 + 0.07, 0.16, 2.3, 0.14, DARKWOOD);
+    b.box(0, 2.55, d / 2 + 0.08, 1.6, 0.2, 0.16, WOOD);
+    for (let k = -1; k <= 1; k++) b.box(k * 0.4, 1.3, d / 2 + 0.05, 0.38, 2.1, 0.08, k ? 0x5e3e26 : 0x6a4630);
+    for (const yy of [0.7, 1.9]) b.box(0, yy, d / 2 + 0.1, 1.15, 0.07, 0.03, 0x2a2a2c);
+    b.add(new THREE.TorusGeometry(0.07, 0.015, 4, 8), 0x2a2a2c, 0.35, 1.3, d / 2 + 0.12);
+    b.box(0, 0.12, d / 2 + 0.45, 1.6, 0.24, 0.7, STONE); // doorstep
+    if (hash % 3 === 0) { // a little awning over the door
+      b.add(new THREE.BoxGeometry(2.0, 0.08, 1.0), roof, 0, 2.85, d / 2 + 0.5, 0.35, 0, 0);
+      for (const sx of [-1, 1]) b.add(new THREE.BoxGeometry(0.08, 0.08, 0.9), DARKWOOD, sx * 0.8, 2.6, d / 2 + 0.35, -0.7, 0, 0);
+    }
     const shutter = [0x3a5a3a, 0x6a2a24, 0x2a4a6a, 0x5a4a2a][Math.floor(Math.abs(x * 7 + z * 13)) % 4];
     const pane = (lx: number, ly: number, lz: number, ry: number) => {
       b.push(lx, ly, lz, ry);
@@ -127,6 +167,10 @@ export class Structures {
       b.box(0, 0, 0.07, 0.06, 0.8, 0.04, DARKWOOD);
       b.box(0, 0, 0.07, 0.8, 0.06, 0.04, DARKWOOD);
       b.box(0, -0.56, 0.08, 1.15, 0.1, 0.22, WOOD);
+      if (hash % 2 === 0) {
+        b.box(0, -0.7, 0.18, 1.0, 0.2, 0.26, DARKWOOD);
+        for (let k = 0; k < 4; k++) b.add(new THREE.IcosahedronGeometry(0.1, 0), [0xc84040, 0xe8c040, 0xd070b0, 0x6a9a3a][(k + hash) % 4], -0.36 + k * 0.24, -0.55, 0.2);
+      }
       for (const s of [-1, 1]) {
         b.box(s * 0.72, 0, 0.05, 0.42, 0.95, 0.05, shutter);
         b.box(s * 0.72, 0.2, 0.08, 0.36, 0.05, 0.02, DARKWOOD);
@@ -143,8 +187,13 @@ export class Structures {
     const ry = 0.25 + H;
     // ridge along X: prism len = w, width = d
     b.roof(0, ry - 0.1, 0, w + 1.0, d + 1.4, Math.min(w, d) * 0.5 + 0.6, roof);
+    const rh = Math.min(w, d) * 0.5 + 0.6;
+    b.box(0, ry - 0.1 + rh * 0.98, 0, w + 1.1, 0.22, 0.34, new THREE.Color(roof).multiplyScalar(0.7).getHex()); // ridge cap
     b.box(w / 2 - 1, ry + 1.8, -d / 4, 0.8, 2.4, 0.8, DSTONE);
+    b.box(w / 2 - 1, ry + 3.05, -d / 4, 1.0, 0.16, 1.0, DSTONE);
+    b.cyl(w / 2 - 1, ry + 3.3, -d / 4, 0.16, 0.18, 0.35, 0x8a5a3a, 6);
     b.pop();
+    this.yard(x, z, rot, w, d, base, hash);
     b.footprint(x, z, Math.max(w, d) * 0.75 + 2);
     return { base, top: base + H, front: new THREE.Vector3(x + (d / 2 + 1.5) * s, base, z + (d / 2 + 1.5) * c) };
   }
@@ -252,14 +301,143 @@ export class Structures {
   }
 
   lamp(x: number, z: number) {
-    const y = this.h(x, z);
-    this.b.push(x, y, z, 0);
-    this.b.box(0, 1.5, 0, 0.15, 3, 0.15, DARKWOOD);
-    this.b.box(0.35, 2.9, 0, 0.8, 0.1, 0.1, DARKWOOD);
-    this.b.box(0.65, 2.55, 0, 0.3, 0.4, 0.3, 0xffd070, false, 0, true);
-    this.b.pop();
-    this.b.col.addCircle(x, z, 0.2, y, y + 3);
-    this.lights.push({ x: x + 0.65, y: y + 2.5, z, color: 0xffc070, intensity: 2.2, dist: 14, flicker: false, night: true });
+    const y = this.h(x, z), b = this.b, IRON = 0x2a2a2e;
+    b.push(x, y, z, 0);
+    b.cyl(0, 0.2, 0, 0.2, 0.26, 0.4, DSTONE, 6); // plinth
+    b.cyl(0, 0.48, 0, 0.11, 0.13, 0.16, IRON, 6);
+    b.cyl(0, 1.75, 0, 0.055, 0.075, 2.5, IRON, 6); // the iron post
+    b.add(new THREE.SphereGeometry(0.09, 6, 4), IRON, 0, 3.05, 0);
+    b.box(0.32, 2.95, 0, 0.66, 0.06, 0.06, IRON); // arm, with a brace and a curl
+    b.add(new THREE.BoxGeometry(0.05, 0.5, 0.05), IRON, 0.18, 2.75, 0, 0, 0, 0.85);
+    b.add(new THREE.TorusGeometry(0.08, 0.018, 4, 8, Math.PI * 1.5), IRON, 0.05, 3.06, 0);
+    // the lantern: cap, glass, cage bars and a drip plate
+    b.box(0.62, 2.9, 0, 0.03, 0.12, 0.03, IRON);
+    b.cone(0.62, 2.78, 0, 0.2, 0.16, IRON, 4);
+    b.box(0.62, 2.53, 0, 0.24, 0.34, 0.24, 0xffd070, false, 0, true);
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.box(0.62 + dx * 0.13, 2.53, dz * 0.13, 0.035, 0.38, 0.035, IRON);
+    b.box(0.62, 2.33, 0, 0.3, 0.05, 0.3, IRON);
+    b.pop();
+    this.b.col.addCircle(x, z, 0.25, y, y + 3);
+    this.lights.push({ x: x + 0.62, y: y + 2.5, z, color: 0xffc070, intensity: 2.2, dist: 14, flicker: false, night: true });
+  }
+
+  /** a straw practice dummy on a post, with a painted target */
+  dummy(x: number, z: number, rot: number) {
+    const y = this.h(x, z), b = this.b, ROPE = 0x6a5a3a;
+    b.push(x, y, z, rot);
+    b.box(0, 0.05, 0, 0.9, 0.1, 0.14, DARKWOOD); b.box(0, 0.05, 0, 0.14, 0.1, 0.9, DARKWOOD);
+    b.cyl(0, 1.0, 0, 0.065, 0.08, 2.0, DARKWOOD, 6, true);
+    b.cyl(0, 1.38, 0, 0.27, 0.22, 0.95, THATCH, 8);
+    for (const yy of [1.02, 1.38, 1.74]) b.cyl(0, yy, 0, 0.275, 0.275, 0.05, ROPE, 8);
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; b.add(new THREE.ConeGeometry(0.05, 0.22, 3), THATCH, Math.sin(a) * 0.22, 0.86, Math.cos(a) * 0.22, Math.PI, 0, 0); }
+    b.add(new THREE.CylinderGeometry(0.06, 0.06, 1.35, 6), DARKWOOD, 0, 1.62, 0, 0, 0, Math.PI / 2);
+    for (const sx of [-1, 1]) b.add(new THREE.ConeGeometry(0.1, 0.28, 5), THATCH, sx * 0.78, 1.62, 0, 0, 0, sx * Math.PI / 2);
+    b.add(new THREE.SphereGeometry(0.2, 7, 5), 0xcab894, 0, 2.03, 0);
+    b.cyl(0, 2.23, 0, 0.035, 0.07, 0.12, ROPE, 5);
+    b.add(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 10), 0xa03020, 0, 1.4, 0.255, Math.PI / 2, 0, 0);
+    b.add(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 10), 0xe8dcc0, 0, 1.4, 0.265, Math.PI / 2, 0, 0);
+    b.add(new THREE.CylinderGeometry(0.04, 0.04, 0.02, 8), 0xa03020, 0, 1.4, 0.275, Math.PI / 2, 0, 0);
+    b.pop();
+  }
+
+  /** shade trees and flower beds in the open ground of every town */
+  private townGreenery() {
+    const b = this.b, rng = new RNG(777);
+    const free = (x: number, z: number, r: number) => {
+      const p = { x, y: this.h(x, z), z };
+      return !this.col.resolve(p, r, 2.5) && this.terrain.roadDistanceAt(x, z) > r + 2.5 && this.terrain.slopeAt(x, z) < 0.35;
+    };
+    for (const town of POIS.filter((p) => p.kind === 'village' && p.flatten > 40)) {
+      const snowy = this.terrain.biomeAt(town.x, town.z).snow > 0.5;
+      let trees = 0, beds = 0;
+      for (let tries = 0; tries < 160 && (trees < 9 || beds < 7); tries++) {
+        const a = rng.range(0, Math.PI * 2), rr = rng.range(12, town.flatten * 0.85);
+        const x = town.x + Math.cos(a) * rr, z = town.z + Math.sin(a) * rr, y = this.h(x, z);
+        if (trees < 9 && free(x, z, 2.6)) {
+          trees++;
+          const k = rng.range(0.85, 1.25);
+          b.push(x, y, z, rng.range(0, 6));
+          if (snowy) {
+            b.cyl(0, 0.6 * k, 0, 0.14 * k, 0.2 * k, 1.2 * k, 0x4a3424, 6);
+            for (let t = 0; t < 4; t++) { const ty = (1.2 + t * 0.95) * k, tr = (1.7 - t * 0.38) * k; b.cone(0, ty, 0, tr, 1.6 * k, t % 2 ? 0x2a4a34 : 0x335a3c, 7); b.cone(0, ty + 0.35 * k, 0, tr * 0.7, 0.9 * k, 0xe8eef4, 7); }
+          } else {
+            b.cyl(0, 1.3 * k, 0, 0.18 * k, 0.28 * k, 2.6 * k, 0x5a4230, 6);
+            for (const [dx, dz, ang] of [[0.35, 0, 0.5], [-0.3, 0.2, -0.6], [0, -0.3, 0.3]]) b.add(new THREE.CylinderGeometry(0.05 * k, 0.09 * k, 1.2 * k, 5), 0x5a4230, dx * k, 2.6 * k, dz * k, ang * 0.6, 0, ang);
+            const leaf = [0x4a6a2e, 0x56763a, 0x3e5e28, 0x6a7a34];
+            for (let q = 0; q < 6; q++) { const qa = q * 1.1, qr = q ? 0.9 * k : 0; b.add(new THREE.IcosahedronGeometry((q ? 1.0 : 1.4) * k * rng.range(0.85, 1.15), 0), leaf[(q + trees) % 4], Math.cos(qa) * qr, (3.4 + (q % 3) * 0.35) * k + (q ? 0 : 0.5 * k), Math.sin(qa) * qr); }
+          }
+          b.pop();
+          this.col.addCircle(x, z, 0.3 * k, y, y + 3);
+          continue;
+        }
+        if (!snowy && beds < 7 && free(x, z, 1.4)) {
+          beds++;
+          b.push(x, y, z, rng.range(0, 6));
+          b.cyl(0, 0.06, 0, 1.05, 1.1, 0.14, 0x4a3828, 10);
+          for (let q = 0; q < 12; q++) { const qa = (q / 12) * Math.PI * 2; b.add(new THREE.IcosahedronGeometry(0.16, 0), q % 2 ? 0x8a8a84 : 0x9a9890, Math.cos(qa) * 1.12, 0.1, Math.sin(qa) * 1.12); }
+          const pal = [[0xc84040, 0xe8c040], [0xd070b0, 0xf0f0f0], [0x6a7ad0, 0xe8c040], [0xe88040, 0xc84040]][beds % 4];
+          for (let q = 0; q < 14; q++) {
+            const qa = rng.range(0, Math.PI * 2), qr = rng.range(0, 0.8);
+            b.add(new THREE.IcosahedronGeometry(0.12, 0), 0x4a7a2e, Math.cos(qa) * qr, 0.22, Math.sin(qa) * qr);
+            b.add(new THREE.IcosahedronGeometry(0.08, 0), pal[q % 2], Math.cos(qa) * qr, 0.36, Math.sin(qa) * qr);
+          }
+          b.pop();
+        }
+      }
+    }
+  }
+
+  /** dress the ground round a house: firewood, barrels, a bench by the door, a kitchen garden */
+  private yard(x: number, z: number, rot: number, w: number, d: number, base: number, hash: number) {
+    const b = this.b, c = Math.cos(rot), s = Math.sin(rot);
+    const at = (lx: number, lz: number) => ({ x: x + lx * c + lz * s, z: z - lx * s + lz * c });
+    const clear = (lx: number, lz: number, r: number) => { const p = at(lx, lz); return this.terrain.roadDistanceAt(p.x, p.z) > r + 1.2 && Math.abs(this.h(p.x, p.z) - base) < 1.2; };
+    const side = hash % 2 ? 1 : -1;
+    // a log pile under a lean-to against the gable wall
+    if (hash % 4 !== 3 && clear(side * (w / 2 + 0.7), -d / 4, 1.2)) {
+      const p = at(side * (w / 2 + 0.6), -d / 4), y = this.h(p.x, p.z);
+      b.push(p.x, y, p.z, rot);
+      for (let row = 0; row < 3; row++) for (let k = 0; k < 5 - row; k++)
+        b.add(new THREE.CylinderGeometry(0.13, 0.13, 1.6, 6), [0x8a6a44, 0x7a5a38, 0x9a7a50][(k + row) % 3], 0, 0.14 + row * 0.24, -0.55 + (k + row * 0.5) * 0.27, 0, 0, Math.PI / 2);
+      for (const zz of [-0.95, 0.95]) b.box(side * 0.45, 0.8, zz, 0.1, 1.6, 0.1, DARKWOOD);
+      b.add(new THREE.BoxGeometry(1.3, 0.07, 2.3), 0x6a5a48, side * 0.05, 1.55, 0, 0, 0, side * 0.35);
+      b.pop();
+      b.col.addBox(p.x, p.z, 1.0, 2.2, rot, y, y + 1.6);
+    }
+    // barrels and a sack by the front corner
+    if (hash % 5 < 3 && clear(-side * (w / 2 - 0.4), d / 2 + 0.9, 0.8)) {
+      const p = at(-side * (w / 2 - 0.4), d / 2 + 0.9), y = this.h(p.x, p.z);
+      b.push(p.x, y, p.z, rot + hash);
+      b.cyl(0, 0.45, 0, 0.32, 0.3, 0.9, WOOD, 8, true);
+      for (const yy of [0.2, 0.7]) b.cyl(0, yy, 0, 0.335, 0.335, 0.06, 0x3a3a3c, 8);
+      b.cyl(0.62, 0.35, 0.1, 0.26, 0.24, 0.7, 0x8a6a44, 8, true);
+      b.add(new THREE.SphereGeometry(0.24, 6, 4), 0xb8a478, -0.5, 0.2, 0.3, 0, 0, 0, false, [1, 0.8, 1]);
+      b.pop();
+    }
+    // a bench beside the door
+    if (hash % 3 !== 1 && clear(1.7, d / 2 + 0.6, 0.6)) {
+      const p = at(1.75, d / 2 + 0.55), y = this.h(p.x, p.z);
+      b.push(p.x, y, p.z, rot);
+      b.box(0, 0.45, 0, 1.4, 0.08, 0.38, WOOD, 'solid');
+      for (const sx of [-0.55, 0.55]) b.box(sx, 0.22, 0, 0.1, 0.44, 0.32, DARKWOOD);
+      b.pop();
+    }
+    // a fenced kitchen garden behind
+    if (hash % 2 === 1 && this.terrain.biomeAt(x, z).snow < 0.5 && clear(0, -(d / 2 + 2.4), 2.5)) {
+      const gw = Math.max(3, w - 1.5), gd = 3, p = at(0, -(d / 2 + 2.3)), y = this.h(p.x, p.z);
+      b.push(p.x, y, p.z, rot);
+      for (let k = 0; k < 3; k++) {
+        const rz = -gd / 2 + 0.6 + k * 0.9;
+        b.box(0, 0.08, rz, gw - 0.5, 0.16, 0.5, 0x4a3a28);
+        for (let q = 0; q < Math.floor(gw / 0.6) - 1; q++) b.add(new THREE.IcosahedronGeometry(0.16 + ((q + k) % 3) * 0.03, 0), [0x5a8a32, 0x6a9a3a, 0x7aa048][(q + k) % 3], -gw / 2 + 0.6 + q * 0.6, 0.26, rz);
+      }
+      for (const [fx, fz, fw, fd] of [[0, -gd / 2, gw, 0.06], [-gw / 2, 0, 0.06, gd], [gw / 2, 0, 0.06, gd]] as [number, number, number, number][]) {
+        b.box(fx, 0.55, fz, fw, 0.06, fd, WOOD); b.box(fx, 0.3, fz, fw, 0.06, fd, WOOD);
+      }
+      for (const [fx, fz] of [[-gw / 2, -gd / 2], [gw / 2, -gd / 2], [-gw / 2, gd / 2], [gw / 2, gd / 2], [0, -gd / 2]]) b.box(fx, 0.38, fz, 0.1, 0.76, 0.1, DARKWOOD);
+      b.pop();
+      b.col.addBox(p.x, p.z, gw, gd, rot, y, y + 0.8);
+    }
   }
 
   tent(x: number, z: number, rot: number, color = 0x8a6a4a) {
@@ -267,10 +445,23 @@ export class Structures {
     const b = this.b;
     if (color === 0x8a6a4a && b.model('tent', x, y, z, 2.6, rot, 'solid', { colorRed: 0x9a7a52, wood: 0x5a4030 })) return;
     b.push(x, y, z, rot);
-    b.roof(0, 0, 0, 3.6, 3.2, 2.2, color);
-    b.box(0, 1.1, 1.8, 0.1, 2.2, 0.1, DARKWOOD);
-    b.box(0, 1.1, -1.8, 0.1, 2.2, 0.1, DARKWOOD);
-    b.box(0, 0.05, 0, 2.2, 0.1, 3, 0x6a5a3a);
+    // canvas pitched over a ridge pole, guyed out with ropes and pegs
+    const L = 3.6, half = 1.5, H = 2.1, slope = Math.atan2(H, half), panel = Math.hypot(H, half);
+    for (const sx of [-1, 1]) {
+      b.add(new THREE.BoxGeometry(0.05, panel, L), color, sx * half / 2, H / 2, 0, 0, 0, sx * (Math.PI / 2 - slope));
+      b.add(new THREE.BoxGeometry(0.06, panel * 0.98, 0.08), new THREE.Color(color).multiplyScalar(0.75).getHex(), sx * half / 2, H / 2, L / 2 - 0.05, 0, 0, sx * (Math.PI / 2 - slope)); // hem
+    }
+    b.add(new THREE.CylinderGeometry(0.05, 0.05, L + 0.5, 5), DARKWOOD, 0, H + 0.02, 0, Math.PI / 2, 0, 0);
+    for (const zz of [-L / 2 - 0.05, L / 2 + 0.05]) b.box(0, H / 2, zz, 0.08, H, 0.08, DARKWOOD);
+    // the back closed, the front pinned open on a dark interior
+    b.add(new THREE.ConeGeometry(half, H, 3), color, 0, H / 2, -L / 2 + 0.02, 0, Math.PI, 0, false, [1, 1, 0.02]);
+    b.add(new THREE.ConeGeometry(half * 0.8, H * 0.85, 3), 0x1a1410, 0, H * 0.42, L / 2 - 0.1, 0, Math.PI, 0, false, [1, 1, 0.02]);
+    for (const sx of [-1, 1]) b.add(new THREE.BoxGeometry(0.5, 1.4, 0.04), color, sx * 0.55, 0.7, L / 2 + 0.15, 0, sx * 0.6, sx * 0.4);
+    for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      b.add(new THREE.BoxGeometry(0.02, 1.9, 0.02), 0xb8a888, px * (half + 0.5), 0.75, pz * (L / 2 + 0.3), pz * 0.55, 0, -px * 0.9);
+      b.box(px * (half + 1.15), 0.1, pz * (L / 2 + 0.75), 0.06, 0.25, 0.06, DARKWOOD);
+    }
+    b.box(0, 0.03, 0.4, 2.0, 0.06, 2.6, 0x6a5a3a);
     b.pop();
     this.b.col.addBox(x, z, 3.6, 3.2, rot, y - 1, y + 2.2);
   }
@@ -395,13 +586,7 @@ export class Structures {
     for (let i = 0; i < 2; i++) {
       const dx = baInfo.front.x + Math.cos(baR) * (5 + i * 2.5) + Math.sin(baR) * 3;
       const dz = baInfo.front.z - Math.sin(baR) * (5 + i * 2.5) + Math.cos(baR) * 3;
-      const dy = this.h(dx, dz);
-      b.push(dx, dy, dz, baR);
-      b.box(0, 0.9, 0, 0.15, 1.8, 0.15, DARKWOOD);
-      b.box(0, 1.35, 0, 0.9, 0.12, 0.12, DARKWOOD);
-      b.cyl(0, 1.35, 0, 0.3, 0.3, 0.8, THATCH, 6, true);
-      b.add(new THREE.IcosahedronGeometry(0.2, 0), THATCH, 0, 1.95, 0);
-      b.pop();
+      this.dummy(dx, dz, baR);
     }
 
     // residential houses
@@ -2199,13 +2384,7 @@ export class Structures {
     this.spots.hcfolk = { x: HX, z: HZ + 4, rot: 0 };
     // practice yard with dummies by the captain
     for (let i = 0; i < 3; i++) {
-      const x = HX + 18 + i * 2.5, z = HZ - 16, y = this.h(x, z);
-      b.push(x, y, z, 0.3);
-      b.box(0, 0.9, 0, 0.15, 1.8, 0.15, DARKWOOD, 'solid');
-      b.box(0, 1.5, 0, 0.6, 0.7, 0.3, 0xc8b080);
-      b.box(0, 2.0, 0, 0.3, 0.3, 0.3, 0xc8b080);
-      b.box(0, 1.6, 0, 1.2, 0.1, 0.1, DARKWOOD);
-      b.pop();
+      this.dummy(HX + 18 + i * 2.5, HZ - 16, 0.3);
     }
     this.chests.push({ id: 'highcrest_chest', name: 'Town Strongbox', x: KX + Math.sin(kr) * 7 + 3, y: this.h(KX + Math.sin(kr) * 7 + 3, KZ + Math.cos(kr) * 7), z: KZ + Math.cos(kr) * 7, rot: kr,
       items: [{ id: 'potion_health', qty: 1 }, { id: 'ring_highcrest', qty: 1 }], gold: 40 });

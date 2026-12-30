@@ -253,7 +253,7 @@ export class Game implements Notifier {
     this.vegetation = new Vegetation(this.terrain, this.col);
     this.vegetation.build(this.structures.blocked);
     this.scene.add(this.vegetation.group);
-    this.groundCover = new GroundCover(this.terrain, this.structures.blocked);
+    this.groundCover = new GroundCover(this.terrain, this.structures.blockedSmall);
     this.scene.add(this.groundCover.group);
     this.wildlife = new Wildlife(this);
     this.scene.add(this.wildlife.group);

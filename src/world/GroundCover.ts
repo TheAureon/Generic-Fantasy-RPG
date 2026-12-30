@@ -296,7 +296,7 @@ export class GroundCover {
     const b = T.biomeAt(cx, cz);
     // settlements: keep streets and yards mostly clear
     let town = 1;
-    for (const p of POIS) if (p.kind === 'village' && Math.hypot(p.x - cx, p.z - cz) < p.flatten * 0.9) town = 0.25;
+    for (const p of POIS) if (p.kind === 'village' && Math.hypot(p.x - cx, p.z - cz) < p.flatten * 0.9) town = 0.55;
     const patch = T.noise.noise(cx * 0.012 + 40, cz * 0.012 - 17) * 0.5 + 0.5;
     this.layers.forEach((l, li) => {
       const rng = new RNG(((ci * 73856093) ^ (cj * 19349663) ^ (li * 83492791)) >>> 0);
