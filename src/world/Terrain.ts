@@ -204,9 +204,9 @@ export class Terrain {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     mat.onBeforeCompile = (sh) => {
       sh.vertexShader = 'attribute float road;\nvarying float vRoad;\nvarying vec3 vWPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vRoad = road;');
-      sh.fragmentShader = TERRAIN_GLSL + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = applyRoad(diffuseColor.rgb);\n  diffuseColor.rgb *= terrainDetail(diffuseColor.rgb);');
+      sh.fragmentShader = TERRAIN_GLSL + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = applyRoad(diffuseColor.rgb);\n  diffuseColor.rgb *= terrainDetail(diffuseColor.rgb);\n  diffuseColor.rgb *= mix(1.0, 0.66, smoothstep(0.6, 0.08, vWPos.y) * step(-2.5, vWPos.y)); // wet sand at the waterline');
     };
-    mat.customProgramCacheKey = () => 'terrain_v2';
+    mat.customProgramCacheKey = () => 'terrain_v3';
     for (let cj = 0; cj < chunks; cj++) {
       for (let ci = 0; ci < chunks; ci++) {
         const geo = this.buildChunk(ci * CHUNK, cj * CHUNK, Math.min(CHUNK, N - 1 - ci * CHUNK), Math.min(CHUNK, N - 1 - cj * CHUNK));

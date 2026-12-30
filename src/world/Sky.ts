@@ -133,7 +133,11 @@ export class Sky {
     this.sun.shadow.map = null as unknown as THREE.WebGLRenderTarget;
   }
 
+  /** how much cloud covers the sky, 0..1 */
+  cover = 0;
+
   update(hours: number, center: THREE.Vector3, dt: number, weather: number, indoor: boolean) {
+    this.cover = weather;
     // interpolate colours
     let i = 0;
     while (i < KEYS.length - 2 && hours >= KEYS[i + 1][0]) i++;
@@ -449,56 +453,121 @@ export class Water {
     uTime: { value: 0 },
     uHeight: { value: null as THREE.Texture | null },
     uWorld: { value: 800 },
-    uDeep: { value: new THREE.Color(0x1e3c50) },
-    uShallow: { value: new THREE.Color(0x587e84) },
+    uDeep: { value: new THREE.Color(0x163a48) },
+    uShallow: { value: new THREE.Color(0x4e8a86) },
     uDay: { value: 1 },
+    uZenith: { value: new THREE.Color(0x456ca6) },
+    uHorizon: { value: new THREE.Color(0xaec2d4) },
+    uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+    uSunCol: { value: new THREE.Color(1, 0.95, 0.85) },
+    uSunVis: { value: 1 },
+    uRain: { value: 0 },
+    uWind: { value: 0.3 },
   };
   constructor(scene: THREE.Scene, size: number, heightTex: THREE.Texture, worldHalf: number) {
     this.uniforms.uHeight.value = heightTex;
     this.uniforms.uWorld.value = worldHalf;
     const geo = new THREE.PlaneGeometry(size, size, 220, 220);
     geo.rotateX(-Math.PI / 2);
-    const m = new THREE.MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: 1, flatShading: true, shininess: 120, specular: 0xbfd8ff });
+    const m = new THREE.MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: 1, shininess: 60, specular: 0x404850 });
+    const WAVES = `
+      float wv(vec2 p, float t, float k) {
+        return (sin(p.x*0.22 + t*1.1)*0.11 + cos(p.y*0.27 + t*0.85)*0.11 + sin((p.x+p.y)*0.6 + t*2.2)*0.035) * k;
+      }
+      vec2 wvGrad(vec2 p, float t, float k) {
+        float c3 = cos((p.x+p.y)*0.6 + t*2.2)*0.035*0.6;
+        return vec2(cos(p.x*0.22 + t*1.1)*0.11*0.22 + c3, -sin(p.y*0.27 + t*0.85)*0.11*0.27 + c3) * k;
+      }
+      float hsh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+`;
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.uniforms);
-      sh.vertexShader = 'uniform float uTime;\nvarying vec3 vWP;\n' + sh.vertexShader.replace(
+      sh.vertexShader = 'uniform float uTime;\nuniform float uWind;\nvarying vec3 vWP;\n' + WAVES + sh.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
          vec4 wp = modelMatrix * vec4(transformed, 1.0);
-         float w = sin(wp.x*0.22 + uTime*1.1)*0.11 + cos(wp.z*0.27 + uTime*0.85)*0.11 + sin((wp.x+wp.z)*0.6 + uTime*2.2)*0.035;
-         transformed.y += w;
+         transformed.y += wv(wp.xz, uTime, 0.6 + uWind);
          vWP = wp.xyz;`,
       );
-      sh.fragmentShader = 'uniform float uTime;\nuniform sampler2D uHeight;\nuniform float uWorld;\nuniform vec3 uDeep;\nuniform vec3 uShallow;\nuniform float uDay;\nvarying vec3 vWP;\n' + sh.fragmentShader.replace(
+      sh.fragmentShader = `uniform float uTime;\nuniform sampler2D uHeight;\nuniform float uWorld;\nuniform vec3 uDeep;\nuniform vec3 uShallow;\nuniform float uDay;
+        uniform vec3 uZenith;\nuniform vec3 uHorizon;\nuniform vec3 uSunDir;\nuniform vec3 uSunCol;\nuniform float uSunVis;\nuniform float uRain;\nuniform float uWind;\nvarying vec3 vWP;\n` + WAVES + sh.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
          vec2 huv = (vWP.xz + uWorld) / (2.0 * uWorld);
          float ground = texture2D(uHeight, huv).r;
          float depth = max(0.0, vWP.y - ground);
-         float dk = smoothstep(0.0, 5.0, depth);
+         float dk = smoothstep(0.0, 6.0, depth);
          diffuseColor.rgb = mix(uShallow, uDeep, dk);
-         // animated foam band along the shore
-         float band = 1.0 - smoothstep(0.0, 0.9, depth);
-         float ripple = 0.5 + 0.5 * sin(depth * 9.0 - uTime * 2.5 + vWP.x * 0.3);
-         float foam = band * (0.55 + 0.45 * ripple);
-         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.98, 1.0), foam * 0.85);
-         diffuseColor.a = mix(0.55, 0.92, dk) + foam * 0.3;`,
+         // sunlight dancing on the bed in the shallows
+         float cst = sin(vWP.x*1.7 + sin(vWP.z*1.3 + uTime)*1.5 + uTime*0.9) * sin(vWP.z*1.9 + sin(vWP.x*1.1 - uTime*0.8)*1.5);
+         diffuseColor.rgb += vec3(0.1, 0.13, 0.1) * smoothstep(0.55, 1.0, cst) * (1.0 - smoothstep(0.3, 2.5, depth)) * uDay;
+         // foam: a soft broken line where the water meets the shore
+         float n = sin(vWP.x*1.3 + uTime*0.7) * sin(vWP.z*1.1 - uTime*0.5) * 0.5 + 0.5;
+         float lap = 0.5 + 0.5 * sin(uTime * 1.4 + vWP.x * 0.15 + vWP.z * 0.11);
+         float foam = (1.0 - smoothstep(0.0, 0.22 + lap * 0.25, depth)) * (0.55 + 0.45 * n);
+         foam += (1.0 - smoothstep(0.0, 0.08, abs(depth - 0.45 - lap * 0.35))) * 0.35 * n;
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 0.96), clamp(foam, 0.0, 1.0) * 0.8);
+         diffuseColor.a = mix(0.45, 0.94, smoothstep(0.0, 3.0, depth)) + foam * 0.4;`,
+      ).replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+         // wave normal, small ripples blown by the wind, and rings where rain drops land
+         vec2 g = wvGrad(vWP.xz, uTime, 0.6 + uWind);
+         g += vec2(cos(vWP.x*2.3 + vWP.z*0.7 + uTime*3.1), cos(vWP.z*2.9 - vWP.x*0.5 + uTime*2.7)) * (0.03 + uWind * 0.05);
+         g += vec2(cos(vWP.x*5.1 - vWP.z*3.3 + uTime*4.3), cos(vWP.z*4.7 + vWP.x*2.9 - uTime*3.9)) * (0.015 + uWind * 0.03);
+         if (uRain > 0.01) {
+           for (int k = 0; k < 2; k++) {
+             vec2 q = vWP.xz * 0.9 + float(k) * 7.3;
+             vec2 cell = floor(q);
+             vec2 f = fract(q) - 0.5 - (vec2(hsh(cell), hsh(cell + 3.1)) - 0.5) * 0.5;
+             float ph = fract(uTime * 1.2 + hsh(cell + 9.7));
+             float d = length(f);
+             float ring = sin((d - ph * 0.45) * 45.0) * (1.0 - smoothstep(0.0, 0.06, abs(d - ph * 0.45))) * (1.0 - ph);
+             g += f / max(d, 0.001) * ring * 0.35 * uRain;
+           }
+         }
+         vec3 nW = normalize(vec3(-g.x, 1.0, -g.y));
+         normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);`,
       ).replace(
         '#include <opaque_fragment>',
-        `// sparkles from the sun
-         float sp = sin(vWP.x * 3.1 + uTime * 3.0) * sin(vWP.z * 2.7 - uTime * 2.3);
-         outgoingLight += vec3(1.0, 0.95, 0.85) * smoothstep(0.985, 1.0, sp) * 0.9 * uDay;
+        `{
+           vec3 nW2 = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+           vec3 V = normalize(cameraPosition - vWP);
+           float fres = 0.04 + 0.96 * pow(1.0 - max(dot(nW2, V), 0.0), 5.0);
+           fres = clamp(fres * 1.6, 0.0, 0.9);
+           vec3 R = reflect(-V, nW2);
+           vec3 sky = mix(uHorizon, uZenith, smoothstep(0.0, 0.55, R.y));
+           float s = max(dot(R, uSunDir), 0.0);
+           vec3 glint = uSunCol * (pow(s, 600.0) * 8.0 + pow(s, 60.0) * 0.3 + pow(s, 8.0) * 0.04) * uSunVis;
+           outgoingLight = mix(outgoingLight, sky, fres) + glint;
+           diffuseColor.a = mix(diffuseColor.a, 1.0, fres * 0.8);
+         }
          #include <opaque_fragment>`,
       );
     };
+    m.customProgramCacheKey = () => 'water_v2';
     this.mesh = new THREE.Mesh(geo, m);
     this.mesh.receiveShadow = true;
     this.mesh.renderOrder = 1;
     scene.add(this.mesh);
   }
-  update(t: number, center: THREE.Vector3, day = 1) {
-    this.uniforms.uTime.value = t;
-    this.uniforms.uDay.value = day;
+  update(t: number, center: THREE.Vector3, day = 1, sky?: Sky, rain = 0, wind = 0.3) {
+    const u = this.uniforms;
+    u.uTime.value = t;
+    u.uDay.value = day;
+    u.uRain.value = rain;
+    u.uWind.value = wind;
+    if (sky) {
+      u.uZenith.value.copy(sky.zenith);
+      u.uHorizon.value.copy(sky.horizon);
+      u.uSunDir.value.copy(sky.sunDir);
+      u.uSunCol.value.copy(sky.sun.color);
+      u.uSunVis.value = sky.daylight * (1 - sky.cover * 0.9);
+      // water darkens with the light: deep teal by day, ink by night
+      const k = 0.2 + 0.8 * day;
+      u.uDeep.value.setHex(0x163a48).multiplyScalar(k);
+      u.uShallow.value.setHex(0x4e8a86).multiplyScalar(k);
+    }
     this.mesh.position.x = Math.round(center.x / 8) * 8;
     this.mesh.position.z = Math.round(center.z / 8) * 8;
   }

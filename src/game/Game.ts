@@ -5,6 +5,7 @@ import { Terrain } from '../world/Terrain';
 import { Collision } from '../world/Collision';
 import { Sky, Water, Weather } from '../world/Sky';
 import { ATMOS, Motes, installAtmosphere } from '../render/Atmosphere';
+import { Shore } from '../world/Shore';
 import { Vegetation } from '../world/Vegetation';
 import { Structures, type LightSpec, type SpawnSpec } from '../world/Structures';
 import { WINDOW_MAT } from '../world/Builder';
@@ -90,6 +91,8 @@ export class Game implements Notifier {
   sky!: Sky;
   weather!: Weather;
   motes!: Motes;
+  shore!: Shore;
+  shoreStats: Record<string, number> = {};
   water!: Water;
   vegetation!: Vegetation;
   groundCover!: GroundCover;
@@ -257,6 +260,9 @@ export class Game implements Notifier {
     this.vegetation = new Vegetation(this.terrain, this.col);
     this.vegetation.build(this.structures.blocked);
     this.scene.add(this.vegetation.group);
+    this.shore = new Shore(this.terrain);
+    this.shoreStats = this.shore.build(this.structures.blocked);
+    this.scene.add(this.shore.group);
     this.groundCover = new GroundCover(this.terrain, this.structures.blockedSmall);
     this.scene.add(this.groundCover.group);
     this.wildlife = new Wildlife(this);
@@ -1480,7 +1486,7 @@ export class Game implements Notifier {
     const snow = indoor || isles ? 0 : this.terrain.biomeAt(center.x, center.z).snow;
     this.weather.update(dt, dt * TIME_SCALE, this.camera.position, snow, indoor || !this.started || isles, this.hours, (x, z) => this.terrain.heightAt(x, z));
     this.sky.update(this.hours, this.camera.position, dt, this.started ? this.weather.cloud : 0, indoor);
-    this.water.update(this.time, center, this.sky.daylight);
+    this.water.update(this.time, center, this.sky.daylight, this.sky, this.started && !indoor ? (this.weather.snow ? 0 : this.weather.intensity) : 0, this.weather.wind);
     // window panes: dark glass reflecting the sky by day, warm lamplight after dusk
     { const lit = 1 - smoothstep01(0.25, 0.7, this.sky.daylight); WINDOW_MAT.color.setRGB(0.16 + lit * 0.84, 0.2 + lit * 0.8, 0.27 + lit * 0.73, THREE.SRGBColorSpace); }
     if (!indoor && !isles) this.groundCover.update(center.x, center.z);
