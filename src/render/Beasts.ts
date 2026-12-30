@@ -758,14 +758,3 @@ export class GriffinBeast extends Winged {
   }
 }
 
-export function makeBeast(kind: BeastKind, scale = 1, tint?: number): Beast {
-  switch (kind) {
-    case 'werewolf': return new WerewolfBeast(scale);
-    case 'leshy': return new LeshyBeast(scale);
-    case 'hydra': return new HydraBeast(scale);
-    case 'oni': return tint ? new OniBeast(scale, tint, 0xe8e0d0, 0xd8b040) : new OniBeast(scale);
-    case 'lantern': return new LanternBeast(scale);
-    case 'fenghuang': return new FenghuangBeast(scale);
-    case 'griffin': return new GriffinBeast(scale);
-  }
-}

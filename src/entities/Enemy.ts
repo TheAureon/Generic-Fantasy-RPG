@@ -3,7 +3,7 @@ import { Actor } from './Actor';
 import type { Game } from '../game/Game';
 import { BOSS_LEVELS, ENEMIES, type EnemyDef, type EnemyType } from '../data/enemies';
 import { Humanoid, Spider, Wolf } from '../render/Characters';
-import { Beast, makeBeast } from '../render/Beasts';
+import { Beast, sculptedFor } from '../render/Bestiary';
 import { GLBCharacter, assetsReady, hasModel, propObject, staticMesh } from '../render/Assets';
 import { defaultAnim } from '../render/Characters';
 import { LAKE } from '../data/world';
@@ -147,7 +147,8 @@ export class Enemy extends Actor {
   }
 
   private buildModel(d: EnemyDef) {
-    if (d.beast) return makeBeast(d.beast, d.beastScale ?? 1, d.beastTint);
+    const sculpted = sculptedFor(d.id, d.beast, d.beastScale ?? 1, d.beastTint);
+    if (sculpted) return sculpted;
     const rig = d.rig ? RIGS[d.rig] : undefined;
     if (rig && assetsReady() && hasModel(rig.model)) {
       if (rig.rightHand !== undefined || ['adventurer', 'hooded_adventurer', 'monarch', 'worker'].includes(rig.model)) {
