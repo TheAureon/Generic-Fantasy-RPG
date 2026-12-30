@@ -1638,7 +1638,7 @@ export class Game implements Notifier {
       inv: this.inv.serialize(),
       quests: this.quests.serialize(),
       player: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, camYaw: p.camYaw, indoor: p.indoor, view: p.view },
-      hours: this.hours, day: this.day,
+      hours: this.hours, day: this.day, weather: this.weather.serialize(),
       discovered: [...this.discovered], collected: [...this.collected].filter((c) => !c.startsWith('drop_')), flags: this.flags,
       chests: Object.fromEntries(this.chests.map((c) => [c.id, { items: c.container.items, gold: c.container.gold, rolled: c.container.rolled, opened: c.container.opened }])),
       merchants: this.merchants,
@@ -1667,6 +1667,7 @@ export class Game implements Notifier {
     this.inv.load(data.inv);
     this.quests.load(data.quests);
     this.hours = data.hours; this.day = data.day;
+    this.weather.load(data.weather);
     this.discovered = new Set(data.discovered);
     this.flags = data.flags ?? {};
     // pickups: remove collected

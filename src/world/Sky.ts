@@ -298,6 +298,15 @@ export class Weather {
     if (snap) { const k = KINDS[kind]; this.intensity = k.precip; this.cloud = k.cloud; this.fog = k.fog; this.wind = k.wind; }
   }
 
+  serialize() {
+    return { kind: this.kind, timer: this.timer, intensity: this.intensity, cloud: this.cloud, fog: this.fog, wind: this.wind };
+  }
+  load(d?: { kind: WeatherKind; timer: number; intensity: number; cloud: number; fog: number; wind: number }) {
+    if (!d || !(d.kind in KINDS)) return;
+    this.kind = d.kind; this.timer = d.timer;
+    this.intensity = d.intensity; this.cloud = d.cloud; this.fog = d.fog; this.wind = d.wind;
+  }
+
   private pick(hours: number) {
     const weights = (Object.keys(KINDS) as WeatherKind[]).map((k) => KINDS[k].w * (k === 'fog' ? (hours > 3 && hours < 9 ? 3 : 0.4) : 1) * (k === this.kind ? 0.6 : 1));
     let r = this.rng.next() * weights.reduce((a, b) => a + b, 0);
