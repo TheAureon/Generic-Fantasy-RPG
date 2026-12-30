@@ -651,7 +651,7 @@ export class UI {
       const d = ENEMIES[t];
       const k = G.s.codex[t] ?? 0;
       if (!k) return `<div class="beast unknown"><div class="bn">???<small>Not yet slain</small></div></div>`;
-      const tip = d.trait ? `<em class="tip">${TRAIT_TIP[d.trait]}</em>` : '';
+      const tip = d.tip ? `<em class="tip">${d.tip}</em>` : d.trait ? `<em class="tip">${TRAIT_TIP[d.trait]}</em>` : '';
       if (d.boss) return `<div class="beast"><div class="bn">${d.name}<small>Slain ×${k}</small>${tip}</div><div class="stars">♛</div></div>`;
       const tier = G.baneTier(t);
       const next = BANE_TIERS[tier];

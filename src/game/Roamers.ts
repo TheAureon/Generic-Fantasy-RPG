@@ -14,6 +14,8 @@ interface Roam {
   level?: number;
   /** only up on high ground */
   high?: boolean;
+  /** only on the roads */
+  road?: boolean;
 }
 
 const ROAMS: Roam[] = [
@@ -40,6 +42,11 @@ const ROAMS: Roam[] = [
   { types: ['ghost'], w: 1.5, biome: 'any', when: 'night', level: 3 },
   { types: ['shade'], w: 1, biome: 'any', when: 'night', level: 5 },
   { types: ['frost_wight', 'frost_wight'], w: 2, biome: 'snow', when: 'night', level: 4 },
+  // creatures of legend
+  { types: ['werewolf'], w: 1.4, biome: 'forest', when: 'night', level: 4 },
+  { types: ['werewolf'], w: 0.6, biome: 'meadow', when: 'night', level: 6 },
+  { types: ['basilisk'], w: 0.9, biome: 'any', level: 4 },
+  { types: ['dullahan'], w: 2.5, biome: 'any', when: 'night', level: 5, road: true },
   // big things on the hills
   { types: ['ogre'], w: 1.5, biome: 'any', high: true, level: 4 },
 ];
@@ -85,7 +92,7 @@ export class Roamers {
   private spawnOne() {
     const g = this.g, p = g.player, T = g.terrain;
     const night = g.hours < 5.5 || g.hours > 20.5;
-    for (let tries = 0; tries < 12; tries++) {
+    for (let tries = 0; tries < 16; tries++) {
       const a = Math.random() * Math.PI * 2, r = 85 + Math.random() * 55;
       const x = p.pos.x + Math.sin(a) * r, z = p.pos.z + Math.cos(a) * r;
       if (Math.abs(x) > WORLD_HALF - 30 || Math.abs(z) > WORLD_HALF - 30) continue;
@@ -99,6 +106,7 @@ export class Roamers {
       const b = T.biomeAt(x, z);
       const biome = b.snow > 0.5 ? 'snow' : b.forest > 0.5 ? 'forest' : 'meadow';
       const high = h > 38;
+      const road = T.roadDistanceAt(x, z) < 4;
       const pool = ROAMS.map((o) => {
         if (o.level && g.stats.level < o.level) return 0;
         if (o.biome !== 'any' && o.biome !== biome) return 0;
@@ -106,6 +114,7 @@ export class Roamers {
         if (o.when === 'night' && !night) return 0;
         if (o.when === 'day' && night) return 0;
         if (o.high && !high) return 0;
+        if (o.road && !road) return 0;
         return o.w * (night && !o.when && o.types[0] !== 'wolf' ? 0.5 : 1);
       });
       const sum = pool.reduce((s, v) => s + v, 0);

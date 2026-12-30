@@ -68,6 +68,7 @@ export class HUD {
   private goalTimer = 0;
   fade: HTMLElement;
   private keyhints: HTMLElement;
+  private stone: HTMLElement;
   private hintT = 0;
   private hotbar: HTMLElement;
   private hotSlots: HTMLElement[] = [];
@@ -126,6 +127,8 @@ export class HUD {
     this.buffs = el('buffs', this.root);
     this.tracker = el('tracker', this.root);
     this.keyhints = el('keyhints', this.root);
+    this.stone = el('stonefx', this.root);
+    this.stone.innerHTML = '<span>Look away!</span>';
     this.ftexts = el('', this.root);
     this.vignette = el('vignette', this.root);
     this.lowhp = el('lowhp', this.root);
@@ -400,6 +403,11 @@ export class HUD {
       this.sneak.style.color = aw >= 1 ? '#ff4040' : aw > 0.3 ? '#ffd040' : '#ffffff';
       this.sneak.textContent = aw >= 1 ? '◉' : aw > 0.3 ? '◎' : '◌';
     } else this.sneak.style.opacity = '0';
+
+    // a basilisk's stare greys the edges of the screen
+    const sg = p.stoneGaze;
+    this.stone.style.opacity = sg > 0.02 ? String(Math.min(1, sg * 1.1)) : '0';
+    this.stone.classList.toggle('warn', sg > 0.35);
 
     // key hints: what you can press right now, for players who never open the controls screen
     this.hintT -= dt;

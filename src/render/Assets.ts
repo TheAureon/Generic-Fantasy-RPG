@@ -13,7 +13,7 @@ import { clamp } from '../core/math';
 export const MODEL_NAMES = [
   // characters & creatures
   'adventurer', 'hooded_adventurer', 'monarch', 'worker', 'skeleton', 'skeleton_grunt', 'orc_brute', 'yeti',
-  'wolf', 'deer', 'stag', 'fox', 'ghost', 'zombie', 'wyvern', 'goblin', 'demon', 'imp', 'demon_blue', 'rogue',
+  'wolf', 'deer', 'stag', 'fox', 'ghost', 'zombie', 'wyvern', 'goblin', 'demon', 'imp', 'demon_blue', 'rogue', 'dragon',
   // nature
   'tree_oak', 'tree_pine', 'tree_pine_tall', 'tree_dark', 'tree_fat', 'tree_autumn', 'bush', 'bush_large',
   'rock_large', 'rock_small', 'rock_tall', 'stump', 'log', 'flower_red', 'mushroom_red', 'crystal', 'crystal_rock', 'pumpkin',
@@ -208,6 +208,10 @@ export interface RigSpec {
   /** multiply every material colour (e.g. icy wolves) */
   tintAll?: number;
   emissive?: Record<string, number>;
+  /** bones to shrink away (e.g. wings off a dragon body), matched by name prefix */
+  hideBones?: string[];
+  /** raise or lower the model from the ground, as a fraction of its height */
+  lift?: number;
 }
 
 /** Animated glTF character driven by the game's AnimState. Faces +Z. */
@@ -225,6 +229,7 @@ export class GLBCharacter implements CharModel {
   private mats: THREE.MeshLambertMaterial[] = [];
   private baseEmissive: THREE.Color[] = [];
   protected bones = new Map<string, THREE.Bone>();
+  private hidden: THREE.Bone[] = [];
   bone(name: string) { return this.bones.get(name) ?? this.bones.get(name.replace(/[[\].:/]/g, "")); }
 
   constructor(public spec: RigSpec, scale = 1) {
@@ -267,8 +272,9 @@ export class GLBCharacter implements CharModel {
     const h = Math.max(1e-4, box.max.y - box.min.y);
     const k = (spec.height / h) * scale;
     this.inner.scale.multiplyScalar(k);
-    this.inner.position.y = -box.min.y * k;
+    this.inner.position.y = -box.min.y * k + (spec.lift ?? 0) * spec.height * scale;
     this.root.add(this.inner);
+    if (spec.hideBones) for (const [n, b] of this.bones) if (spec.hideBones.some((p) => n.startsWith(p))) this.hidden.push(b);
     this.height = spec.height * scale;
     this.inner.updateMatrixWorld(true);
     // Animated meshes used to skip view culling (their real shape moves with the
@@ -371,6 +377,7 @@ export class GLBCharacter implements CharModel {
     // crouching: simple squash of the whole body
     this.inner.scale.y = this.inner.scale.x * (s.crouch ? 0.82 : 1);
     this.mixer.update(dt);
+    for (const b of this.hidden) b.scale.setScalar(0.001);
   }
 }
 

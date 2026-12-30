@@ -3,13 +3,15 @@ import { Actor } from './Actor';
 import type { Game } from '../game/Game';
 import { BOSS_LEVELS, ENEMIES, type EnemyDef, type EnemyType } from '../data/enemies';
 import { Humanoid, Spider, Wolf } from '../render/Characters';
-import { GLBCharacter, assetsReady, hasModel } from '../render/Assets';
+import { GLBCharacter, assetsReady, hasModel, propObject, staticMesh } from '../render/Assets';
+import { defaultAnim } from '../render/Characters';
+import { LAKE } from '../data/world';
 import { GLBHumanoid } from '../render/Outfit';
 import { RIGS } from '../data/rigs';
 import { angleDiff, clamp, dampAngle } from '../core/math';
 import type { SpawnSpec } from '../world/Structures';
 import type { StrikeKind } from '../game/Hazards';
-import type { ItemStack } from '../game/types';
+import type { ItemStack, Interactable } from '../game/types';
 import { chance, pick, randomGear, rollRarity, makeItem, randomBase } from '../game/Loot';
 
 export type ChampKind = 'Savage' | 'Hulking' | 'Swift' | 'Vampiric' | 'Ironhide' | 'Blazing';
@@ -171,7 +173,7 @@ export class Enemy extends Actor {
   }
 
   eliteName: string | null = null;
-  get name() { return this.eliteName ?? (this.champ ? `${this.champ} ${this.def.name}` : this.def.name); }
+  get name() { if (this.def.creature === 'kelpie' && this.cr.dormant) return 'Black Horse'; return this.eliteName ?? (this.champ ? `${this.champ} ${this.def.name}` : this.def.name); }
 
   /** Turn this enemy into a named elite (bounty target). */
   makeElite(name: string) {
@@ -207,14 +209,23 @@ export class Enemy extends Actor {
         const c = this.alerted ? pl.pos : this.home;
         target.set(c.x + Math.cos(F.angle) * 34, Math.max(ground, g.terrain.heightAt(c.x, c.z)) + 24, c.z + Math.sin(F.angle) * 34);
         if (this.alerted && F.t <= 0) { F.mode = 'swoop'; F.t = 6; }
-        if (this.alerted && F.breath <= 0 && distP < 55) { F.breath = 4.5; if (this.def.id === 'storm_drake') this.callLightning(); else this.breathFire(); }
+        if (this.alerted && F.breath <= 0 && distP < 55 && this.def.id !== 'griffin') { F.breath = 4.5; if (this.def.id === 'storm_drake') this.callLightning(); else this.breathFire(); }
         break;
       }
       case 'swoop':
         target.set(pl.pos.x, pl.pos.y + 2.2, pl.pos.z);
         speed = 19;
         if (this.distTo(pl) < 4 && Math.abs(this.pos.y - pl.pos.y) < 4.5) {
-          if (pl.takeHit(this.damage, this, 'melee') > 0) pl.stagger = 0.5;
+          if (this.def.id === 'griffin') {
+            // talons close, wings beat, and you are carried up and let go
+            pl.takeHit(this.damage * 0.5, this, 'melee');
+            if (!pl.dead) {
+              pl.vel.set(Math.sin(this.yaw) * 7, 17, Math.cos(this.yaw) * 7);
+              pl.onGround = false;
+              g.audio.play('roar', 0.8);
+              if (!g.flags.griffinTip) { g.flags.griffinTip = true; g.notify('The griffin snatches you up! Press Space in mid-air to open your glider.', 'warn'); }
+            }
+          } else if (pl.takeHit(this.damage, this, 'melee') > 0) pl.stagger = 0.5;
           this.anim.attack = 0; this.attackT = 0; this.attackHit = true;
           F.mode = 'climb'; F.t = 3; F.swoops++;
         }
@@ -267,6 +278,8 @@ export class Enemy extends Actor {
 
   remove() {
     this.game.scene.remove(this.model.root);
+    if (this.cr.prop) this.game.scene.remove(this.cr.prop);
+    if (this.cr.it) this.cr.it.enabled = false;
   }
 
   /** bosses fight at your level, held inside their own range */
@@ -301,6 +314,7 @@ export class Enemy extends Actor {
     this.model.root.visible = true;
     this.model.root.rotation.set(0, this.yaw, 0);
     this.maybeChampion();
+    if (this.def.creature) this.resetCreature();
   }
 
   staggerFor(t: number) {
@@ -341,6 +355,7 @@ export class Enemy extends Actor {
         }
       }
     }
+    if (d.creature) dmg = this.creatureHit(dmg, hit);
     if (hit.fire) dmg += hit.fire;
     if ((hit.type === 'fire' || hit.fire) && d.fireWeak) dmg *= 1.5;
     if (hit.type === 'frost' && d.frost) dmg *= 0.5;
@@ -486,6 +501,7 @@ export class Enemy extends Actor {
     if (d.regen && this.burnT <= 0 && this.health < this.maxHealth) this.health = Math.min(this.maxHealth, this.health + d.regen * dt);
 
     if (this.leap.t >= 0) { this.updateLeap(dt); return; }
+    if (d.creature && this.updateCreature(dt, distP)) return;
     if (d.boss && !this.phase2 && this.alerted && this.health < this.maxHealth * 0.5) { this.phase2 = true; this.onPhase2(); }
     if (d.passive) { this.updateWildlife(dt, distP); return; }
     if (d.flying && sameSpace && this.updateFlying(dt, distP)) return;
@@ -1096,6 +1112,302 @@ export class Enemy extends Actor {
   }
 
   /** specials for the bosses that don't have a hand-written one above; false if none */
+  // ---------------------------------------------------- creatures of legend
+  private cr = {
+    init: false, t: 3, dormant: false, near: 0, grab: -1, hits: 0, heads: 3, cutT: -1, cutMark: 1, baseDmg: 0, pounce: false, sang: false, songT: 0,
+    prop: null as THREE.Object3D | null, it: null as Interactable | null, extra: [] as THREE.Object3D[], rider: null as GLBCharacter | null,
+  };
+
+  private initCreature() {
+    const C = this.cr, g = this.game, d = this.def;
+    C.init = true;
+    C.baseDmg = this.damage;
+    if (d.creature === 'leshy') {
+      C.dormant = true;
+      C.prop = propObject('tree_dark', 7.5) ?? null;
+      if (C.prop) { C.prop.position.copy(this.pos); C.prop.rotation.y = Math.random() * 6; g.scene.add(C.prop); }
+    }
+    if (d.creature === 'kelpie') {
+      C.dormant = true;
+      C.it = g.addInteractable({ id: `kelpie_${Math.round(this.home.x)}_${Math.round(this.home.z)}`, kind: 'npc', pos: this.pos, radius: 3.2, verb: 'Ride', name: 'Black Horse', indoor: false, enabled: true, action: () => this.kelpieGrab() });
+    }
+    // a few touches that make borrowed bodies read as something else
+    const head = (this.model as GLBCharacter).headSlot;
+    if (head && d.creature === 'leshy') {
+      const bark = new THREE.MeshLambertMaterial({ color: 0x4a3420 });
+      for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) {
+        const br = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.06, 0.55 - k * 0.12, 5), bark);
+        br.position.set(sd * (0.18 + k * 0.1), 0.35 + k * 0.16, -0.02);
+        br.rotation.z = -sd * (0.5 + k * 0.25);
+        head.add(br);
+      }
+      const moss = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 0), new THREE.MeshLambertMaterial({ color: 0x3a5a24, flatShading: true }));
+      moss.position.set(0, 0.28, -0.05); moss.scale.set(1.4, 0.6, 1.2);
+      head.add(moss);
+    }
+    if (head && d.creature === 'werewolf') {
+      const fur = new THREE.MeshLambertMaterial({ color: 0x3a2e24, flatShading: true });
+      for (const sd of [-1, 1]) {
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.3, 4), fur);
+        ear.position.set(sd * 0.16, 0.34, 0); ear.rotation.z = -sd * 0.25;
+        head.add(ear);
+      }
+      const snout = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.32, 5), fur);
+      snout.rotation.x = Math.PI / 2; snout.position.set(0, 0.08, 0.26);
+      head.add(snout);
+    }
+    if (d.creature === 'hydra') {
+      // the extra heads, on their own long necks
+      for (let i = 0; i < 6; i++) {
+        const h = staticMesh('dragon', 1.9, { Dragon_Main: 0x4a6a3a, Dragon_Secondary: 0x8a9a5a, Dragon_Horn: 0x3a3020 });
+        if (!h) break;
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.38, 2.4, 6), new THREE.MeshLambertMaterial({ color: 0x4a6a3a }));
+        neck.position.y = -1.1;
+        h.add(neck);
+        this.model.root.add(h);
+        C.extra.push(h);
+      }
+    }
+    if (d.creature === 'dullahan' && assetsReady() && hasModel('skeleton_grunt')) {
+      const rider = new GLBCharacter(RIGS.dullahan_rider);
+      rider.root.position.set(0, 0.62, -0.15);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffa040 }));
+      rider.leftHand.add(lamp);
+      this.model.root.add(rider.root);
+      C.rider = rider;
+    }
+    this.setHeads(C.heads);
+  }
+
+  private resetCreature() {
+    const C = this.cr;
+    if (C.prop) this.game.scene.remove(C.prop);
+    C.prop = null;
+    if (C.it) C.it.enabled = false;
+    C.it = null;
+    for (const h of C.extra) this.model.root.remove(h);
+    C.extra = [];
+    if (C.rider) this.model.root.remove(C.rider.root);
+    C.rider = null;
+    Object.assign(C, { init: false, t: 3, dormant: false, near: 0, grab: -1, hits: 0, heads: 3, cutT: -1, cutMark: 1, pounce: false, sang: false });
+  }
+
+  /** the hydra hits harder with every head it has */
+  private setHeads(n: number) {
+    const C = this.cr;
+    C.heads = n;
+    if (this.def.creature !== 'hydra') return;
+    this.damage = C.baseDmg * (0.7 + n * 0.12);
+    C.extra.forEach((h, i) => { h.visible = i < n - 1; });
+  }
+
+  /** adjust incoming damage for creature weaknesses; returns the new amount */
+  private creatureHit(dmg: number, hit: HitInfo) {
+    const g = this.game, C = this.cr, d = this.def;
+    const at = this.pos.clone().add(new THREE.Vector3(0, this.height * 0.9, 0));
+    const fire = hit.type === 'fire' || hit.fire > 0;
+    switch (d.creature) {
+      case 'werewolf': {
+        const used = hit.type === 'arrow' ? g.player.inv.equipped.ammo : hit.type === 'melee' ? g.player.weapon?.id : null;
+        if (used && used.includes('silver')) { dmg *= 1.8; g.effects.text(at, 'Silver!', '#d8e8ff', true, 'crit'); }
+        else if (hit.type === 'melee' || hit.type === 'arrow') dmg *= 0.7;
+        break;
+      }
+      case 'hydra':
+        if (fire && C.cutT >= 0) {
+          C.cutT = -1;
+          g.effects.text(at, 'Cauterised!', '#ff9a40', true, 'crit');
+          g.effects.burst(at, 24, 0xff8030, 4, 0.6, 8, 'sparks');
+          g.audio.play('explode', 0.5);
+        }
+        break;
+      case 'kelpie':
+        if (C.grab >= 0) {
+          C.hits++;
+          g.effects.text(at, `${C.hits}/3`, '#ffffff');
+          if (C.hits >= 3) this.kelpieRelease(true);
+        }
+        break;
+      case 'leshy':
+        if (C.dormant) this.leshyWake();
+        break;
+    }
+    return dmg;
+  }
+
+  /** per-frame creature behaviour; true means it handled the frame on its own */
+  private updateCreature(dt: number, distP: number): boolean {
+    const g = this.game, pl = g.player, d = this.def, C = this.cr;
+    if (!C.init) this.initCreature();
+    C.t -= dt;
+    const near = !pl.dead && pl.indoor === this.indoor;
+    switch (d.creature) {
+      case 'werewolf':
+        if (C.pounce && this.leap.t < 0) {
+          C.pounce = false;
+          if (this.distTo(pl) < 3.2) { if (pl.takeHit(this.damage * 1.3, this, 'melee') > 0) pl.stagger = 0.6; g.juice.addShake(0.25); }
+        }
+        if (this.alerted && near && C.t <= 0 && distP > 5 && distP < 15 && this.attackT < 0 && this.staggerT <= 0) {
+          C.t = 5.5 + Math.random() * 2;
+          C.pounce = true;
+          g.audio.play('howl', this.volume() * 0.7);
+          this.beginLeap(pl.pos.clone(), 0.7);
+          return true;
+        }
+        return false;
+
+      case 'hydra': {
+        const frac = this.health / this.maxHealth;
+        if (C.cutT < 0 && frac < C.cutMark - 0.13 && C.heads > 1 && !this.dead) {
+          C.cutMark = frac;
+          this.setHeads(C.heads - 1);
+          C.cutT = 4;
+          const at = this.pos.clone().add(new THREE.Vector3(0, this.height * 0.8, 0));
+          g.effects.blood(at, 30, 0x406020);
+          g.effects.text(at, 'A head falls!', '#c8ff80', true);
+          g.audio.play('hitFlesh', 1);
+          if (!g.flags.hydraTip) { g.flags.hydraTip = true; g.notify('A head falls... burn the stump with fire before it grows back!', 'warn'); }
+        }
+        if (C.cutT >= 0) {
+          C.cutT -= dt;
+          if (C.cutT < 0 && !this.dead) {
+            this.setHeads(Math.min(7, C.heads + 2));
+            this.health = Math.min(this.maxHealth, this.health + this.maxHealth * 0.06);
+            C.cutMark = this.health / this.maxHealth;
+            g.effects.text(this.pos.clone().add(new THREE.Vector3(0, this.height, 0)), 'Two heads grow back!', '#80ff60', true);
+            g.audio.play('roar', this.volume());
+          }
+        }
+        // the heads weave on their necks
+        C.extra.forEach((h, i) => {
+          const a = (i - 2.5) * 0.55, rr = 1.5 + (i % 2) * 0.4;
+          h.position.set(Math.sin(a) * rr, 3.2 + Math.sin(g.time * 2 + i) * 0.35 + (i % 3) * 0.3, Math.cos(a) * rr * 0.5 + 0.3);
+          h.rotation.set(Math.sin(g.time * 1.6 + i) * 0.2, a * 0.6, 0);
+        });
+        // every head spits
+        if (this.alerted && near && C.t <= 0 && distP < 24) {
+          C.t = 5.5;
+          this.strikesAround(C.heads, 2.2, 1.0, 0.55, 'poison', 6);
+        }
+        return false;
+      }
+
+      case 'basilisk':
+        if (this.alerted && near && this.canSee && distP < 24) {
+          const toB = Math.atan2(this.pos.x - pl.pos.x, this.pos.z - pl.pos.z);
+          const looking = Math.cos(toB - (pl.camYaw + Math.PI)) > 0.8;
+          if (looking && !pl.blocking) pl.stoneGaze = Math.min(1.05, pl.stoneGaze + dt * 0.75);
+        }
+        return false;
+
+      case 'kelpie':
+        if (C.dormant) {
+          // a horse grazing alone by the water
+          this.speed = 0;
+          this.vel.set(0, 0, 0);
+          if (near && distP < 2.6) { C.near += dt; if (C.near > 1.5) this.kelpieGrab(); } else C.near = 0;
+          this.syncModel(dt);
+          return true;
+        }
+        if (C.grab >= 0) { this.kelpieDrag(dt); return true; }
+        return false;
+
+      case 'rusalka':
+        if (near && distP < 32 && distP > 2.6 && !pl.blocking && g.time - this.lastHitBy > 3 && !this.dead) {
+          if (!C.sang) { C.sang = true; g.notify('A haunting song pulls you toward the water... raise your guard to cover your ears, or strike her.', 'warn'); }
+          if (!this.alerted && distP < 22) this.alert();
+          const dx = this.pos.x - pl.pos.x, dz = this.pos.z - pl.pos.z, l = Math.hypot(dx, dz) || 1;
+          const k = 1.5 * dt, nx = pl.pos.x + (dx / l) * k, nz = pl.pos.z + (dz / l) * k;
+          if (!g.col.pointBlocked(nx, pl.pos.y + 0.8, nz)) { pl.pos.x = nx; pl.pos.z = nz; }
+          C.songT -= dt;
+          if (C.songT <= 0) { C.songT = 2.6; g.audio.play('bell', 0.25 * this.volume() + 0.1); }
+          if (Math.random() < dt * 4) g.effects.trail(this.pos.clone().add(new THREE.Vector3((Math.random() - 0.5), this.height * 0.9, (Math.random() - 0.5))), 0xa0f0e0);
+        }
+        if (near && pl.swimming && distP < 6) { g.stats.health -= 5 * dt; if (g.stats.health <= 0) pl.die(); }
+        return false;
+
+      case 'leshy':
+        if (C.dormant) {
+          this.model.root.visible = false;
+          if (C.prop) C.prop.visible = !pl.indoor;
+          if (near && distP < 6.5) this.leshyWake();
+          return true;
+        }
+        if (this.alerted && near && C.t <= 0 && distP < 16 && this.attackT < 0) {
+          C.t = 7;
+          // roots burst up around your feet
+          g.effects.burst(pl.pos.clone().add(new THREE.Vector3(0, 0.3, 0)), 26, 0x5a4020, 4, 0.8, 10, 'puffs');
+          g.effects.text(pl.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), 'Rooted!', '#a0d060', true);
+          g.audio.play('quake', 0.5);
+          if (pl.roll) return false;
+          pl.rooted = 1.8;
+          pl.takeHit(this.damage * 0.35, this, 'poison');
+        }
+        return false;
+
+      case 'dullahan':
+        if (C.rider) {
+          const a = defaultAnim();
+          a.attack = this.anim.attack;
+          C.rider.update(a, dt);
+          C.rider.bone('Head')?.scale.setScalar(0.001);
+        }
+        return false;
+    }
+    return false;
+  }
+
+  private leshyWake() {
+    const C = this.cr, g = this.game;
+    if (!C.dormant) return;
+    C.dormant = false;
+    if (C.prop) { g.scene.remove(C.prop); C.prop = null; }
+    this.model.root.visible = true;
+    g.effects.burst(this.pos.clone().add(new THREE.Vector3(0, 3, 0)), 40, 0x4a7a2a, 6, 1.2, 6, 'puffs', 2);
+    g.audio.play('roar', this.volume());
+    g.audio.play('quake', 0.6);
+    g.juice.addShake(0.3);
+    if (!g.flags.leshyTip) { g.flags.leshyTip = true; g.notify('That tree is moving! A Leshy!', 'warn'); }
+    this.alert();
+  }
+
+  private kelpieGrab() {
+    const C = this.cr, g = this.game;
+    if (!C.dormant || this.dead) return;
+    C.dormant = false;
+    C.grab = 5.5;
+    C.hits = 0;
+    if (C.it) C.it.enabled = false;
+    this.alert();
+    g.audio.play('roar', 0.9);
+    g.audio.play('splash', 0.7);
+    g.notify('It\'s a Kelpie! It is dragging you into the lake: strike it three times to break free!', 'warn');
+  }
+
+  private kelpieDrag(dt: number) {
+    const C = this.cr, g = this.game, pl = g.player;
+    C.grab -= dt;
+    // toward the deep water, with you tangled in its mane
+    const dx = LAKE.x - this.pos.x, dz = LAKE.z - this.pos.z, l = Math.hypot(dx, dz) || 1;
+    if (l > LAKE.r * 0.55) { this.pos.x += (dx / l) * 3.2 * dt; this.pos.z += (dz / l) * 3.2 * dt; }
+    this.pos.y = Math.max(g.terrain.heightAt(this.pos.x, this.pos.z), -0.6);
+    this.yaw = Math.atan2(dx, dz);
+    this.speed = 3.2;
+    pl.pos.x = this.pos.x - Math.sin(this.yaw) * 1.4 + Math.cos(this.yaw) * 0.6;
+    pl.pos.z = this.pos.z - Math.cos(this.yaw) * 1.4 - Math.sin(this.yaw) * 0.6;
+    pl.vel.set(0, pl.vel.y, 0);
+    if (g.terrain.heightAt(pl.pos.x, pl.pos.z) < 0) { g.stats.health -= 7 * dt; if (Math.random() < dt * 6) g.effects.splash(pl.pos.clone()); if (g.stats.health <= 0) pl.die(); }
+    if (C.grab <= 0 || pl.dead) this.kelpieRelease(false);
+    this.syncModel(dt);
+  }
+
+  private kelpieRelease(beaten: boolean) {
+    const C = this.cr, g = this.game;
+    C.grab = -1;
+    if (beaten) { this.staggerFor(1.6); g.notify('You tear free of the Kelpie!', 'info'); }
+    g.player.stagger = 0.3;
+  }
+
   private bossSpecial(): boolean {
     const g = this.game, pl = g.player;
     const id = this.def.id;

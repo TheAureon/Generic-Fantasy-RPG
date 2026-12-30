@@ -240,6 +240,14 @@ export const NPCS: NPCDef[] = [
     },
     barks: ['Careful, that one\'s still bubbling.', 'Nightshade, frost salts, troll fat... all useful.', 'Magic is just patience, really.'],
     dialogue: {
+      hydra: {
+        text: 'My gatherers won\'t go near Mirefen any more. They say something lives in the drowned hollow past the witch\'s hut, with more heads than they could count. Cut one off and two grow back, unless the stump is burned. Take fire if you go. A lot of fire.',
+        options: [{ text: 'I\'ll bring a torch.', end: true, do: (g) => g.quests.start('hydra') }, bye],
+      },
+      hydraDone: {
+        text: 'Dead? Truly? Then the bog-myrtle and marsh-mallow are ours again. Take these, and come to me first whenever you need a remedy.',
+        options: [{ text: 'Glad to help.', end: true, do: (g) => g.quests.complete('hydra', { gold: 320, xp: 450, items: [['potion_health_grand', 2], ['potion_regen', 2]] }) }],
+      },
       herbs: {
         text: 'Run off my feet! There\'s a fever going round the village and I\'m out of herbs. Eight redbloom from the meadows and four capcrown mushrooms from the forests would make enough remedy for everyone.',
         options: [{ text: 'I\'ll gather them.', end: true, do: (g) => g.quests.start('herbs') }, bye],
@@ -259,6 +267,8 @@ export const NPCS: NPCDef[] = [
           { text: 'What are Vitality Crystals?', next: 'crystals' },
           { text: 'Can you teach me about magic?', next: 'magic' },
           { text: 'Can I use your alchemy table?', next: 'alchemy' },
+          { text: 'Any trouble lately?', next: 'hydra', if: (g) => g.quests.stage('hydra') === 0 && g.stats.level >= 5 },
+          { text: 'The hydra is dead.', next: 'hydraDone', if: (g) => g.quests.stage('hydra') === 20 },
           bye,
         ],
       },

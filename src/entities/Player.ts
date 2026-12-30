@@ -68,6 +68,10 @@ export class Player extends Actor {
   wisp: THREE.PointLight;
   wispTime = 0;
   slowed = 0;
+  /** held in place by roots or stone */
+  rooted = 0;
+  /** a basilisk's stare, 0..1: at 1 you turn to stone */
+  stoneGaze = 0;
   poisoned = 0;
   // first-person viewmodel
   viewScene = new THREE.Scene();
@@ -225,6 +229,15 @@ export class Player extends Actor {
     this.spellCd -= dt;
     this.stagger = Math.max(0, this.stagger - dt);
     this.slowed = Math.max(0, this.slowed - dt);
+    this.rooted = Math.max(0, this.rooted - dt);
+    if (this.stoneGaze >= 1) {
+      this.stoneGaze = 0;
+      this.rooted = 2.4; this.stagger = 2.4;
+      g.notify('You are turned to stone! Look away from the basilisk.', 'warn');
+      g.effects.burst(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 30, 0x9a9a92, 3, 0.8, 8, 'puffs');
+      g.audio.play('block', 1);
+    }
+    this.stoneGaze = Math.max(0, this.stoneGaze - dt * 0.4);
 
     // ---- look
     const sens = g.settings.sensitivity * 0.0022;
@@ -321,6 +334,7 @@ export class Player extends Actor {
     if (this.slowed > 0) speed *= 0.55;
     if (this.swimming) speed = this.sprinting ? 4.5 : 3.0;
     if (this.stagger > 0) speed *= 0.2;
+    if (this.rooted > 0) speed = 0;
 
     if (this.roll) {
       this.roll.t += dt / 0.55;

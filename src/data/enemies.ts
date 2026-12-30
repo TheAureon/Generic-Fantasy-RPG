@@ -11,7 +11,8 @@ export type EnemyType =
   | 'pale_knight' | 'pale_king' | 'sun_warden' | 'orc' | 'orc_warlord' | 'bog_lurker' | 'mire_hag' | 'smuggler' | 'smuggler_captain'
   | 'frost_wight' | 'rime_archer' | 'rime_king' | 'greymaw' | 'giant' | 'ash_wraith' | 'ashen_reeve'
   | 'bandit_shield' | 'hedge_priest' | 'goblin_bomber' | 'orc_berserker' | 'ogre' | 'shade' | 'giant_rat'
-  | 'storm_drake' | 'bone_colossus' | 'ogre_chief' | 'moonhound' | 'weeping_bride' | 'deep_maw';
+  | 'storm_drake' | 'bone_colossus' | 'ogre_chief' | 'moonhound' | 'weeping_bride' | 'deep_maw'
+  | 'werewolf' | 'hydra' | 'basilisk' | 'griffin' | 'kelpie' | 'rusalka' | 'leshy' | 'dullahan';
 
 export interface LootEntry { id: string; chance: number; min?: number; max?: number }
 
@@ -65,6 +66,10 @@ export interface EnemyDef {
    * healer - mends wounded allies; kill it first
    */
   trait?: 'shield' | 'charger' | 'berserk' | 'bomber' | 'blink' | 'healer';
+  /** creatures of legend with their own tricks (see Enemy.updateCreature) */
+  creature?: 'werewolf' | 'hydra' | 'basilisk' | 'kelpie' | 'rusalka' | 'leshy' | 'dullahan';
+  /** one line in the Codex on how to beat it */
+  tip?: string;
 }
 
 const banditLook: Partial<HumanoidLook> = { cloth: 0x5a2a20, pants: 0x3a3028, hair: 0x2a1a10, hairStyle: 1, beard: true };
@@ -103,6 +108,30 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     sight: 26, xp: 110, armor: 10, loot: [{ id: 'troll_fat', chance: 1 }, { id: 'frost_salt', chance: 0.4 }], gold: [0, 0], fireWeak: true, regen: 3,
     look: { skin: 0xd8dce0, cloth: 0xe8ecf0, pants: 0xc8ccd0, boots: 0x9aa0a8, hair: 0xf0f4f8, hairStyle: 2, beard: true, scale: 1.75, width: 1.4, armLen: 1.35, hunch: 0.45, eyeGlow: 0xff8020 },
     radius: 0.9, poise: 0.5 },
+  werewolf: { rig: 'werewolf', id: 'werewolf', name: 'Werewolf', model: 'humanoid', creature: 'werewolf', trait: 'berserk', health: 150, damage: 17, speed: 6.4, attackRange: 2.6, attackTime: 0.75, cooldown: 1.0,
+    sight: 30, xp: 120, armor: 8, loot: [{ id: 'werewolf_pelt', chance: 1 }, { id: 'raw_meat', chance: 0.6 }], gold: [0, 0], color: 0x3a3028, radius: 0.8, poise: 0.4,
+    tip: 'Pounces from a distance: dodge sideways as it leaps. Silver weapons and arrows cut it deep; plain steel barely bites.' },
+  hydra: { rig: 'hydra', id: 'hydra', name: 'The Mirefen Hydra', model: 'humanoid', creature: 'hydra', boss: true, health: 520, damage: 22, speed: 3.2, attackRange: 4.2, attackTime: 1.0, cooldown: 1.2,
+    sight: 30, xp: 520, armor: 14, loot: [{ id: 'hydra_heart', chance: 1 }, { id: 'hydra_scale', chance: 1, min: 3, max: 5 }], gold: [120, 220], color: 0x4a6a3a, radius: 2.2, poise: 0.85,
+    tip: 'Every few blows a head falls, and two grow back unless you burn the stump in time. Fire spells, flaming weapons and fire arrows all work.' },
+  basilisk: { rig: 'basilisk', id: 'basilisk', name: 'Basilisk', model: 'humanoid', creature: 'basilisk', health: 120, damage: 14, speed: 3.6, attackRange: 2.4, attackTime: 0.9, cooldown: 1.4,
+    sight: 26, xp: 110, armor: 16, loot: [{ id: 'basilisk_eye', chance: 1 }, { id: 'hydra_scale', chance: 0.3 }], gold: [0, 0], color: 0x5a6a3a, radius: 0.9, poise: 0.5,
+    tip: 'Its gaze turns you to stone if you look straight at it. Look away, or raise your guard, and fight it side-on.' },
+  griffin: { rig: 'griffin', id: 'griffin', name: 'Griffin', model: 'wolf', flying: true, boss: true, health: 360, damage: 20, speed: 6.5, attackRange: 3.6, attackTime: 0.9, cooldown: 1.2,
+    sight: 50, xp: 360, armor: 10, loot: [{ id: 'griffin_feather', chance: 1, min: 3, max: 5 }, { id: 'raw_meat', chance: 1, min: 1, max: 2 }], gold: [0, 0], color: 0xc8a060, radius: 1.4, poise: 0.7,
+    tip: 'It snatches you up on a dive and lets you fall. Open your glider (Space) in mid-air to land safely, then hit it while it rests on the ground.' },
+  kelpie: { rig: 'kelpie', id: 'kelpie', name: 'Kelpie', model: 'wolf', creature: 'kelpie', health: 140, damage: 15, speed: 7.2, attackRange: 2.2, attackTime: 0.8, cooldown: 1.3,
+    sight: 20, xp: 110, armor: 6, loot: [{ id: 'kelpie_mane', chance: 1 }], gold: [0, 0], color: 0x1a2a26, radius: 0.8, poise: 0.4,
+    tip: 'A black horse grazing alone by the water. Touch it and it drags you under: strike it three times to break free.' },
+  rusalka: { rig: 'rusalka', id: 'rusalka', name: 'Rusalka', model: 'humanoid', creature: 'rusalka', undead: true, health: 110, damage: 14, speed: 3.4, attackRange: 2.2, attackTime: 0.9, cooldown: 1.4,
+    sight: 30, xp: 120, armor: 0, loot: [{ id: 'rusalka_pearl', chance: 1 }, { id: 'ectoplasm', chance: 0.5 }], gold: [5, 30], color: 0xa8e8d8, radius: 0.6, poise: 0.2,
+    tip: 'Sings by the lake at night and pulls you toward the water. Raise your guard to cover your ears, or strike her to break the song.' },
+  leshy: { rig: 'leshy', id: 'leshy', name: 'Leshy', model: 'humanoid', creature: 'leshy', health: 220, damage: 19, speed: 3.8, attackRange: 3.0, attackTime: 1.1, cooldown: 1.5,
+    sight: 20, xp: 170, armor: 12, fireWeak: true, regen: 2, loot: [{ id: 'heartwood', chance: 1 }, { id: 'capcrown', chance: 0.6, min: 1, max: 3 }], gold: [0, 0], color: 0x5a4a30, radius: 1.0, poise: 0.7,
+    tip: 'Stands among the trees pretending to be one. Roots hold you in place every few seconds; fire burns it badly and stops it healing.' },
+  dullahan: { rig: 'dullahan', id: 'dullahan', name: 'The Dullahan', model: 'wolf', creature: 'dullahan', trait: 'charger', undead: true, health: 240, damage: 24, speed: 8.4, attackRange: 2.6, attackTime: 0.9, cooldown: 1.3,
+    sight: 40, xp: 220, armor: 14, loot: [{ id: 'dullahan_lantern', chance: 1 }, { id: 'bone_dust', chance: 0.6 }], gold: [20, 70], color: 0x141414, radius: 1.0, poise: 0.75,
+    tip: 'A headless rider on the roads at night. It charges in a straight line: sidestep, then hit it while the horse turns.' },
   deep_maw: { rig: 'cave_troll', id: 'deep_maw', name: 'The Ironhold Maw', model: 'humanoid', health: 380, damage: 25, speed: 4.6, attackRange: 3.4, attackTime: 1.2, cooldown: 1.4,
     sight: 26, xp: 420, armor: 22, loot: [{ id: 'troll_fat', chance: 1, min: 2, max: 3 }, { id: 'gold_ore', chance: 1, min: 2, max: 3 }, { id: 'maw_tooth', chance: 1 }],
     gold: [60, 120], fireWeak: true, regen: 3, boss: true,
@@ -257,6 +286,6 @@ export const BOSS_LEVELS: Partial<Record<EnemyType, [number, number]>> = {
   smuggler_captain: [5, 12], greymaw: [6, 13], mire_hag: [6, 13], sun_warden: [6, 13],
   wyvern: [7, 14], ashen_reeve: [7, 14],
   malgrath: [8, 16], orc_warlord: [8, 16], giant: [9, 17], pale_king: [9, 18], rime_king: [10, 19],
-  deep_maw: [5, 12],
+  deep_maw: [5, 12], hydra: [6, 14], griffin: [6, 15],
   storm_drake: [11, 22], ogre_chief: [11, 22], moonhound: [11, 22], weeping_bride: [11, 22], bone_colossus: [12, 23],
 };

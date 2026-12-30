@@ -77,4 +77,14 @@ export const RIGS: Record<string, RigSpec> = {
   weeping_bride: { model: 'ghost', height: 2.5, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Punch', 'Headbutt'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 5, tintAll: 0xd0dcff },
   shade: { model: 'ghost', height: 1.95, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Punch', 'Headbutt'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 5, tintAll: 0x5a4878 },
   giant_rat: { model: 'wolf', height: 0.55, ...BEAST, attack: ['Attack'], tints: { Main: 0x5a4a3a, Main_Light: 0x8a7a68 } },
+  // ---- creatures of legend
+  werewolf: { model: 'yeti', height: 2.6, ...BRUTE, tints: { Yeti_Main: 0x4a3c30, Yeti_Secondary: 0x2a221c }, emissive: { Eye_White: 0x806010 } },
+  hydra: { model: 'dragon', height: 4.4, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Headbutt', 'Punch'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 4, hideBones: ['Wing'], lift: -0.12, tints: { Dragon_Main: 0x4a6a3a, Dragon_Secondary: 0x8a9a5a, Dragon_Horn: 0x3a3020 } },
+  basilisk: { model: 'dragon', height: 1.7, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Headbutt', 'Punch'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 4, hideBones: ['Wing'], lift: -0.12, tints: { Dragon_Main: 0x5a6a3a, Dragon_Secondary: 0xc8b048, Dragon_Horn: 0x2a2a20 }, emissive: { Eye_Black: 0xa08010 } },
+  griffin: { model: 'wyvern', height: 3.0, idle: 'Dragon_Flying', walk: 'Dragon_Flying', run: 'Dragon_Flying', attack: ['Dragon_Attack', 'Dragon_Attack2'], death: 'Dragon_Death', hit: 'Dragon_Hit', walkRef: 4, runRef: 10, tints: { Main: 0xc8a060, Belly: 0xf0e8d8, Claws: 0xd8b040 } },
+  kelpie: { model: 'deer', height: 1.95, ...BEAST, attack: ['Attack_Kick', 'Attack_Headbutt'], tints: { Main: 0x1a2622, Main_Light: 0x2a4a3a, Main_Dark: 0x0e1614, Hooves: 0x0a0a0a }, emissive: { Eye_Black: 0x206040 } },
+  rusalka: { model: 'ghost', height: 2.0, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Punch', 'Headbutt'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 5, tintAll: 0xa8e8d8 },
+  leshy: { model: 'yeti', height: 3.3, ...BRUTE, tints: { Yeti_Main: 0x5a4a30, Yeti_Secondary: 0x3a5a2a }, emissive: { Eye_White: 0x40a020 } },
+  dullahan: { model: 'deer', height: 2.2, ...BEAST, attack: ['Attack_Kick', 'Attack_Headbutt'], tints: { Main: 0x141414, Main_Light: 0x2a2a2a, Main_Dark: 0x080808, Hooves: 0x3a2a1a }, emissive: { Eye_Black: 0xc02010 } },
+  dullahan_rider: { model: 'skeleton_grunt', height: 1.8, idle: 'Idle', walk: 'Idle', run: 'Idle', attack: ['Attack'], death: 'Death', hit: 'HitRecieve', walkRef: 1.6, runRef: 4.5, tintAll: 0x3a3a44 },
 };

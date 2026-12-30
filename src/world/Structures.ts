@@ -3,7 +3,7 @@ import { Builder } from './Builder';
 import type { Terrain } from './Terrain';
 import type { Collision } from './Collision';
 import { RNG } from '../core/math';
-import { POIS, ROADS, WATER_LEVEL, WORLD_HALF } from '../data/world';
+import { LAKE, POIS, ROADS, WATER_LEVEL, WORLD_HALF } from '../data/world';
 import type { EnemyType } from '../data/enemies';
 import type { ItemStack } from '../game/types';
 import { coneGeo, mat, mesh, boxGeo, sphereGeo } from '../render/Materials';
@@ -65,6 +65,7 @@ export class Structures {
     this.cinderRift();
     this.ironhold();
     this.pit();
+    this.legends();
     this.lakeWayshrines();
     this.highcrest();
     this.sunfall();
@@ -1226,6 +1227,72 @@ export class Structures {
       bits.add(c);
     }
     return bits;
+  }
+
+  /** creatures of legend with homes of their own: the hydra, griffin eyries, leshies, kelpies and rusalki */
+  private legends() {
+    const T = this.terrain, b = this.b;
+    const clear = (x: number, z: number, r: number) => !POIS.some((p) => Math.hypot(p.x - x, p.z - z) < (p.flatten ?? 15) + r) && T.roadDistanceAt(x, z) > 10;
+    // the Mirefen Hydra: in the drowned hollow east of Morwen's hut
+    const mf = POIS.find((p) => p.id === 'mirefen')!;
+    // the lowest dry ground in a ring round the bog, away from the hut
+    let hx = mf.x + 40, hz = mf.z, best = Infinity;
+    for (let k = 0; k < 48; k++) for (const rr of [26, 34, 42]) {
+      const a = (k / 48) * Math.PI * 2, x = mf.x + Math.cos(a) * rr, z = mf.z + Math.sin(a) * rr, h = T.heightAt(x, z);
+      if (h < WATER_LEVEL + 0.5 || this.col.pointBlocked(x, h + 1, z)) continue;
+      const slope = Math.abs(T.heightAt(x + 4, z) - T.heightAt(x - 4, z)) + Math.abs(T.heightAt(x, z + 4) - T.heightAt(x, z - 4));
+      const score = h + slope * 3;
+      if (score < best) { best = score; hx = x; hz = z; }
+    }
+    const hy = this.h(hx, hz);
+    this.spawns.push({ type: 'hydra', x: hx, z: hz, unique: 'hydra', group: 'hydra', leash: 30 });
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.1, rr = 8 + (i % 3) * 2, x = hx + Math.cos(a) * rr, z = hz + Math.sin(a) * rr;
+      b.add(new THREE.SphereGeometry(0.35, 6, 4), 0xe0d8c0, x, this.h(x, z) + 0.15, z, 0, 0, 0, false); // old bones
+      b.add(new THREE.CylinderGeometry(0.06, 0.08, 1.1, 5), 0xd8d0b8, x + 0.5, this.h(x + 0.5, z) + 0.12, z, Math.PI / 2, a, 0, false);
+    }
+    this.chests.push({ id: 'hydra_hoard', name: 'Drowned Coffer', x: hx + 3, y: hy + 0.2, z: hz - 4, rot: 0.4, items: [{ id: 'potion_health', qty: 2 }, { id: 'ruby', qty: 2 }, { id: 'potion_regen', qty: 1 }], gold: 240 });
+    // griffins nest on the highest crags
+    const peaks: { x: number; z: number; h: number }[] = [];
+    for (let x = -740; x <= 740; x += 16) for (let z = -500; z <= 740; z += 16) {
+      const h = T.heightAt(x, z);
+      if (h > 48 && clear(x, z, 60) && T.biomeAt(x, z).snow < 0.6) peaks.push({ x, z, h });
+    }
+    peaks.sort((p, q) => q.h - p.h);
+    const eyries: typeof peaks = [];
+    for (const p of peaks) { if (eyries.length >= 3) break; if (eyries.every((e) => Math.hypot(e.x - p.x, e.z - p.z) > 320)) eyries.push(p); }
+    eyries.forEach((e, i) => {
+      this.spawns.push({ type: 'griffin', x: e.x, z: e.z, y: e.h + 20, unique: `griffin_${i}`, group: `griffin_${i}`, leash: 140 });
+      // a ring of woven branches and old bones
+      for (let k = 0; k < 14; k++) {
+        const a = (k / 14) * Math.PI * 2, x = e.x + Math.cos(a) * 2.6, z = e.z + Math.sin(a) * 2.6;
+        b.add(new THREE.CylinderGeometry(0.12, 0.14, 2.4, 5), 0x6a5034, x, this.h(x, z) + 0.35, z, Math.PI / 2, -a, 0.15);
+      }
+      b.add(new THREE.SphereGeometry(0.35, 6, 4), 0xe8e0d0, e.x + 0.6, e.h + 0.3, e.z - 0.4, 0, 0, 0, false);
+      b.add(new THREE.SphereGeometry(0.35, 6, 4), 0xe0d4b8, e.x - 0.5, e.h + 0.3, e.z + 0.3, 0, 0, 0, false);
+      this.chests.push({ id: `griffin_nest_${i}`, name: 'Griffin Nest', x: e.x, y: e.h + 0.2, z: e.z, rot: i, items: [{ id: 'griffin_feather', qty: 2 }, { id: 'amethyst', qty: 1 }], gold: 90 });
+    });
+    // leshies stand among the deepest woods, pretending to be trees
+    const rng = new RNG(4471);
+    const woods: { x: number; z: number }[] = [];
+    for (let i = 0; i < 900 && woods.length < 6; i++) {
+      const x = (rng.next() * 2 - 1) * 720, z = (rng.next() * 2 - 1) * 520 + 120;
+      if (T.biomeAt(x, z).forest < 0.85 || !clear(x, z, 40) || T.heightAt(x, z) < 2 || this.col.pointBlocked(x, this.h(x, z) + 1, z)) continue;
+      if (woods.some((w) => Math.hypot(w.x - x, w.z - z) < 180)) continue;
+      woods.push({ x, z });
+      this.spawns.push({ type: 'leshy', x, z, leash: 30 });
+    }
+    // kelpies graze on the lakeshore by day; rusalki sing there at night
+    for (let k = 0; k < 6; k++) {
+      const a = 0.9 + k * 1.05, dx = Math.cos(a), dz = Math.sin(a);
+      let shore = -1;
+      for (let r = LAKE.r * 0.6; r < LAKE.r * 1.4; r += 0.5) if (T.heightAt(LAKE.x + dx * r, LAKE.z + dz * r) > WATER_LEVEL + 0.4) { shore = r; break; }
+      if (shore < 0) continue;
+      const x = LAKE.x + dx * (shore + 3), z = LAKE.z + dz * (shore + 3);
+      if (POIS.some((p) => p.kind === 'village' && Math.hypot(p.x - x, p.z - z) < p.flatten + 15)) continue;
+      if (k % 2 === 0) this.spawns.push({ type: 'kelpie', x, z, leash: 20 });
+      else this.spawns.push({ type: 'rusalka', x, z, leash: 14, night: true });
+    }
   }
 
   /** The Highcrest Pit: a sand ring behind a palisade, with stands for the crowd */

@@ -432,6 +432,15 @@ export const QUESTS: Record<string, QuestDef> = {
       100: { text: 'Ironhold has struck gold.' },
     },
   },
+  hydra: {
+    id: 'hydra', name: 'Heads You Lose', giver: 'ilsa', kind: 'side',
+    summary: 'Ilsa\'s herb-gatherers have stopped going to Mirefen Bog. Something with many heads lives in the drowned hollow past Morwen\'s hut, and it grows two back for every one you cut.',
+    stages: {
+      10: { text: 'Slay the Mirefen Hydra. Bring fire: burn each stump before it regrows.', marker: (g) => g.enemyPos('hydra') ?? g.poiPos('mirefen') },
+      20: { text: 'Tell Ilsa the hydra is dead.', marker: npc('ilsa') },
+      100: { text: 'The bog is safe for herb-gatherers again.' },
+    },
+  },
   whiskers: {
     id: 'whiskers', name: 'The One That Got Away', giver: 'fenna', kind: 'side',
     summary: 'Old Whiskers, a catfish as long as a boat, has broken the lines of three generations of Saltmere fishers. He lives under the south pier and feeds at night.',
@@ -489,6 +498,7 @@ export function questEvent(g: Game, ev: QuestEvent) {
       }
       if (ev.unique === 'varek' && q.stage('bandits') === 10) q.set('bandits', 20);
       if (ev.unique === 'varek' && q.stage('bandits') === 0) { q.start('bandits'); q.set('bandits', 20); }
+      if (ev.unique === 'hydra') { if (q.stage('hydra') === 0) q.start('hydra'); if (q.stage('hydra') === 10) q.set('hydra', 20); }
       if (ev.unique === 'frostjaw') {
         if (q.stage('troll') === 0) q.start('troll');
         if (q.stage('troll') < 20) q.set('troll', 20);
