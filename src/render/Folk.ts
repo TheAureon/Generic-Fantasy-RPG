@@ -32,13 +32,16 @@ export interface BruteSpec {
   glow?: number;
   /** a bony, starved body: ribs and thin limbs (the dead) */
   bones?: boolean;
+  /** bat wings in this colour, and how high it hovers */
+  wings?: number;
+  hover?: number;
   seed?: number;
 }
 
 export class BruteBeast extends Beast {
   private hips: THREE.Group; private spine: THREE.Group; private chest: THREE.Group; private neck: THREE.Group; private head: THREE.Group; private jaw: THREE.Group;
   private legs: THREE.Group[][] = []; private arms: THREE.Group[][] = []; private strips: THREE.Object3D[] = [];
-  private hunch: number; private hipY: number; private weapon: WeaponKind;
+  private hunch: number; private hipY: number; private weapon: WeaponKind; private wings: { sh: THREE.Group; el: THREE.Group }[] = [];
 
   constructor(public spec: BruteSpec) {
     super(spec.seed ?? Math.round(spec.skin % 9973 + spec.height * 100), 1);
@@ -118,6 +121,11 @@ export class BruteBeast extends Beast {
       this.arms.push(A);
     }
     this.buildWeapon(S, AR);
+    if (S.wings !== undefined) for (const s of [-1, 1]) {
+      const w = this.batWing(this.chest, s, 1.6, SK, S.wings, shade(S.wings, 0.4));
+      w.sh.position.set(s * 0.12, 0.06, -0.16);
+      this.wings.push(w);
+    }
     if (S.shield !== undefined) {
       const sg = this.J(this.arms[0][2], -0.08, -0.12, 0.04);
       sg.rotation.set(0, -Math.PI / 2, 0);
@@ -332,6 +340,15 @@ export class BruteBeast extends Beast {
       A[1].rotation.x = holds ? -0.7 : -0.3 - run * 0.5;
       A[2].rotation.x = 0;
     });
+    if (this.spec.hover) {
+      this.hips.position.y = this.hipY + this.spec.hover + Math.sin(t * 2.4) * 0.08;
+      this.legs.forEach((L, i) => { L[0].rotation.x = 0.35 + Math.sin(t * 2.4 + i) * 0.1; L[1].rotation.x = 0.7; });
+    }
+    this.wings.forEach((w, i) => {
+      const sd = i ? 1 : -1, f = Math.sin(t * 2.4 * Math.PI * 2 * (this.spec.hover ? 1 : 0.2));
+      w.sh.rotation.set(0.3, sd * 0.5, sd * (f * 0.7 + 0.25));
+      w.el.rotation.set(0, sd * 0.2, sd * Math.max(0, -f) * 0.5);
+    });
     this.strips.forEach((st, i) => { st.rotation.x = Math.sin(t * 2.1 + i) * 0.08 - (i < 3 ? 1 : -1) * Math.sin(ph) * 0.15 * a; });
     this.jaw.rotation.x = Math.max(0, Math.sin(t * 0.8 + 1)) ** 8 * 0.25;
     if (s.attack >= 0) {
@@ -544,6 +561,7 @@ export const BRUTES: Record<string, BruteSpec> = {
   pale_king: { height: 2.8, head: 'skull', skin: BONE, cloth: 0xe8d890, bones: true, weapon: 'greatsword', armor: 0xd8c070, pauldrons: true, helm: 'crown', crown: 0xf0c840, glow: 0xffe080, eyes: 0xffe080, hunch: 0.05 },
   frost_wight: { height: 2.0, head: 'skull', skin: 0xc8d8e4, cloth: 0x4a6a8a, bones: true, weapon: 'sword', glow: 0x80d0ff, armor: 0x7a90a8, helm: 'horned', eyes: 0x60d0ff, hunch: 0.2 },
   rime_king: { height: 2.9, head: 'skull', skin: 0xd0e0ec, cloth: 0x2a4a6a, bones: true, weapon: 'greatsword', glow: 0x80d0ff, armor: 0x6a88a8, pauldrons: true, helm: 'crown', crown: 0xb8e0ff, eyes: 0x60d0ff, fur: 0xe0eaf0, hunch: 0.05 },
+  imp: { height: 1.3, head: 'demon', skin: 0xb03a22, cloth: 0x2a1410, shoulders: 0.8, belly: 0.15, legs: 0.8, arms: 1.0, limbs: 0.75, headSize: 1.35, hunch: 0.2, eyes: 0xffd040, wings: 0x6a1a12, hover: 0.55 },
   zombie: { height: 1.8, head: 'skull', skin: 0x8a9a74, cloth: 0x4a4436, shoulders: 0.95, belly: 0.15, limbs: 0.85, arms: 1.1, hunch: 0.45, eyes: 0xd0ff60 },
   bone_colossus: { height: 5.0, head: 'skull', skin: 0xe8dcc0, cloth: 0x4a3a2a, bones: true, shoulders: 1.4, limbs: 1.6, arms: 1.2, headSize: 1.2, weapon: 'greatclub', eyes: 0xff5020, hunch: 0.25 },
 };

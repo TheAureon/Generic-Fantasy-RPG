@@ -76,6 +76,48 @@ export abstract class Beast implements CharModel {
     return joints;
   }
 
+  /** a skin membrane stretched as a fan from the first point through the rest */
+  protected membrane(parent: THREE.Object3D, pts: V3[], color: number, edge?: number) {
+    const pos: number[] = [], col: number[] = [];
+    const c0 = new THREE.Color(color), c1 = new THREE.Color(edge ?? color);
+    for (let i = 1; i < pts.length - 1; i++) {
+      for (const [k, q] of [[0, pts[0]], [i, pts[i]], [i + 1, pts[i + 1]]] as [number, V3][]) {
+        pos.push(...q);
+        const c = k === 0 ? c0 : c0.clone().lerp(c1, 0.7);
+        col.push(c.r, c.g, c.b);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    if (!this.skinMat) { this.skinMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }); this.glowMats.push(this.skinMat); }
+    return this.put(parent, g, 0, 0, 0, this.skinMat);
+  }
+  protected skinMat: THREE.MeshLambertMaterial | null = null;
+
+  /** a bat wing: arm, three long fingers, and skin between them and the body */
+  protected batWing(parent: THREE.Object3D, side: number, span: number, bone: Paint, skin: number, edge: number) {
+    const sh = this.J(parent, 0, 0, 0);
+    const ax = side * span * 0.32;
+    this.put(sh, tube([[0, 0, 0], [ax * 0.5, 0.06, 0.02], [ax, 0.08, 0]], [span * 0.04, span * 0.03, span * 0.022], bone, { sides: 6 }));
+    const wr = this.J(sh, ax, 0.08, 0);
+    this.put(wr, blob([span * 0.025, span * 0.025, span * 0.025], bone, 0, 0));
+    const tips: V3[] = [];
+    const fingers: [number, number][] = [[0.68, 0.25], [0.6, -0.35], [0.5, -0.95]];
+    for (const [L, ang] of fingers) {
+      const tip: V3 = [side * Math.cos(ang) * span * L, -0.02 - Math.abs(ang) * 0.04, -Math.sin(-ang) * span * L * 0.9 * -1];
+      tip[2] = Math.sin(ang) * span * L * 0.9;
+      this.put(wr, tube([[0, 0, 0], [tip[0] * 0.5, 0.02, tip[2] * 0.5], tip], [span * 0.016, span * 0.011, span * 0.004], bone, { sides: 4 }));
+      tips.push(tip);
+    }
+    const thumb = this.put(wr, spike(span * 0.012, span * 0.07, { top: 0x1a1410 }, 4), 0, 0.02, 0.02); thumb.rotation.x = 0.8;
+    // the outer skin rides on the hand, the inner on the arm
+    this.membrane(wr, [[0, 0, 0], tips[0], [(tips[0][0] + tips[1][0]) * 0.45, -0.03, (tips[0][2] + tips[1][2]) * 0.45], tips[1], [(tips[1][0] + tips[2][0]) * 0.45, -0.04, (tips[1][2] + tips[2][2]) * 0.45], tips[2]], skin, edge);
+    this.membrane(sh, [[ax, 0.08, 0], [ax + tips[2][0], -0.04, tips[2][2]], [ax * 0.55, -0.06, -span * 0.32], [0, -0.04, -span * 0.3], [0, 0, 0]], skin, edge);
+    return { sh, el: wr };
+  }
+
   /** a wing of fanned feathers, folded at the elbow */
   protected wing(parent: THREE.Object3D, side: number, span: number, p: Paint, tip: number) {
     const sh = this.J(parent, 0, 0, 0);
@@ -758,3 +800,224 @@ export class GriffinBeast extends Winged {
   }
 }
 
+
+// ===================================================================== wyverns and drakes
+export interface DrakeSpec {
+  height: number;
+  scales: number; belly: number; skin: number; edge: number; horn: number; eyes: number;
+  /** four legs and wings (a drake) instead of wings for arms (a wyvern) */
+  four?: boolean;
+  /** glowing seams along the back */
+  runes?: number;
+}
+
+export class DrakeBeast extends Beast {
+  private torso: THREE.Group; private neck: THREE.Group[] = []; private head: THREE.Group; private jaw: THREE.Group;
+  private tail: THREE.Group[] = []; private legs: THREE.Group[][] = []; private arms: THREE.Group[][] = [];
+  private wings: { sh: THREE.Group; el: THREE.Group }[] = [];
+  constructor(public spec: DrakeSpec) {
+    super(Math.round(spec.scales % 9973), 1);
+    const S = spec;
+    const SC: Paint = { top: S.scales, bottom: S.belly, jitter: 0.1 };
+    const DK: Paint = { top: new THREE.Color(S.scales).multiplyScalar(0.6).getHex(), bottom: S.scales, jitter: 0.08 };
+    const HORN: Paint = { top: S.horn, bottom: new THREE.Color(S.horn).multiplyScalar(0.6).getHex(), tip: 0x1a1410, tipFrom: 0.6 };
+    const CLAW: Paint = { top: 0x2a2420, bottom: 0x14100c };
+    this.stride = 2.6;
+    this.torso = this.J(this.body, 0, 1.0, 0);
+    this.put(this.torso, tube([[0, -0.1, -0.85], [0, 0.04, -0.2], [0, 0.12, 0.4], [0, 0.2, 0.8]], [0.32, 0.55, 0.58, 0.48, 0.34], SC, { squash: [1.05, 0.95], sides: 10, segs: 14, lumps: 0.04 }));
+    // a ridge of plates down the back
+    for (let i = 0; i < 9; i++) {
+      const z = 0.7 - i * 0.2, h = 0.22 - Math.abs(i - 3) * 0.02;
+      const sp = this.put(this.torso, spike(0.08, h, DK, 4), 0, 0.5 + Math.sin(i * 0.4) * 0.04 - i * 0.02, z); sp.rotation.x = -0.35;
+      if (S.runes !== undefined && i % 2 === 0) this.put(this.torso, blob([0.025, 0.06, 0.08], { top: S.runes }, 0, 0), 0, 0.48 - i * 0.02, z - 0.05, this.glow(S.runes, 1.8));
+    }
+    // neck, head and jaw
+    let j = this.J(this.torso, 0, 0.25, 0.8);
+    const nr = [0.3, 0.24, 0.19, 0.16];
+    for (let i = 0; i < 3; i++) {
+      this.put(j, tube([[0, 0, 0], [0, 0.12, 0.15], [0, 0.22, 0.3]], [nr[i], (nr[i] + nr[i + 1]) / 2, nr[i + 1]], SC, { sides: 8 }));
+      this.put(j, spike(0.05, 0.14, DK, 4), 0, 0.12 + nr[i] * 0.85, 0.12).rotation.x = -0.7;
+      j = this.J(j, 0, 0.22, 0.3);
+      this.neck.push(j);
+    }
+    this.head = this.J(j, 0, 0.06, 0.06);
+    this.head.add(this.headSlot);
+    this.put(this.head, blob([0.2, 0.17, 0.24], SC, 0.05), 0, 0.04, 0);
+    this.put(this.head, tube([[0, 0.04, 0.12], [0, 0.02, 0.4], [0, -0.02, 0.62]], [0.16, 0.12, 0.07], SC, { squash: [1.1, 0.75], sides: 8 }));
+    this.put(this.head, blob([0.17, 0.05, 0.1], DK, 0.08, 0), 0, 0.15, 0.16); // brow
+    for (const s of [-1, 1]) {
+      this.put(this.head, tube([[0, 0, 0], [s * 0.06, 0.06, -0.2], [s * 0.1, 0.12, -0.42], [s * 0.06, 0.24, -0.56]], [0.05, 0.045, 0.03, 0.004], HORN, { sides: 6 }), s * 0.11, 0.16, -0.02);
+      this.put(this.head, tube([[0, 0, 0], [s * 0.08, -0.02, -0.12], [s * 0.14, -0.03, -0.22]], [0.03, 0.02, 0.003], HORN, { sides: 4 }), s * 0.15, 0.0, 0.0);
+      this.put(this.head, blob([0.035, 0.025, 0.015], { top: S.eyes }, 0, 0), s * 0.13, 0.11, 0.2, this.glow(S.eyes, 2.2));
+      this.put(this.head, blob([0.018, 0.012, 0.01], { top: 0x0a0806 }, 0, 0), s * 0.045, 0.05, 0.62); // nostrils
+    }
+    this.jaw = this.J(this.head, 0, -0.06, 0.1);
+    this.put(this.jaw, tube([[0, 0, 0], [0, -0.04, 0.24], [0, -0.04, 0.48]], [0.13, 0.1, 0.05], { top: S.belly, bottom: S.scales }, { squash: [1.05, 0.5], sides: 7 }));
+    for (const s of [-1, 1]) for (let q = 0; q < 5; q++) {
+      this.put(this.jaw, spike(0.014, 0.06, { top: 0xf0e8d0 }, 3), s * 0.08 * (1 - q * 0.12), 0.0, 0.08 + q * 0.08).rotation.x = -0.05;
+      this.put(this.head, spike(0.014, 0.06, { top: 0xf0e8d0 }, 3), s * 0.09 * (1 - q * 0.12), -0.07, 0.16 + q * 0.09).rotation.x = Math.PI;
+    }
+    // tail with a barbed spade
+    j = this.J(this.torso, 0, -0.05, -0.85);
+    const tr = [0.3, 0.22, 0.15, 0.1, 0.06, 0.03];
+    for (let i = 0; i < 5; i++) {
+      this.put(j, tube([[0, 0, 0], [0, -0.03, -0.3], [0, -0.06, -0.6]], [tr[i], (tr[i] + tr[i + 1]) / 2, tr[i + 1]], SC, { sides: 8 }));
+      if (i < 4) this.put(j, spike(0.05, 0.13 - i * 0.02, DK, 4), 0, tr[i] * 0.9, -0.3).rotation.x = -0.5;
+      j = this.J(j, 0, -0.06, -0.6);
+      this.tail.push(j);
+    }
+    this.membrane(j, [[0, 0, 0.05], [0.22, 0, -0.08], [0, 0, -0.42], [-0.22, 0, -0.08]], S.skin, S.edge);
+    // legs: powerful hind legs; front legs only on a drake
+    const leg = (o: V3, front: boolean) => {
+      const s = Math.sign(o[0]);
+      const L = this.limb(this.torso, o, front ? [[s * 0.1, -0.32, 0.1], [0, -0.36, -0.04]] : [[s * 0.12, -0.34, 0.25], [0, -0.38, -0.26], [0, -0.16, 0.08]], front ? [0.2, 0.15, 0.11] : [0.3, 0.22, 0.15, 0.11], SC, 0.05, 8);
+      const foot = L[L.length - 1];
+      this.put(foot, blob([0.12, 0.06, 0.16], SC, 0.06, 0), 0, -0.01, 0.06);
+      for (const x of [-0.07, 0, 0.07]) this.put(foot, spike(0.025, 0.12, CLAW, 4), x, 0, 0.2).rotation.x = 1.45;
+      return L;
+    };
+    for (const s of [-1, 1]) this.legs.push(leg([s * 0.36, -0.15, -0.45], false));
+    if (S.four) for (const s of [-1, 1]) this.arms.push(leg([s * 0.34, -0.2, 0.55], true));
+    for (const s of [-1, 1]) {
+      const w = this.batWing(this.torso, s, S.four ? 3.0 : 3.4, SC, S.skin, S.edge);
+      w.sh.position.set(s * 0.3, 0.4, S.four ? 0.3 : 0.55);
+      this.wings.push(w);
+    }
+    const box = new THREE.Box3().setFromObject(this.root);
+    const h = Math.max(0.5, box.max.y - Math.min(0, box.min.y));
+    this.scaleK = S.height / h;
+    this.finish(h);
+  }
+
+  protected pose(s: AnimState) {
+    const t = this.t, a = clamp(s.speed / 6, 0, 1), ph = this.phase;
+    const fly = s.airborne ? 1 : 0;
+    this.torso.position.y = 1.0 + Math.abs(Math.sin(ph)) * 0.05 * a * (1 - fly);
+    this.torso.rotation.set(fly * (0.15 - a * 0.25) + Math.sin(t * 1.4) * 0.02, 0, Math.sin(ph) * 0.03 * a);
+    const f = Math.sin(t * (fly ? 1.6 : 0.5) * Math.PI * 2);
+    this.wings.forEach((w, i) => {
+      const sd = i ? 1 : -1;
+      if (fly) { w.sh.rotation.set(0.05, 0, sd * (f * 0.8 + 0.1)); w.el.rotation.set(0, sd * 0.1, sd * Math.max(0, -f) * 0.6); }
+      else { w.sh.rotation.set(0.2, sd * 1.0, sd * (-0.35 + f * 0.03)); w.el.rotation.set(0, sd * 1.9, sd * 0.3); } // folded along the flanks
+    });
+    if (fly) this.torso.position.y += -f * 0.1;
+    this.legs.forEach((L, i) => {
+      const p = ph + i * Math.PI;
+      L[0].rotation.x = fly ? 0.8 : -Math.sin(p) * 0.5 * a;
+      L[1].rotation.x = fly ? 0.5 : Math.max(0, Math.sin(p + 1.3)) * 0.6 * a;
+    });
+    this.arms.forEach((L, i) => {
+      const p = ph + i * Math.PI + Math.PI;
+      L[0].rotation.x = fly ? -0.9 : -Math.sin(p) * 0.5 * a;
+      L[1].rotation.x = fly ? 1.0 : Math.max(0, Math.sin(p + 1.3)) * 0.6 * a;
+    });
+    this.neck.forEach((n, i) => { n.rotation.x = -0.12 + Math.sin(t * 1.1 + i * 0.6) * 0.05; n.rotation.y = Math.sin(t * 0.6 + i * 0.4) * 0.08; });
+    this.head.rotation.set(0.3 + Math.sin(t * 0.9) * 0.05, 0, 0);
+    this.jaw.rotation.x = Math.max(0, Math.sin(t * 0.7)) ** 8 * 0.3;
+    this.tail.forEach((j, i) => { j.rotation.set(0.05 + fly * 0.05, Math.sin(t * 1.3 - i * 0.7) * (0.12 + i * 0.03), 0); });
+    if (s.attack >= 0) {
+      const tt = clamp(s.attack, 0, 1);
+      const back = tt < 0.4 ? smooth(tt / 0.4) : 1 - smooth((tt - 0.4) / 0.6);
+      const bite = tt > 0.4 ? hump((tt - 0.4) / 0.6) : 0;
+      if (s.attackKind === 2 && !fly) {
+        // rear up and slam
+        this.torso.rotation.x -= 0.5 * back - 0.25 * bite;
+        this.wings.forEach((w, i) => { const sd = i ? 1 : -1; w.sh.rotation.set(0, 0, sd * (0.6 * back - 0.3 * bite)); w.el.rotation.set(0, 0, 0); });
+      }
+      this.neck.forEach((n) => { n.rotation.x += -0.25 * back + 0.35 * bite; });
+      this.head.rotation.x += 0.3 * bite;
+      this.jaw.rotation.x = 0.6 * Math.max(back, bite);
+    }
+    if (s.cast >= 0) { const l = hump(clamp(s.cast, 0, 1)); this.neck.forEach((n) => { n.rotation.x -= 0.2 * l; }); this.jaw.rotation.x = 0.7 * l; }
+    if (s.stagger > 0) this.torso.rotation.x -= s.stagger * 0.25;
+  }
+
+  protected override die(k: number) {
+    super.die(k);
+    this.neck.forEach((n) => { n.rotation.x = 0.3 * k; });
+    this.wings.forEach((w, i) => { const sd = i ? 1 : -1; w.sh.rotation.set(0, sd * 0.4 * k, sd * -0.4 * k); w.el.rotation.set(0, sd * 0.3, 0); });
+  }
+}
+
+// ===================================================================== serpents
+export class SerpentBeast extends Beast {
+  private segs: THREE.Group[] = []; private head: THREE.Group; private jaw: THREE.Group; private frill: THREE.Group;
+  constructor(scale = 1, scales = 0x4a6a2e, belly = 0xc8c080, crest = 0xb83a2a, eyes = 0xffe020) {
+    super(1717, scale);
+    const SC: Paint = { top: scales, bottom: belly, jitter: 0.12 };
+    const DK: Paint = { top: new THREE.Color(scales).multiplyScalar(0.55).getHex(), bottom: scales };
+    this.stride = 1.8;
+    // a chain of body segments from the raised neck back to the tail tip
+    const n = 12, R = (i: number) => 0.24 * Math.sin(((i + 2) / (n + 2)) * Math.PI) ** 0.6 + 0.03;
+    let j: THREE.Object3D = this.body;
+    for (let i = 0; i < n; i++) {
+      const g = this.J(j, 0, i === 0 ? 0.9 : 0, i === 0 ? 0.3 : -0.42);
+      const r0 = R(i), r1 = R(i + 1);
+      this.put(g, tube([[0, 0, 0], [0, 0, -0.21], [0, 0, -0.42]], [r0, (r0 + r1) / 2, r1], SC, { squash: [1.15, 0.9], sides: 8 }));
+      // banded markings
+      if (i % 2 === 1) this.put(g, tube([[0, 0, -0.18], [0, 0, -0.26]], [(r0 + r1) / 2 * 1.02, (r0 + r1) / 2 * 1.02], DK, { squash: [1.15, 0.9], sides: 8, segs: 1 }));
+      if (i < n - 2) this.put(g, spike(0.03, 0.08 + r0 * 0.2, DK, 4), 0, r0 * 0.85, -0.2).rotation.x = -0.5;
+      this.segs.push(g);
+      j = g;
+    }
+    this.head = this.J(this.body, 0, 0.9, 0.3);
+    this.head.add(this.headSlot);
+    this.put(this.head, blob([0.2, 0.14, 0.26], SC, 0.05), 0, 0.02, 0.12);
+    this.put(this.head, tube([[0, 0.02, 0.2], [0, 0.0, 0.4], [0, -0.03, 0.52]], [0.15, 0.11, 0.06], SC, { squash: [1.2, 0.7], sides: 8 }));
+    this.put(this.head, blob([0.17, 0.05, 0.1], DK, 0.08, 0), 0, 0.12, 0.22);
+    const eye = this.glow(eyes, 2.6);
+    for (const s of [-1, 1]) {
+      this.put(this.head, blob([0.05, 0.04, 0.03], { top: eyes }, 0, 0), s * 0.13, 0.09, 0.28, eye);
+      this.put(this.head, blob([0.012, 0.035, 0.01], { top: 0x0a0806 }, 0, 0), s * 0.15, 0.09, 0.3);
+    }
+    this.jaw = this.J(this.head, 0, -0.06, 0.14);
+    this.put(this.jaw, tube([[0, 0, 0], [0, -0.03, 0.2], [0, -0.03, 0.36]], [0.14, 0.1, 0.05], { top: belly }, { squash: [1.15, 0.45], sides: 7 }));
+    for (const s of [-1, 1]) this.put(this.jaw, spike(0.02, 0.1, { top: 0xf0e8d0 }, 4), s * 0.07, 0.0, 0.3).rotation.x = -0.15;
+    // the crest: a crown-like frill of spines with skin between
+    this.frill = this.J(this.head, 0, 0.12, 0.05);
+    const tips: V3[] = [];
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 6 - 0.5) * 2.6, L = 0.42 - Math.abs(k - 3) * 0.04;
+      const tip: V3 = [Math.sin(a) * L, Math.cos(a) * L * 0.9, -0.12 - Math.cos(a) * 0.12];
+      this.put(this.frill, tube([[0, 0, 0], [tip[0] * 0.5, tip[1] * 0.5, tip[2] * 0.5], tip], [0.025, 0.018, 0.004], { top: crest, tip: 0xf0d060, tipFrom: 0.7 }, { sides: 4 }));
+      tips.push(tip);
+    }
+    this.membrane(this.frill, [[0, 0, 0], ...tips], crest, 0xf0a040);
+    this.finish(1.6);
+  }
+
+  protected pose(s: AnimState) {
+    const t = this.t, a = clamp(s.speed / 4, 0, 1);
+    const w = this.phase * 1.2 + t * 0.6;
+    // the first segments lift the neck; the rest lie along the ground in a travelling S
+    this.segs.forEach((g, i) => {
+      const lift = i === 0 ? -0.95 : i === 1 ? 0.55 : i === 2 ? 0.3 : 0;
+      g.rotation.set(i === 0 ? -1.15 + Math.sin(t * 1.2) * 0.05 : lift, Math.sin(w - i * 0.8) * (0.32 + a * 0.12) * (i > 1 ? 1 : 0.3), 0);
+    });
+    this.segs[0].position.y = 0.9 + Math.sin(t * 1.2) * 0.04;
+    this.head.position.y = 0.95 + Math.sin(t * 1.2) * 0.05;
+    this.head.rotation.set(0.1 + Math.sin(t * 0.9) * 0.05, Math.sin(t * 0.7) * 0.25, 0);
+    this.jaw.rotation.x = Math.max(0, Math.sin(t * 0.8)) ** 10 * 0.4;
+    this.frill.rotation.x = -0.4 + Math.sin(t * 2) * 0.05;
+    this.frill.scale.setScalar(0.85);
+    this.head.position.z = 0.3;
+    if (s.attack >= 0 || s.cast >= 0) {
+      const tt = clamp(s.attack >= 0 ? s.attack : s.cast, 0, 1);
+      const back = tt < 0.4 ? smooth(tt / 0.4) : 1 - smooth((tt - 0.4) / 0.6);
+      const strike = tt > 0.4 ? hump((tt - 0.4) / 0.6) : 0;
+      this.head.position.z = 0.3 - 0.25 * back + 0.7 * strike;
+      this.head.position.y -= 0.25 * strike - 0.15 * back;
+      this.jaw.rotation.x = 0.8 * Math.max(back, strike);
+      this.frill.scale.setScalar(0.85 + 0.35 * Math.max(back, strike));
+      this.frill.rotation.x = -0.1;
+    }
+    if (s.stagger > 0) this.head.rotation.x -= s.stagger * 0.5;
+  }
+
+  protected override die(k: number) {
+    this.segs[0].rotation.x = -1.15 * (1 - k);
+    this.segs[0].position.y = 0.9 - k * 0.7;
+    this.head.position.y = 0.95 - k * 0.8;
+    this.body.rotation.z = k * 1.3;
+  }
+}
