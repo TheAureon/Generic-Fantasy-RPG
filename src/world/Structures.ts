@@ -324,7 +324,7 @@ export class Structures {
     b.box(0.62, 2.33, 0, 0.3, 0.05, 0.3, IRON);
     b.pop();
     this.b.col.addCircle(x, z, 0.25, y, y + 3);
-    this.lights.push({ x: x + 0.62, y: y + 2.5, z, color: 0xffc070, intensity: 2.2, dist: 14, flicker: false, night: true });
+    this.lights.push({ x: x + 0.62, y: y + 2.5, z, color: 0xffa050, intensity: 1.3, dist: 13, flicker: true, night: true });
   }
 
   /** a straw practice dummy on a post, with a painted target */

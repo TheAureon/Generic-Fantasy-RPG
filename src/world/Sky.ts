@@ -6,16 +6,21 @@ const C = (h: number) => new THREE.Color(h);
 
 // key colours through the day: [hour, zenith, horizon, fog]
 const KEYS: [number, THREE.Color, THREE.Color, THREE.Color][] = [
-  [0, C(0x050814), C(0x101a30), C(0x0a1020)],
-  [4.5, C(0x081028), C(0x1a2440), C(0x141c30)],
-  [6, C(0x4a5e80), C(0xd8a888), C(0xa89490)],
-  [7.5, C(0x5878a4), C(0xbcc8d2), C(0xaab8c4)],
-  [12, C(0x5276a8), C(0xb6c4d0), C(0xacbac6)],
-  [17, C(0x5878a4), C(0xc4ccd2), C(0xb0bcc6)],
-  [19, C(0x4a5478), C(0xd09670), C(0xa08478)],
-  [20.5, C(0x101830), C(0x302848), C(0x1a1a30)],
-  [24, C(0x050814), C(0x101a30), C(0x0a1020)],
+  [0, C(0x060a18), C(0x121c34), C(0x0c1224)],
+  [4.4, C(0x0a1230), C(0x1c2646), C(0x161e34)],
+  [5.5, C(0x3a4a70), C(0xc8907c), C(0x8a7a84)],
+  [6.6, C(0x5470a0), C(0xe0b494), C(0xb4a49c)],
+  [8.2, C(0x4e72a6), C(0xb4c4d2), C(0xa6b6c6)],
+  [12, C(0x456ca6), C(0xaec2d4), C(0xa2b4c8)],
+  [16.5, C(0x4e70a2), C(0xbcc6d0), C(0xaeb8c4)],
+  [18.4, C(0x52628e), C(0xe8b080), C(0xc0a088)],
+  [19.4, C(0x34385e), C(0xd07450), C(0x8a5a58)],
+  [20.4, C(0x141a38), C(0x3a2c4c), C(0x221e36)],
+  [21.4, C(0x080c1c), C(0x161e36), C(0x0e1428)],
+  [24, C(0x060a18), C(0x121c34), C(0x0c1224)],
 ];
+/** sunrise and sunset: a long summer day */
+const RISE = 5.5, SET = 19.5;
 
 export class Sky {
   readonly group = new THREE.Group();
@@ -32,6 +37,8 @@ export class Sky {
   horizon = new THREE.Color();
   fogColor = new THREE.Color();
   daylight = 1; // 0 night .. 1 day
+  /** 0 at midday and night, up to 1 when the sun is low and gold */
+  warmth = 0;
   sunDir = new THREE.Vector3();
 
   constructor(scene: THREE.Scene) {
@@ -133,7 +140,8 @@ export class Sky {
     this.domeMat.uniforms.top.value.copy(this.zenith);
     this.domeMat.uniforms.bottom.value.copy(this.horizon);
 
-    const ang = ((hours - 6) / 24) * Math.PI * 2;
+    const dayLen = SET - RISE;
+    const ang = hours >= RISE && hours < SET ? Math.PI * (hours - RISE) / dayLen : Math.PI + Math.PI * (((hours - SET) % 24 + 24) % 24) / (24 - dayLen);
     this.sunDir.set(Math.cos(ang), Math.sin(ang), 0.35).normalize();
     const sunUp = this.sunDir.y;
     this.daylight = smoothstep(-0.12, 0.25, sunUp);
@@ -158,15 +166,16 @@ export class Sky {
     this.sun.target.position.copy(center);
     const dayI = lerp(0.35, 2.0, this.daylight) * (1 - weather * 0.5);
     this.sun.intensity = indoor ? 0 : dayI;
-    const warm = smoothstep(0.35, 0.0, Math.abs(sunUp));
-    this.sun.color.setRGB(1, lerp(0.98, 0.8, warm), lerp(0.94, 0.62, warm));
+    const warm = smoothstep(0.5, 0.04, Math.abs(sunUp));
+    this.sun.color.setRGB(1, lerp(0.97, 0.66, warm), lerp(0.92, 0.4, warm));
+    this.warmth = warm * this.daylight;
     if (this.daylight < 0.3) this.sun.color.lerp(_moonC, 1 - this.daylight / 0.3);
     this.hemi.intensity = indoor ? 0.45 : lerp(0.55, 0.95, this.daylight) * (1 - weather * 0.25);
-    this.hemi.color.copy(this.zenith).lerp(_white, 0.55);
+    this.hemi.color.copy(this.zenith).lerp(_white, 0.55).lerp(this.horizon, this.warmth * 0.35);
     this.hemi.groundColor.setRGB(0.42, 0.38, 0.28).multiplyScalar(0.4 + this.daylight * 0.6);
     if (indoor) { this.hemi.color.setRGB(0.35, 0.4, 0.55); this.hemi.groundColor.setRGB(0.25, 0.18, 0.12); this.ambient.color.setRGB(0.4, 0.45, 0.6); }
-    else this.ambient.color.setHex(0x404860);
-    this.ambient.intensity = indoor ? 0.3 : lerp(0.4, 0.12, this.daylight);
+    else this.ambient.color.setHex(0x3a4a78);
+    this.ambient.intensity = indoor ? 0.3 : lerp(0.6, 0.12, this.daylight);
     this.group.visible = !indoor;
     this.clouds.visible = !indoor;
 

@@ -4,6 +4,7 @@ import { AudioSys, type Sfx } from '../core/Audio';
 import { Terrain } from '../world/Terrain';
 import { Collision } from '../world/Collision';
 import { Sky, Water, Weather } from '../world/Sky';
+import { ATMOS, Motes, installAtmosphere } from '../render/Atmosphere';
 import { Vegetation } from '../world/Vegetation';
 import { Structures, type LightSpec, type SpawnSpec } from '../world/Structures';
 import { WINDOW_MAT } from '../world/Builder';
@@ -88,6 +89,7 @@ export class Game implements Notifier {
   col!: Collision;
   sky!: Sky;
   weather!: Weather;
+  motes!: Motes;
   water!: Water;
   vegetation!: Vegetation;
   groundCover!: GroundCover;
@@ -215,7 +217,9 @@ export class Game implements Notifier {
     await frame();
     this.terrain.build();
     this.scene.add(this.terrain.group);
+    installAtmosphere();
     this.sky = new Sky(this.scene);
+    this.motes = new Motes(this.scene);
     // soft environment reflections for metal armour and weapons
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -1496,9 +1500,19 @@ export class Game implements Notifier {
       const mist = Math.max(0, 1 - Math.abs(h - 6.5) / 2.5) + Math.max(0, 1 - Math.abs(h - 19) / 2) * 0.5;
       const north = this.player && !isles ? Math.max(0, Math.min(1, (-this.player.pos.z - 200) / 250)) : 0;
       const dense = Math.min(1, wf + mist * 0.5 + north * 0.35);
-      fog.near = 45 * (1 - dense * 0.6);
-      fog.far = this.settings.viewDistance * 0.62 * (1 - dense * 0.45) * (this.weather.snow ? 1 - wf * 0.3 : 1);
+      fog.near = 30 * (1 - dense * 0.6);
+      fog.far = this.settings.viewDistance * 0.8 * (1 - dense * 0.45) * (this.weather.snow ? 1 - wf * 0.3 : 1);
       this.scene.background = this.sky.horizon;
+    }
+    // aerial perspective: thinner looking up, glowing towards a low sun
+    {
+      const sd = this.sky.sunDir, wf = this.started ? this.weather.intensity : 0;
+      ATMOS.sunDir.x = sd.x; ATMOS.sunDir.y = sd.y; ATMOS.sunDir.z = sd.z;
+      const glow = indoor ? 0 : (0.25 + this.sky.warmth * 0.9) * this.sky.daylight * (1 - wf * 0.8);
+      ATMOS.scatter.r = 0.55 * glow; ATMOS.scatter.g = 0.36 * glow; ATMOS.scatter.b = 0.18 * glow;
+      ATMOS.params.x = indoor ? 0 : 0.55 * (1 - wf * 0.5);
+      ATMOS.params.y = indoor ? 0 : 1;
+      this.motes.update(dt, this.time, this.camera.position, this.sky.daylight, indoor, wf, this.sky.sun.color);
     }
     if (!indoor && !isles) this.vegetation.update(this.camera.position, fog.far);
     // flames
@@ -1540,6 +1554,14 @@ export class Game implements Notifier {
     if (this.post && this.settings.quality !== 'low') {
       const night = 1 - (this.sky?.daylight ?? 1);
       this.post.setBloom(this.indoor && !this.inIsles ? 0.45 : 0.2 + night * 0.3);
+      // grade follows the light: gold when the sun is low, cool and blue under the moon
+      {
+        const w = this.indoor ? 0 : (this.sky?.warmth ?? 0), nt = this.indoor ? 0 : night;
+        const gu = this.post.grade.uniforms;
+        (gu.tint.value as THREE.Color).setRGB(1.0 + w * 0.04 - nt * 0.06, 0.98 - w * 0.03 - nt * 0.02, 0.93 - w * 0.12 + nt * 0.08);
+        (gu.shadowTint.value as THREE.Color).setRGB(0.96 - nt * 0.06, 0.98 - nt * 0.02, 1.02 + w * 0.03 + nt * 0.1);
+        gu.saturation.value = 0.9 + w * 0.12 - nt * 0.15;
+      }
       this.post.render(fp);
       return;
     }
