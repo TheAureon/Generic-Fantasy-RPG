@@ -8,7 +8,7 @@ export type Sfx =
   | 'stepStone' | 'stepWood' | 'uiOpen' | 'uiClose' | 'uiTab' | 'page' | 'cast' | 'howl' | 'thunder' | 'quake' | 'bell' | 'unsheathe' | 'drink' | 'gold' | 'cheer';
 
 export interface AudioOpts {
-  height: number; weather: number; snow: boolean; combat: boolean; boss: boolean; menu: boolean; title: boolean;
+  height: number; weather: number; snow: boolean; storm?: boolean; wind?: number; combat: boolean; boss: boolean; menu: boolean; title: boolean;
   hours: number; north: boolean; town: number; water: number; fire: number; dungeon: boolean; isles?: boolean; swimming: boolean;
 }
 
@@ -248,7 +248,7 @@ export class AudioSys {
     this.lastNow = now;
     const outdoor = !this.indoor && !o.title;
     // ---- beds
-    const windTarget = this.indoor ? 0.03 : 0.06 + Math.min(0.3, Math.max(0, o.height - 40) / 300) + o.weather * 0.15 + (o.north ? 0.05 : 0);
+    const windTarget = this.indoor ? 0.03 : 0.06 + Math.min(0.3, Math.max(0, o.height - 40) / 300) + o.weather * 0.1 + (o.wind ?? 0) * 0.22 + (o.north ? 0.05 : 0);
     this.wind.gain.gain.setTargetAtTime(o.title ? 0.04 : windTarget, now, 0.5);
     this.wind.filter.frequency.setTargetAtTime(300 + Math.sin(now * 0.3) * 120 + Math.sin(now * 0.07) * 80, now, 0.5);
     this.rain.gain.gain.setTargetAtTime(outdoor && !o.snow ? o.weather * 0.25 : 0, now, 0.5);
@@ -295,8 +295,8 @@ export class AudioSys {
         this.chirp(now, f, f * 1.6, 0.8, 0.04, g); this.chirp(now + 0.75, f * 1.6, f * 1.2, 1.6, 0.04, g);
       }
     }
-    if (outdoor && o.weather > 0.65 && !o.snow && A.thunder <= 0) {
-      A.thunder = 12 + Math.random() * 25;
+    if (outdoor && o.storm && !o.snow && A.thunder <= 0) {
+      A.thunder = 7 + Math.random() * 16;
       const dist = Math.random();
       this.noiseHit(now + dist * 1.5, 3 + dist * 2, 400 - dist * 200, 'lowpass', 0.5 * (1 - dist * 0.6), this.ambG, 40);
       if (dist < 0.4) this.noiseHit(now, 0.25, 3000, 'lowpass', 0.4, this.ambG, 400);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, RNG } from '../core/math';
 import { mat, sphereGeo } from '../render/Materials';
+import { windStrength } from '../render/Wind';
 
 const C = (h: number) => new THREE.Color(h);
 
@@ -92,7 +93,7 @@ export class Sky {
 
     // clouds
     const cm = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, emissive: 0x606070 });
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 64; i++) {
       const cl = new THREE.Group();
       const n = rng.int(3, 6);
       for (let k = 0; k < n; k++) {
@@ -114,6 +115,15 @@ export class Sky {
     this.sun.shadow.bias = -0.0008;
     this.sun.shadow.normalBias = 0.04;
     scene.add(this.sun, this.sun.target, this.hemi, this.ambient, this.group);
+  }
+
+  /** fade the sky toward the fog colour: fog banks, blizzards and heavy rain close it in */
+  veil(col: THREE.Color, k: number) {
+    const u = this.domeMat.uniforms;
+    u.top.value.lerp(col, k * 0.8);
+    u.bottom.value.lerp(col, k);
+    u.sunVis.value *= 1 - k;
+    (this.stars.material as THREE.PointsMaterial).opacity *= 1 - k;
   }
 
   setShadowQuality(size: number) {
@@ -164,7 +174,7 @@ export class Sky {
     const lightDir = sunUp > -0.05 ? this.sunDir : _tmp.copy(this.sunDir).negate();
     this.sun.position.copy(center).addScaledVector(lightDir, 200);
     this.sun.target.position.copy(center);
-    const dayI = lerp(0.35, 2.0, this.daylight) * (1 - weather * 0.5);
+    const dayI = lerp(0.35, 2.0, this.daylight) * (1 - weather * 0.72);
     this.sun.intensity = indoor ? 0 : dayI;
     const warm = smoothstep(0.5, 0.04, Math.abs(sunUp));
     this.sun.color.setRGB(1, lerp(0.97, 0.66, warm), lerp(0.92, 0.4, warm));
@@ -179,6 +189,9 @@ export class Sky {
     this.group.visible = !indoor;
     this.clouds.visible = !indoor;
 
+    // a front brings more cloud: the extra banks only show as the sky closes over
+    const shown = 22 + Math.round(42 * weather);
+    this.clouds.children.forEach((cl, i) => { cl.visible = i < shown; });
     for (const cl of this.clouds.children) {
       cl.position.x += cl.userData.speed * dt;
       if (cl.position.x > center.x + 900) cl.position.x -= 1800;
@@ -198,80 +211,222 @@ const _moonC = new THREE.Color(0x8098d0);
 const _white = new THREE.Color(0xffffff);
 const _cloudGrey = new THREE.Color(0x606878);
 
-/** Rain / snow particles around the camera. */
+export type WeatherKind = 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog';
+const KINDS: Record<WeatherKind, { precip: number; cloud: number; fog: number; wind: number; w: number }> = {
+  clear: { precip: 0, cloud: 0.05, fog: 0, wind: 0.25, w: 0.38 },
+  cloudy: { precip: 0, cloud: 0.65, fog: 0.05, wind: 0.45, w: 0.22 },
+  rain: { precip: 0.6, cloud: 0.85, fog: 0.2, wind: 0.5, w: 0.18 },
+  storm: { precip: 1, cloud: 1, fog: 0.3, wind: 1, w: 0.1 },
+  fog: { precip: 0, cloud: 0.35, fog: 1, wind: 0.08, w: 0.12 },
+};
+
+/**
+ * Weather fronts: clear skies, cloud, rain, thunderstorms and fog banks; in the
+ * north the same fronts bring snow and blizzards. Draws rain (slanted by the
+ * wind) with splashes on the ground, snow, and lightning bolts.
+ */
 export class Weather {
-  intensity = 0; // 0..1 current
-  target = 0;
+  kind: WeatherKind = 'clear';
+  /** precipitation 0..1 (kept as `intensity` for older callers) */
+  intensity = 0;
+  cloud = 0;
+  fog = 0;
+  wind = 0.25;
   snow = false;
+  /** where the wind blows to, on the ground plane */
+  windDir = new THREE.Vector2(1, 0.3).normalize();
   private timer = 0;
   private rain: THREE.LineSegments;
   private flakes: THREE.Points;
+  private splash: THREE.Points;
   private rainPos: Float32Array;
   private flakePos: Float32Array;
+  private splashPos: Float32Array;
+  private splashLife: Float32Array;
   private readonly R = 40;
+  private readonly NR = 4000;
+  private readonly NS = 260;
   private rng = new RNG(5);
+  private bolt: THREE.Mesh | null = null;
+  private boltLife = 0;
+  private boltMat = new THREE.MeshBasicMaterial({ color: 0xe8eeff, fog: false, transparent: true, depthWrite: false });
+  private scene: THREE.Scene;
 
   constructor(scene: THREE.Scene) {
-    const n = 2500;
+    this.scene = scene;
+    const n = this.NR;
     this.rainPos = new Float32Array(n * 6);
     for (let i = 0; i < n; i++) {
       const x = this.rng.range(-this.R, this.R), y = this.rng.range(-20, 30), z = this.rng.range(-this.R, this.R);
-      this.rainPos.set([x, y, z, x + 0.05, y - 0.9, z], i * 6);
+      this.rainPos.set([x, y, z, x, y - 0.9, z], i * 6);
     }
     const rg = new THREE.BufferGeometry();
     rg.setAttribute('position', new THREE.BufferAttribute(this.rainPos, 3));
-    this.rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xa0b8d0, transparent: true, opacity: 0.5 }));
+    this.rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xa8bcd0, transparent: true, opacity: 0.5 }));
     this.rain.frustumCulled = false;
-    const m = 3000;
+    const m = 4000;
     this.flakePos = new Float32Array(m * 3);
     for (let i = 0; i < m; i++) this.flakePos.set([this.rng.range(-this.R, this.R), this.rng.range(-20, 30), this.rng.range(-this.R, this.R)], i * 3);
     const fg = new THREE.BufferGeometry();
     fg.setAttribute('position', new THREE.BufferAttribute(this.flakePos, 3));
     this.flakes = new THREE.Points(fg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.12, map: roundTexture(), alphaTest: 0.05, transparent: true, opacity: 0.9, depthWrite: false }));
     this.flakes.frustumCulled = false;
-    scene.add(this.rain, this.flakes);
+    this.splashPos = new Float32Array(this.NS * 3);
+    this.splashLife = new Float32Array(this.NS).map(() => this.rng.next());
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(this.splashPos, 3));
+    this.splash = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xd8e4f0, size: 0.14, map: roundTexture(), transparent: true, opacity: 0.6, depthWrite: false }));
+    this.splash.frustumCulled = false;
+    scene.add(this.rain, this.flakes, this.splash);
   }
 
-  update(dt: number, gameDt: number, center: THREE.Vector3, snowBiome: number, indoor: boolean) {
+  /** what the player would call it */
+  get label(): string {
+    if (this.snow) return this.kind === 'storm' ? 'Blizzard' : this.kind === 'rain' ? 'Snow' : this.kind === 'fog' ? 'Freezing fog' : this.kind === 'cloudy' ? 'Overcast' : 'Clear';
+    return { clear: 'Clear', cloudy: 'Overcast', rain: 'Rain', storm: 'Thunderstorm', fog: 'Fog' }[this.kind];
+  }
+  get target() { return KINDS[this.kind].precip; }
+
+  /** switch weather now; `snap` skips the slow blend */
+  set(kind: WeatherKind, snap = false, hours = 3) {
+    this.kind = kind;
+    this.timer = hours * 3600;
+    if (snap) { const k = KINDS[kind]; this.intensity = k.precip; this.cloud = k.cloud; this.fog = k.fog; this.wind = k.wind; }
+  }
+
+  private pick(hours: number) {
+    const weights = (Object.keys(KINDS) as WeatherKind[]).map((k) => KINDS[k].w * (k === 'fog' ? (hours > 3 && hours < 9 ? 3 : 0.4) : 1) * (k === this.kind ? 0.6 : 1));
+    let r = this.rng.next() * weights.reduce((a, b) => a + b, 0);
+    let k = 0;
+    while (r > weights[k]) { r -= weights[k]; k++; }
+    this.set((Object.keys(KINDS) as WeatherKind[])[k], false, this.rng.range(1.5, 5));
+  }
+
+  /** a lightning bolt `dist` (0 near .. 1 far) away, somewhere round the camera */
+  strike(dist: number, center: THREE.Vector3, groundAt: (x: number, z: number) => number, facing?: number) {
+    if (this.bolt) { this.scene.remove(this.bolt); this.bolt.geometry.dispose(); }
+    // half the bolts fall somewhere ahead of you, where you can see them
+    const a = facing !== undefined && this.rng.chance(0.6) ? facing + this.rng.range(-0.6, 0.6) : this.rng.range(0, Math.PI * 2), r = 120 + dist * 380;
+    const gx = center.x + Math.cos(a) * r, gz = center.z + Math.sin(a) * r, gy = groundAt(gx, gz);
+    const parts: THREE.BufferGeometry[] = [];
+    const seg = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, w: number) => {
+      const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+      const g = new THREE.BoxGeometry(w, len, w);
+      const m = new THREE.Matrix4().lookAt(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1), new THREE.Vector3(0, 0, 1));
+      g.applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+      g.applyMatrix4(m);
+      g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      parts.push(g);
+    };
+    const walk = (x: number, y: number, z: number, yEnd: number, w: number, depth: number) => {
+      while (y > yEnd) {
+        const nx = x + this.rng.range(-9, 9), nz = z + this.rng.range(-9, 9), ny = y - this.rng.range(10, 22);
+        seg(x, y, z, nx, Math.max(ny, yEnd), nz, w);
+        if (depth < 2 && this.rng.chance(0.18)) walk(nx, ny, nz, ny - this.rng.range(25, 60), w * 0.55, depth + 1);
+        x = nx; y = ny; z = nz;
+      }
+    };
+    walk(gx + this.rng.range(-20, 20), gy + 230, gz + this.rng.range(-20, 20), gy, 1.6, 0);
+    const geo = mergeGeos(parts);
+    parts.forEach((p) => p.dispose());
+    this.bolt = new THREE.Mesh(geo, this.boltMat);
+    this.bolt.frustumCulled = false;
+    this.scene.add(this.bolt);
+    this.boltLife = 0.35;
+  }
+
+  update(dt: number, gameDt: number, center: THREE.Vector3, snowBiome: number, indoor: boolean, hours = 12, groundAt?: (x: number, z: number) => number) {
     this.timer -= gameDt;
-    if (this.timer <= 0) {
-      this.timer = this.rng.range(1.5, 5) * 3600; // game-seconds
-      this.target = this.rng.chance(0.35) ? this.rng.range(0.4, 1) : 0;
-    }
-    this.intensity += (this.target - this.intensity) * Math.min(1, dt * 0.15);
+    if (this.timer <= 0) this.pick(hours);
+    const k = KINDS[this.kind], blend = Math.min(1, dt * 0.15);
+    this.intensity += (k.precip - this.intensity) * blend;
+    this.cloud += (k.cloud - this.cloud) * blend;
+    this.fog += (k.fog - this.fog) * blend;
+    this.wind += (k.wind - this.wind) * blend;
+    const t = performance.now() * 0.001;
+    this.windDir.set(Math.cos(t * 0.02) + 0.6, Math.sin(t * 0.017) * 0.6 + 0.3).normalize();
+    windStrength.value = 0.5 + this.wind * 2.2;
     this.snow = snowBiome > 0.45;
     const vis = indoor ? 0 : this.intensity;
     this.rain.visible = !this.snow && vis > 0.02;
     this.flakes.visible = this.snow && vis > 0.02;
-    (this.rain.material as THREE.LineBasicMaterial).opacity = 0.45 * vis;
-    (this.flakes.material as THREE.PointsMaterial).opacity = 0.9 * vis;
+    this.splash.visible = this.rain.visible && !!groundAt;
+    (this.rain.material as THREE.LineBasicMaterial).opacity = 0.35 + 0.25 * vis;
+    (this.flakes.material as THREE.PointsMaterial).opacity = 0.9 * Math.min(1, vis * 1.5);
+    (this.splash.material as THREE.PointsMaterial).opacity = 0.7 * vis;
     const R = this.R;
+    const wx = this.windDir.x * this.wind, wz = this.windDir.y * this.wind;
     if (this.rain.visible) {
       this.rain.position.set(center.x, center.y, center.z);
+      this.rain.geometry.setDrawRange(0, Math.floor(this.NR * Math.min(1, vis * 1.1)) * 2);
       const p = this.rainPos;
+      const fall = 26 + this.wind * 6, drift = 9;
+      const len = 0.9 + this.wind * 0.4;
       for (let i = 0; i < p.length; i += 6) {
-        p[i + 1] -= 28 * dt; p[i + 4] -= 28 * dt;
-        if (p[i + 4] < -20) { p[i + 1] += 50; p[i + 4] += 50; }
+        p[i] += wx * drift * dt; p[i + 2] += wz * drift * dt; p[i + 1] -= fall * dt;
+        if (p[i + 1] < -20) p[i + 1] += 50;
+        if (p[i] > R) p[i] -= 2 * R; else if (p[i] < -R) p[i] += 2 * R;
+        if (p[i + 2] > R) p[i + 2] -= 2 * R; else if (p[i + 2] < -R) p[i + 2] += 2 * R;
+        // the streak trails back up along its slant
+        p[i + 3] = p[i] - wx * len * 0.35; p[i + 4] = p[i + 1] - len; p[i + 5] = p[i + 2] - wz * len * 0.35;
       }
       this.rain.geometry.attributes.position.needsUpdate = true;
     }
+    if (this.splash.visible && groundAt) {
+      const sp = this.splashPos, life = this.splashLife;
+      for (let i = 0; i < this.NS; i++) {
+        life[i] -= dt * 3.5;
+        if (life[i] <= 0) {
+          life[i] += 1;
+          const x = center.x + this.rng.range(-16, 16), z = center.z + this.rng.range(-16, 16);
+          sp[i * 3] = x; sp[i * 3 + 2] = z; sp[i * 3 + 1] = groundAt(x, z) + 0.05;
+        }
+        sp[i * 3 + 1] += dt * 0.6;
+      }
+      this.splash.geometry.attributes.position.needsUpdate = true;
+    }
     if (this.flakes.visible) {
       this.flakes.position.set(center.x, center.y, center.z);
+      const blizzard = this.kind === 'storm';
+      (this.flakes.material as THREE.PointsMaterial).size = blizzard ? 0.16 : 0.12;
+      this.flakes.geometry.setDrawRange(0, Math.floor(4000 * Math.min(1, 0.35 + vis * 0.65)));
       const p = this.flakePos;
-      const t = performance.now() * 0.001;
+      const fall = blizzard ? 4.5 : 2.2, drift = blizzard ? 14 : 2.5;
       for (let i = 0; i < p.length; i += 3) {
-        p[i + 1] -= 2.2 * dt;
-        p[i] += Math.sin(t + i) * 0.6 * dt;
+        p[i + 1] -= fall * dt;
+        p[i] += (Math.sin(t + i) * 0.6 + wx * drift) * dt;
+        p[i + 2] += (Math.cos(t * 0.7 + i) * 0.4 + wz * drift) * dt;
         if (p[i + 1] < -20) p[i + 1] += 50;
         if (p[i] > R) p[i] -= 2 * R; else if (p[i] < -R) p[i] += 2 * R;
+        if (p[i + 2] > R) p[i + 2] -= 2 * R; else if (p[i + 2] < -R) p[i + 2] += 2 * R;
       }
       this.flakes.geometry.attributes.position.needsUpdate = true;
+    }
+    if (this.bolt) {
+      this.boltLife -= dt;
+      this.boltMat.opacity = this.boltLife > 0 ? (Math.sin(this.boltLife * 90) > -0.3 ? 1 : 0.2) : 0;
+      if (this.boltLife <= 0) { this.scene.remove(this.bolt); this.bolt.geometry.dispose(); this.bolt = null; }
     }
   }
 }
 
+function mergeGeos(list: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  let n = 0;
+  for (const g of list) n += (g.index ? g.index.count : g.attributes.position.count);
+  const pos = new Float32Array(n * 3);
+  let o = 0;
+  for (const g of list) {
+    const src = g.index ? g.toNonIndexed() : g;
+    pos.set(src.attributes.position.array as Float32Array, o);
+    o += src.attributes.position.array.length;
+    if (src !== g) src.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  return out;
+}
+
 let _round: THREE.Texture | null = null;
-/** Soft round sprite for point particles. */
 export function roundTexture(): THREE.Texture {
   if (_round) return _round;
   const c = document.createElement('canvas');

@@ -172,7 +172,7 @@ export class Game implements Notifier {
     this.renderer.autoClear = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.88;
-    this.audio.onThunder = (d) => { if (!this.player?.indoor && d < 0.6) this.thunderFlash = 1 - d; };
+    this.audio.onThunder = (d) => { if (this.player?.indoor) return; const fw = this.camera.getWorldDirection(new THREE.Vector3()); this.weather.strike(d, this.camera.position, (x, z) => this.terrain.heightAt(x, z), Math.atan2(fw.z, fw.x)); this.thunderFlash = 1 - d * 0.7; };
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, 1, 0.1, 1500);
     this.scene.fog = new THREE.Fog(0xa8c4e0, 60, this.settings.viewDistance);
     this.input = new Input(canvas);
@@ -1430,7 +1430,7 @@ export class Game implements Notifier {
       S.fire = fire;
     }
     this.audio.update(dt, {
-      height: p.pos.y, weather: this.weather.intensity, snow: this.weather.snow, combat: this.snd.combat, boss: this.snd.boss,
+      height: p.pos.y, weather: this.weather.intensity, snow: this.weather.snow, storm: this.weather.kind === 'storm' && this.weather.intensity > 0.6, wind: this.weather.wind, combat: this.snd.combat, boss: this.snd.boss,
       menu: this.ui.paused, title: false, hours: this.hours, north: !p.indoor && p.pos.z < -470, town: this.snd.town, water: this.snd.water,
       fire: this.snd.fire, dungeon: p.indoor && !this.inIsles, isles: this.inIsles, swimming: p.swimming,
     });
@@ -1478,8 +1478,8 @@ export class Game implements Notifier {
     const isles = this.started && this.inIsles;
     const indoor = this.player.indoor && this.started && !isles;
     const snow = indoor || isles ? 0 : this.terrain.biomeAt(center.x, center.z).snow;
-    this.weather.update(dt, dt * TIME_SCALE, this.camera.position, snow, indoor || !this.started);
-    this.sky.update(this.hours, this.camera.position, dt, this.started ? this.weather.intensity : 0, indoor);
+    this.weather.update(dt, dt * TIME_SCALE, this.camera.position, snow, indoor || !this.started || isles, this.hours, (x, z) => this.terrain.heightAt(x, z));
+    this.sky.update(this.hours, this.camera.position, dt, this.started ? this.weather.cloud : 0, indoor);
     this.water.update(this.time, center, this.sky.daylight);
     // window panes: dark glass reflecting the sky by day, warm lamplight after dusk
     { const lit = 1 - smoothstep01(0.25, 0.7, this.sky.daylight); WINDOW_MAT.color.setRGB(0.16 + lit * 0.84, 0.2 + lit * 0.8, 0.27 + lit * 0.73, THREE.SRGBColorSpace); }
@@ -1499,10 +1499,16 @@ export class Game implements Notifier {
       const h = this.hours;
       const mist = Math.max(0, 1 - Math.abs(h - 6.5) / 2.5) + Math.max(0, 1 - Math.abs(h - 19) / 2) * 0.5;
       const north = this.player && !isles ? Math.max(0, Math.min(1, (-this.player.pos.z - 200) / 250)) : 0;
-      const dense = Math.min(1, wf + mist * 0.5 + north * 0.35);
-      fog.near = 30 * (1 - dense * 0.6);
-      fog.far = this.settings.viewDistance * 0.8 * (1 - dense * 0.45) * (this.weather.snow ? 1 - wf * 0.3 : 1);
+      const wfog = this.started ? this.weather.fog : 0;
+      const dense = Math.min(1, wf * 0.7 + wfog * 0.9 + mist * 0.5 + north * 0.35 + (this.weather.snow && this.weather.kind === 'storm' ? wf * 0.4 : 0));
+      // a fog bank is pale and close; a blizzard is a white-out
+      if (wfog > 0.05) fog.color.lerp(new THREE.Color(0xb8c0c8).multiplyScalar(0.25 + 0.75 * this.sky.daylight), wfog * 0.7);
+      if (this.weather.snow && wf > 0.05) fog.color.lerp(new THREE.Color(0xd8e0e8).multiplyScalar(0.25 + 0.75 * this.sky.daylight), wf * 0.5);
+      fog.near = 30 * (1 - dense * 0.85);
+      fog.far = this.settings.viewDistance * 0.8 * (1 - dense * 0.45) * (this.weather.snow ? 1 - wf * 0.3 : 1) * (1 - wfog * 0.72) * (this.weather.snow && this.weather.kind === 'storm' ? 1 - wf * 0.55 : 1);
       this.scene.background = this.sky.horizon;
+      const veil = Math.min(1, wfog * 0.85 + (this.weather.snow ? wf * 0.6 : wf * 0.3));
+      if (veil > 0.02) this.sky.veil(fog.color, veil);
     }
     // aerial perspective: thinner looking up, glowing towards a low sun
     {

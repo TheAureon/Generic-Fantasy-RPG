@@ -466,7 +466,7 @@ export class HUD {
     }
     // clock
     const hr = Math.floor(g.hours), mn = Math.floor((g.hours % 1) * 60);
-    this.clock.textContent = `Day ${g.day} · ${String(hr).padStart(2, '0')}:${String(mn).padStart(2, '0')}${g.indoor ? '' : ' · ' + g.regionName}`;
+    this.clock.textContent = `Day ${g.day} · ${String(hr).padStart(2, '0')}:${String(mn).padStart(2, '0')}${g.indoor ? '' : ' · ' + g.regionName + ' · ' + g.weather.label}`;
     // buffs
     let bh = '';
     for (const b of st.buffs) {

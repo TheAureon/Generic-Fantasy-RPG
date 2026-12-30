@@ -539,6 +539,7 @@ export class Enemy extends Actor {
         if (pl.sprinting) range *= 1.4;
         range *= st.stealthMul;
         if (!this.indoor && g.sky.daylight < 0.3 && pl.wispTime <= 0) range *= 0.7;
+        if (!this.indoor) range *= 1 - g.weather.fog * 0.3 - g.weather.intensity * 0.15; // rain and fog cover your approach
         const front = this.angleTo(pl.pos) < 1.3;
         if (!front) range *= 0.55;
         if (distP < range) {
