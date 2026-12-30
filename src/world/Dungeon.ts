@@ -243,8 +243,14 @@ export class Dungeon {
         const pk = d.pickups[c];
         if (pk) {
           if (pk.altar) {
-            b.box(p.x, Y + 0.6, p.z, 1.6, 1.2, 1.2, 0x6a6660, 'walk');
-            b.box(p.x, Y + 1.25, p.z, 1.0, 0.1, 0.6, pk.light ?? 0xff6020, false, 0, true);
+            b.box(p.x, Y + 0.1, p.z, 3.0, 0.2, 2.4, 0x4a4640);
+            b.box(p.x, Y + 0.3, p.z, 2.4, 0.2, 1.9, 0x5a5650);
+            b.box(p.x, Y + 0.75, p.z, 1.5, 0.9, 1.0, 0x6a6660, 'walk');
+            b.box(p.x, Y + 1.25, p.z, 1.8, 0.14, 1.25, 0x7a766e);
+            b.box(p.x, Y + 0.75, p.z + 0.51, 0.9, 0.55, 0.03, 0x4a4640);
+            b.box(p.x, Y + 0.75, p.z + 0.53, 0.3, 0.3, 0.02, pk.light ?? 0xff6020, false, Math.PI / 4, true);
+            b.box(p.x, Y + 1.34, p.z, 1.0, 0.04, 0.6, pk.light ?? 0xff6020, false, 0, true);
+            for (const [cx, cz] of [[-0.7, -0.45], [0.7, -0.45], [-0.75, 0.4], [0.72, 0.42]]) { b.cyl(p.x + cx, Y + 1.45, p.z + cz, 0.05, 0.05, 0.25, 0xe8dcc0, 6); b.box(p.x + cx, Y + 1.63, p.z + cz, 0.04, 0.1, 0.04, 0xffd070, false, 0, true); }
           }
           this.pickups.push({ id: pk.id, item: pk.item, qty: 1, x: p.x, y: Y + (pk.altar ? 1.3 : 0), z: p.z, indoor: true });
           if (pk.light) this.lights.push({ x: p.x, y: Y + 2.5, z: p.z, color: pk.light, intensity: 3, dist: 14, flicker: true, night: false, indoor: true });
@@ -267,21 +273,51 @@ export class Dungeon {
           case 'E':
             this.entry.copy(p).add(new THREE.Vector3(0, 0, -T));
             this.doors.push({ id: `${d.id}_exit`, name: `${d.name} Exit`, verb: 'Leave', x: p.x, y: Y, z: p.z + 1.5, indoor: true });
-            b.box(p.x, Y + 1.6, p.z + T / 2 - 0.2, 2.6, 3.2, 0.3, 0x4a3a2a);
-            b.box(p.x, Y + 3.5, p.z + T / 2 - 0.2, 3.2, 0.6, 0.5, 0x5a5a5a);
+            {
+              const st = new THREE.Color(d.wall[0] * 1.3, d.wall[0] * 1.3 * d.wall[1], d.wall[0] * 1.3 * d.wall[2]).getHex();
+              const zz = p.z + T / 2 - 0.2;
+              for (const sx of [-1, 1]) b.box(p.x + sx * 1.5, Y + 1.6, zz, 0.5, 3.2, 0.6, st);
+              b.add(new THREE.TorusGeometry(1.5, 0.27, 4, 10, Math.PI), st, p.x, Y + 3.2, zz);
+              b.add(new THREE.CircleGeometry(1.25, 10, 0, Math.PI), 0x3a2a1a, p.x, Y + 3.2, zz + 0.05);
+              for (let k = -2; k <= 2; k++) b.box(p.x + k * 0.5, Y + 1.6, zz + 0.04, 0.47, 3.2, 0.12, k % 2 ? 0x5a4028 : 0x4e3622);
+              for (const yy of [0.6, 2.6]) b.box(p.x, Y + yy, zz + 0.12, 2.5, 0.12, 0.04, 0x2a2826);
+              b.add(new THREE.TorusGeometry(0.15, 0.03, 4, 8), 0x2a2826, p.x + 0.6, Y + 1.5, zz + 0.16);
+              b.box(p.x, Y + 0.08, zz - 0.5, 3.4, 0.16, 0.8, st);
+              this.flame(p.x - 2.0, Y + 2.95, zz - 0.25, d.torch); this.flame(p.x + 2.0, Y + 2.95, zz - 0.25, d.torch);
+              for (const sx of [-1, 1]) { b.add(new THREE.CylinderGeometry(0.17, 0.07, 0.22, 6), 0x2a2826, p.x + sx * 2.0, Y + 2.6, zz - 0.25); b.box(p.x + sx * 2.0, Y + 2.3, zz - 0.05, 0.25, 0.5, 0.06, 0x2a2826); }
+            }
             break;
           case 'T': {
             let tx = p.x, tz = p.z;
             for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
               if (solid(this.tile(i + di, j + dj))) { tx = p.x + di * (T / 2 - 0.2); tz = p.z + dj * (T / 2 - 0.2); break; }
             }
-            b.box(tx, Y + 2.4, tz, 0.15, 0.6, 0.15, 0x4a3220);
-            this.flame(tx, Y + 2.7, tz, d.torch);
+            {
+              const nx = Math.sign(p.x - tx), nz = Math.sign(p.z - tz), IRON = 0x2a2826;
+              b.push(tx, Y, tz, Math.atan2(nx, nz));
+              b.box(0, 2.3, 0.02, 0.32, 0.55, 0.06, IRON); // wall plate
+              b.add(new THREE.BoxGeometry(0.07, 0.07, 0.5), IRON, 0, 2.25, 0.25, -0.5, 0, 0); // arm
+              b.add(new THREE.CylinderGeometry(0.17, 0.07, 0.22, 6), IRON, 0, 2.5, 0.45); // cup
+              b.add(new THREE.CylinderGeometry(0.06, 0.05, 0.5, 5), 0x4a3220, 0, 2.62, 0.45);
+              b.pop();
+            }
+            this.flame(tx + (p.x - tx) * 0.3, Y + 2.95, tz + (p.z - tz) * 0.3, d.torch);
             this.lights.push({ x: tx, y: Y + 3.2, z: tz, color: d.torch, intensity: 4, dist: 18, flicker: true, night: false, indoor: true });
             break;
           }
           case 'P':
-            b.cyl(p.x, Y + WALL_H / 2, p.z, 0.7, 0.8, WALL_H, 0x5a5854, 8, true);
+            {
+              const pc = new THREE.Color(d.wall[0] * 1.25, d.wall[0] * 1.25 * d.wall[1], d.wall[0] * 1.25 * d.wall[2]).getHex();
+              const dark = new THREE.Color(pc).multiplyScalar(0.75).getHex();
+              b.box(p.x, Y + 0.25, p.z, 2.0, 0.5, 2.0, dark);
+              b.box(p.x, Y + 0.65, p.z, 1.7, 0.3, 1.7, pc);
+              b.cyl(p.x, Y + WALL_H / 2, p.z, 0.62, 0.7, WALL_H - 1.6, pc, 10, true);
+              for (const yy of [1.1, WALL_H - 1.1]) b.cyl(p.x, Y + yy, p.z, 0.78, 0.78, 0.22, dark, 10);
+              b.box(p.x, Y + WALL_H - 0.6, p.z, 1.7, 0.4, 1.7, pc);
+              b.box(p.x, Y + WALL_H - 0.2, p.z, 2.1, 0.4, 2.1, dark);
+              if (d.id === 'thornwall') for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; b.add(new THREE.BoxGeometry(0.7, 1.6, 0.04), 0x7a2420, p.x + Math.sin(a) * 0.72, Y + 3.6, p.z + Math.cos(a) * 0.72, 0, a, 0); b.add(new THREE.BoxGeometry(0.3, 0.3, 0.02), 0xd0b050, p.x + Math.sin(a) * 0.75, Y + 3.8, p.z + Math.cos(a) * 0.75, 0, a + Math.PI / 4, 0); }
+              if (d.id === 'rimehold') for (let k = 0; k < 6; k++) { const a = k * 1.05; b.add(new THREE.ConeGeometry(0.1, 0.5 + (k % 3) * 0.25, 4), 0xc8e4f4, p.x + Math.sin(a) * 0.9, Y + WALL_H - 0.6 - (k % 3) * 0.12, p.z + Math.cos(a) * 0.9, Math.PI, 0, 0); }
+            }
             break;
           case 'R': {
             // a timber pit-prop: two posts and a cap beam holding up the roof
@@ -310,13 +346,31 @@ export class Dungeon {
           }
           case 'c':
             if (d.id === 'ironhold') break;
-            b.box(p.x, Y + 0.5, p.z, 1.2, 1.0, 2.4, 0x5a5650, 'walk');
-            b.box(p.x, Y + 1.05, p.z, 1.3, 0.15, 2.5, 0x6a6660);
+            {
+              const st = d.id === 'crypt' ? 0x4e5a52 : d.id === 'rimehold' ? 0x7a8a96 : 0x6a645a;
+              const lt = new THREE.Color(st).multiplyScalar(1.2).getHex(), dk = new THREE.Color(st).multiplyScalar(0.7).getHex();
+              b.box(p.x, Y + 0.15, p.z, 1.6, 0.3, 2.8, dk);
+              b.box(p.x, Y + 0.6, p.z, 1.25, 0.7, 2.45, st, 'walk');
+              for (const sz of [-0.8, 0, 0.8]) for (const sx of [-1, 1]) b.box(p.x + sx * 0.63, Y + 0.6, p.z + sz, 0.03, 0.45, 0.6, dk); // carved panels
+              b.box(p.x, Y + 1.03, p.z, 1.4, 0.16, 2.6, lt);
+              // the effigy on the lid: a knight laid out with hands folded on a sword
+              b.add(new THREE.SphereGeometry(0.2, 7, 5), lt, p.x, Y + 1.22, p.z - 0.95, 0, 0, 0, false, [1, 0.75, 1.1]);
+              b.box(p.x, Y + 1.18, p.z - 0.6, 0.62, 0.14, 0.45, lt);
+              b.box(p.x, Y + 1.19, p.z - 0.05, 0.55, 0.16, 0.85, lt);
+              b.box(p.x, Y + 1.15, p.z + 0.65, 0.42, 0.1, 0.65, lt);
+              b.box(p.x, Y + 1.3, p.z - 0.25, 0.08, 0.06, 1.1, dk);
+              b.box(p.x, Y + 1.31, p.z - 0.62, 0.3, 0.06, 0.08, dk);
+              b.box(p.x, Y + 1.3, p.z - 0.3, 0.26, 0.12, 0.18, lt);
+              if (d.id === 'crypt') for (let k = 0; k < 3; k++) b.add(new THREE.IcosahedronGeometry(0.22, 0), 0x3a5a32, p.x + (k - 1) * 0.5, Y + 0.3 + k * 0.15, p.z + 1.1, 0, k, 0, false, [1, 0.4, 1]);
+            }
             S(d.id === 'crypt' ? 'zombie' : 'skeleton', p.clone().add(new THREE.Vector3(1.5, 0, 0)));
             break;
           case 'D': {
             const dm = mesh(boxGeo(T, WALL_H, 0.6), mat(0x6a5a40), p.x, Y + WALL_H / 2, p.z);
-            dm.add(mesh(boxGeo(1.4, 1.4, 0.1), mat(0xd0b050), 0, 0.5, 0.36));
+            for (let k = -3; k <= 3; k++) dm.add(mesh(boxGeo(0.55, WALL_H - 0.3, 0.1), mat(k % 2 ? 0x5a4a32 : 0x6a5a3c), k * 0.57, -0.15, 0.33));
+            for (const yy of [-2, 0.2, 2.2]) dm.add(mesh(boxGeo(T, 0.18, 0.08), mat(0x2a2826), 0, yy, 0.42));
+            dm.add(mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.1, 12), mat(0xd0b050), 0, 0.5, 0.42));
+            for (let k = -1; k <= 1; k++) { const cl = mesh(new THREE.ConeGeometry(0.12, 0.8, 4), mat(0x8a6a2a), k * 0.32, 0.45 - Math.abs(k) * 0.12, 0.5); cl.rotation.z = Math.PI - k * 0.25; dm.add(cl); }
             this.group.add(dm);
             const collider = this.col.addBox(p.x, p.z, T, 0.6, 0, Y, Y + WALL_H, false);
             this.clawDoor = { mesh: dm, collider, pos: p.clone() };
@@ -326,14 +380,111 @@ export class Dungeon {
         }
       }
     }
-    // bones and urns
-    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-      if (this.tile(i, j) !== '.' || hash2(i, j, 8 + d.id.length) > 0.12) continue;
-      const p = this.pos(i, j);
-      b.cyl(p.x + 1.2, Y + 0.4, p.z + 1.2, 0.3, 0.4, 0.8, 0x7a5a40, 6, true);
-    }
+    this.dress(b);
     this.group.add(b.build());
     this.group.visible = false;
+  }
+
+  /** walls, ceilings and floors: cornices, pilasters, ribs, niches, banners, frost, rubble, bones and urns */
+  private dress(b: Builder) {
+    const d = this.def, Y = d.origin.y, W = this.map[0].length, H = this.map.length;
+    const solid = (c: string) => c === '#' || c === ' ';
+    const wallCol = (k: number) => new THREE.Color(d.wall[0] * k, d.wall[0] * k * d.wall[1], d.wall[0] * k * d.wall[2]).getHex();
+    const light = wallCol(1.3), dark = wallCol(0.7), BONE = 0xd8ccb0;
+    const skull = (x: number, y: number, z: number, ry: number) => {
+      b.push(x, y, z, ry);
+      b.add(new THREE.SphereGeometry(0.15, 7, 5), BONE, 0, 0.14, 0, 0, 0, 0, false, [1, 0.95, 1.15]);
+      b.box(0, 0.04, 0.07, 0.16, 0.08, 0.14, BONE);
+      for (const sx of [-1, 1]) b.add(new THREE.SphereGeometry(0.045, 5, 4), 0x141210, sx * 0.06, 0.15, 0.14);
+      b.pop();
+    };
+    const bones = (x: number, z: number, n: number, seed: number) => {
+      for (let k = 0; k < n; k++) {
+        const h = hash2(seed + k, k * 3, 21), a = h * 6.28;
+        b.add(new THREE.CylinderGeometry(0.035, 0.035, 0.45 + h * 0.2, 5), BONE, x + Math.cos(a) * h * 0.5, Y + 0.05, z + Math.sin(a) * h * 0.5, Math.PI / 2, a, 0);
+      }
+      skull(x + 0.1, Y, z - 0.1, seed);
+    };
+    const urn = (x: number, y: number, z: number, s: number, col: number) => {
+      const pts = [[0, 0], [0.18, 0], [0.26, 0.15], [0.3, 0.35], [0.24, 0.55], [0.14, 0.65], [0.17, 0.72], [0, 0.72]].map(([a, c]) => new THREE.Vector2(a * s, c * s));
+      b.add(new THREE.LatheGeometry(pts, 8), col, x, y, z);
+    };
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const c = this.tile(i, j);
+      if (solid(c)) continue;
+      const p = this.pos(i, j);
+      const hh = hash2(i, j, 31);
+      // ceiling ribs every other row, carried on corbels where they meet the wall
+      if (!d.rough && j % 2 === 0) {
+        b.box(p.x, Y + WALL_H - 0.3, p.z, T, 0.5, 0.55, dark);
+        for (const di of [-1, 1]) if (solid(this.tile(i + di, j))) b.box(p.x + di * (T / 2 - 0.25), Y + WALL_H - 0.9, p.z, 0.5, 0.7, 0.6, dark);
+      }
+      if (d.rough) {
+        // stalactites, gravel
+        if (hh < 0.3) for (let k = 0; k < 3; k++) { const h2 = hash2(i + k, j, 33); b.add(new THREE.ConeGeometry(0.15 + h2 * 0.2, 0.6 + h2 * 1.2, 5), wallCol(0.9), p.x + (h2 - 0.5) * 3, Y + WALL_H - 0.3 - h2 * 0.5, p.z + (hash2(i, j + k, 34) - 0.5) * 3, Math.PI, 0, 0); }
+        for (let k = 0; k < 5; k++) { const h2 = hash2(i * 7 + k, j, 35); b.add(new THREE.IcosahedronGeometry(0.08 + h2 * 0.15, 0), wallCol(0.8 + h2 * 0.3), p.x + (h2 - 0.5) * 3.6, Y + 0.02, p.z + (hash2(i, j * 7 + k, 36) - 0.5) * 3.6, h2, h2 * 2, 0, false, [1, 0.5, 1]); }
+      }
+      // what lies about on the floor
+      if (c === '.' && hh > 0.88) {
+        const ox = p.x + (hash2(i, j, 37) - 0.5) * 2, oz = p.z + (hash2(i, j, 38) - 0.5) * 2;
+        if (d.id === 'ironhold') {
+          b.box(ox, Y + 0.3, oz, 0.7, 0.6, 0.7, 0x6a4a2c); b.box(ox, Y + 0.61, oz, 0.75, 0.04, 0.75, 0x4a3220);
+          b.add(new THREE.BoxGeometry(0.05, 1.2, 0.05), 0x5a4030, ox + 0.5, Y + 0.5, oz, 0, 0, 0.4);
+          b.add(new THREE.BoxGeometry(0.5, 0.08, 0.08), 0x3a3a3c, ox + 0.75, Y + 1.05, oz, 0, 0, 0.4);
+        } else if (hh > 0.94) bones(ox, oz, 4, i * 31 + j);
+        else urn(ox, Y, oz, 1.2, d.id === 'crypt' ? 0x5a6a5a : 0x8a5a3a);
+      }
+      if (d.id === 'crypt' && hh < 0.08) { const pd = mesh(new THREE.CircleGeometry(0.9 + hh * 6, 9), mat(0x1a2a30), p.x + (hh - 0.04) * 20, Y + 0.015, p.z, false); pd.rotation.x = -Math.PI / 2; this.group.add(pd); }
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (!solid(this.tile(i + di, j + dj))) continue;
+        const nx = -di, nz = -dj, fx = p.x + di * T / 2, fz = p.z + dj * T / 2, ry = Math.atan2(nx, nz);
+        const fh = hash2(i * 5 + di + 7, j * 5 + dj + 7, 41);
+        if (d.rough) {
+          if (fh < 0.12) { b.push(fx + nx * 0.3, Y, fz + nz * 0.3, ry); for (let k = 0; k < 4; k++) b.add(new THREE.IcosahedronGeometry(0.3 + k * 0.08, 0), wallCol(0.85 + k * 0.08), (k - 1.5) * 0.45, 0.15, 0.2 + (k % 2) * 0.3); b.pop(); }
+          continue;
+        }
+        b.push(fx, Y, fz, ry);
+        // base course and cornice on every face
+        b.box(0, 0.25, 0.12, T, 0.5, 0.25, dark);
+        b.box(0, WALL_H - 0.75, 0.15, T, 0.3, 0.3, light);
+        // pilasters frame each tile of wall
+        const pil = (i + j) % 2 === 0;
+        if (pil) {
+          b.box(-T / 2, WALL_H / 2, 0.15, 0.7, WALL_H, 0.3, light);
+          b.box(-T / 2, WALL_H - 1.1, 0.25, 0.95, 0.35, 0.5, light);
+          b.box(-T / 2, 0.55, 0.2, 0.9, 0.6, 0.4, dark);
+        }
+        if (d.id === 'barrow' || d.id === 'crypt') {
+          if (fh < 0.32 && c !== 'T') {
+            // a burial niche: a dark recess, a stone frame, a shelf and its dead
+            b.box(0, 2.0, 0.03, 1.7, 1.1, 0.05, 0x121010);
+            b.box(0, 2.6, 0.12, 2.1, 0.18, 0.22, light); b.box(0, 1.42, 0.16, 2.1, 0.14, 0.3, light);
+            for (const sx of [-1, 1]) b.box(sx * 0.95, 2.0, 0.12, 0.2, 1.3, 0.22, light);
+            if (fh < 0.18) { for (let k = 0; k < 3; k++) b.add(new THREE.CylinderGeometry(0.035, 0.035, 0.6, 5), BONE, -0.3 + k * 0.08, 1.55, 0.18, 0, 0, Math.PI / 2 + k * 0.1); b.pop(); skull(fx + nx * 0.15 + nz * 0.35, Y + 1.49, fz + nz * 0.15 - nx * 0.35, ry); b.push(fx, Y, fz, ry); }
+            else { b.pop(); urn(fx + nx * 0.2, Y + 1.49, fz + nz * 0.2, 0.9, d.id === 'crypt' ? 0x5a6a5a : 0x8a5a3a); b.push(fx, Y, fz, ry); }
+          }
+        } else if (d.id === 'thornwall') {
+          if (fh < 0.3 && c !== 'T') {
+            // a hanging banner of the sun knights
+            b.box(0, 4.6, 0.2, 1.6, 0.08, 0.08, 0x3a2a1a);
+            b.box(0, 3.3, 0.18, 1.3, 2.6, 0.04, 0x7a2420);
+            b.add(new THREE.ConeGeometry(0.65, 0.5, 3), 0x7a2420, 0, 1.85, 0.18, Math.PI, 0, 0, false, [1, 1, 0.06]);
+            b.add(new THREE.CircleGeometry(0.36, 12), 0xd0b050, 0, 3.6, 0.21);
+            for (let k = 0; k < 8; k++) b.add(new THREE.BoxGeometry(0.06, 0.28, 0.02), 0xd0b050, Math.sin(k * 0.785) * 0.5, 3.6 + Math.cos(k * 0.785) * 0.5, 0.21, 0, 0, -k * 0.785);
+          } else if (fh > 0.82) {
+            // a shield with crossed spears
+            for (const s2 of [-1, 1]) b.add(new THREE.BoxGeometry(0.05, 2.4, 0.05), 0x5a4030, 0, 3.0, 0.22, 0, 0, s2 * 0.6);
+            b.add(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 10), 0x8a8a90, 0, 3.0, 0.27, Math.PI / 2, 0, 0);
+            b.add(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 8), 0xd0b050, 0, 3.0, 0.3, Math.PI / 2, 0, 0);
+          }
+        } else if (d.id === 'rimehold') {
+          // icicles off the cornice and frost creeping up from the floor
+          for (let k = 0; k < 4; k++) { const h2 = hash2(i + k * 3, j + di * 5 + dj * 9, 43); b.add(new THREE.ConeGeometry(0.07 + h2 * 0.08, 0.4 + h2 * 0.9, 4), 0xc8e4f4, -1.5 + k + h2 * 0.4, WALL_H - 1.1 - h2 * 0.4, 0.3, Math.PI, 0, 0); }
+          if (fh < 0.5) b.add(new THREE.IcosahedronGeometry(0.9, 0), 0xe0ecf4, (fh - 0.25) * 4, 0.05, 0.4, 0, fh * 6, 0, false, [1.3, 0.35, 0.7]);
+        }
+        b.pop();
+      }
+    }
   }
 
   private flame(x: number, y: number, z: number, color: number) {
@@ -390,7 +541,7 @@ export const RIMEHOLD: DungeonDef = {
 
 export const IRONHOLD: DungeonDef = {
   id: 'ironhold', name: 'The Deep Halls of Ironhold', origin: new THREE.Vector3(2850, 0, 0),
-  wall: [0.42, 0.86, 0.72], floor: [0.36, 0.88, 0.74], torch: 0xffa040, rough: true,
+  wall: [0.42, 0.86, 0.72], floor: [0.24, 0.88, 0.74], torch: 0xffa040, rough: true,
   map: [
     '############################',
     '#########X....M....#########',
