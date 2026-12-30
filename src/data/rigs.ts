@@ -87,4 +87,12 @@ export const RIGS: Record<string, RigSpec> = {
   leshy: { model: 'yeti', height: 3.3, ...BRUTE, tints: { Yeti_Main: 0x5a4a30, Yeti_Secondary: 0x3a5a2a }, emissive: { Eye_White: 0x40a020 } },
   dullahan: { model: 'deer', height: 2.2, ...BEAST, attack: ['Attack_Kick', 'Attack_Headbutt'], tints: { Main: 0x141414, Main_Light: 0x2a2a2a, Main_Dark: 0x080808, Hooves: 0x3a2a1a }, emissive: { Eye_Black: 0xc02010 } },
   dullahan_rider: { model: 'skeleton_grunt', height: 1.8, idle: 'Idle', walk: 'Idle', run: 'Idle', attack: ['Attack'], death: 'Death', hit: 'HitRecieve', walkRef: 1.6, runRef: 4.5, tintAll: 0x3a3a44 },
+  // ---- the Jade Isles
+  oni: { model: 'orc_brute', height: 2.4, ...BRUTE, tints: { Orc_Main: 0xb04030, Orc_Secondary: 0x2a2a30, Orc_Hair: 0x1a1a1a, Belt: 0xd8b040 } },
+  akaoni: { model: 'orc_brute', height: 3.2, ...BRUTE, tints: { Orc_Main: 0xd03a28, Orc_Secondary: 0x1a1a20, Orc_Hair: 0xe8e0d0, Belt: 0xd8b040 } },
+  kitsune: { model: 'fox', height: 0.95, ...BEAST, attack: ['Attack'], tints: { Main: 0xe8a040, Main_Light: 0xfff4e0 }, emissive: { Black: 0x402000 } },
+  kumiho: { model: 'fox', height: 2.4, ...BEAST, attack: ['Attack'], tints: { Main: 0xf0ece4, Main_Light: 0xffffff, Grey: 0xd8d0f0 }, emissive: { Black: 0x6040c0 } },
+  lantern_yokai: { model: 'ghost', height: 1.7, idle: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', attack: ['Punch', 'Headbutt'], death: 'Death', hit: 'HitReact', walkRef: 2, runRef: 5, tintAll: 0xffb070, emissive: { Ghost_Main: 0x803010 } },
+  fenghuang: { model: 'wyvern', height: 3.6, idle: 'Dragon_Flying', walk: 'Dragon_Flying', run: 'Dragon_Flying', attack: ['Dragon_Attack', 'Dragon_Attack2'], death: 'Dragon_Death', hit: 'Dragon_Hit', walkRef: 4, runRef: 10, tints: { Main: 0xc0302a, Belly: 0xe8b840, Claws: 0x6a3a8a }, emissive: { Belly: 0x602000 } },
+  qilin: { model: 'stag', height: 2.1, ...BEAST, attack: ['Attack_Headbutt'], tints: { Main: 0x7ac8a0, Main_Light: 0xe8f0d0, Main_Dark: 0xc8a040, Hooves: 0xd8b040 }, emissive: { Main: 0x1a4030, Main_Light: 0x404830 } },
 };

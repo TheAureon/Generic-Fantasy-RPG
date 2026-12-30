@@ -138,7 +138,7 @@ export class Enemy extends Actor {
   }
 
   place(spec: SpawnSpec) {
-    const y = spec.y ?? (spec.indoor ? 0 : this.game.terrain.heightAt(spec.x, spec.z));
+    const y = spec.y ?? (spec.indoor ? 0 : this.gy(spec.x, spec.z));
     this.pos.set(spec.x, y, spec.z);
     this.home.copy(this.pos);
     this.wanderTarget.copy(this.pos);
@@ -196,7 +196,7 @@ export class Enemy extends Actor {
     const F = this.fly;
     F.t -= dt;
     F.breath -= dt;
-    const ground = g.terrain.heightAt(this.pos.x, this.pos.z);
+    const ground = this.gy(this.pos.x, this.pos.z);
     if (!this.alerted && this.canSee !== undefined && distP < 70 && !pl.dead && !pl.indoor) this.alert();
     if (this.alerted && (pl.dead || distP > 160)) { this.alerted = false; F.mode = 'circle'; }
     // land when badly hurt in the air
@@ -207,7 +207,7 @@ export class Enemy extends Actor {
       case 'circle': {
         F.angle += dt * 0.35;
         const c = this.alerted ? pl.pos : this.home;
-        target.set(c.x + Math.cos(F.angle) * 34, Math.max(ground, g.terrain.heightAt(c.x, c.z)) + 24, c.z + Math.sin(F.angle) * 34);
+        target.set(c.x + Math.cos(F.angle) * 34, Math.max(ground, this.gy(c.x, c.z)) + 24, c.z + Math.sin(F.angle) * 34);
         if (this.alerted && F.t <= 0) { F.mode = 'swoop'; F.t = 6; }
         if (this.alerted && F.breath <= 0 && distP < 55 && this.def.id !== 'griffin') { F.breath = 4.5; if (this.def.id === 'storm_drake') this.callLightning(); else this.breathFire(); }
         break;
@@ -237,7 +237,7 @@ export class Enemy extends Actor {
         if (F.t <= 0) { F.mode = F.swoops >= 3 ? 'land' : 'circle'; F.t = 4 + Math.random() * 3; if (F.mode === 'land') F.swoops = 0; }
         break;
       case 'land':
-        target.set(pl.pos.x + 6, g.terrain.heightAt(pl.pos.x + 6, pl.pos.z), pl.pos.z);
+        target.set(pl.pos.x + 6, this.gy(pl.pos.x + 6, pl.pos.z), pl.pos.z);
         speed = 12;
         if (this.pos.y - target.y < 0.8 && this.distTo({ pos: target }) < 3) { F.mode = 'ground'; F.t = 11; this.game.audio.play('land', this.volume()); }
         break;
@@ -274,6 +274,16 @@ export class Enemy extends Actor {
       const dir = aim.clone().add(new THREE.Vector3((i - 1) * 2.5, 0, (i - 1) * 1.5)).sub(head).normalize();
       g.projectiles.spawnSpell(head, dir, 'firebolt', this.damage * 0.55, this);
     }
+  }
+
+  /** the ground under (x, z): terrain outside, the highest floor inside */
+  gy(x: number, z: number) {
+    const g = this.game;
+    if (!this.indoor) return g.terrain.heightAt(x, z);
+    const ut = g.col.useTerrain; g.col.useTerrain = false;
+    const h = g.col.groundAt(x, z, 60);
+    g.col.useTerrain = ut;
+    return h < -1e8 ? 0 : h;
   }
 
   remove() {
@@ -670,7 +680,7 @@ export class Enemy extends Actor {
     for (const off of [Math.PI, Math.PI - 0.9, Math.PI + 0.9]) {
       const a = facing + off, r = 2.4;
       const x = pl.pos.x + Math.sin(a) * r, z = pl.pos.z + Math.cos(a) * r;
-      const y = this.indoor ? pl.pos.y : g.terrain.heightAt(x, z);
+      const y = this.indoor ? pl.pos.y : this.gy(x, z);
       if (Math.abs(y - pl.pos.y) > 1.5) continue;
       if (g.col.raycast(pl.pos.x, pl.pos.y + 1, pl.pos.z, x, y + 1, z, 0.5) < 0.97) continue;
       const from = this.pos.clone().add(new THREE.Vector3(0, this.height * 0.5, 0));
@@ -736,7 +746,7 @@ export class Enemy extends Actor {
     const lead = 0.6;
     const tx = pl.pos.x + pl.vel.x * lead + (Math.random() - 0.5) * 1.6;
     const tz = pl.pos.z + pl.vel.z * lead + (Math.random() - 0.5) * 1.6;
-    const ty = this.indoor ? pl.pos.y : g.terrain.heightAt(tx, tz);
+    const ty = this.indoor ? pl.pos.y : this.gy(tx, tz);
     const from = this.pos.clone().add(new THREE.Vector3(Math.sin(this.yaw) * 0.4, this.height * 0.95, Math.cos(this.yaw) * 0.4));
     g.hazards.lob(this, from, new THREE.Vector3(tx, ty, tz), this.damage, 2.6, 0.85 + this.distTo(pl) * 0.03);
   }
@@ -1082,6 +1092,9 @@ export class Enemy extends Actor {
       mire_hag: 'Morwen curdles the bog around you!',
       smuggler_captain: 'Black Tam throws a smoke bomb!',
       ashen_reeve: 'The Reeve calls down burning ash!',
+      kumiho: 'The Kumiho splits into fox-fire!',
+      akaoni: 'Akaoni bellows, and the camp answers!',
+      fenghuang: 'The Fenghuang\'s feathers blaze white-hot!',
       deep_maw: 'The Maw roars, and the tunnels answer!',
     };
     if (P2[id]) g.notify(P2[id], 'warn');
@@ -1094,6 +1107,8 @@ export class Enemy extends Actor {
     if (id === 'orc_warlord') { this.summon(['orc_berserker', 'orc'], 5); this.enrage(); }
     if (id === 'weeping_bride') this.summon(['shade', 'shade'], 4);
     if (id === 'smuggler_captain') this.smokeVanish();
+    if (id === 'kumiho') this.summon(['kitsune', 'kitsune', 'kitsune'], 4);
+    if (id === 'akaoni') { this.summon(['oni'], 5); this.enrage(); }
     this.specialCd = Math.min(this.specialCd, 1.2);
   }
 
@@ -1144,6 +1159,29 @@ export class Enemy extends Actor {
       const moss = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 0), new THREE.MeshLambertMaterial({ color: 0x3a5a24, flatShading: true }));
       moss.position.set(0, 0.28, -0.05); moss.scale.set(1.4, 0.6, 1.2);
       head.add(moss);
+    }
+    if (head && d.creature === 'oni') {
+      const horn = new THREE.MeshLambertMaterial({ color: d.id === 'akaoni' ? 0xd8b040 : 0xe8dcc0 });
+      for (const sd of [-1, 1]) {
+        const h = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.34, 5), horn);
+        h.position.set(sd * 0.14, 0.36, 0.05); h.rotation.z = -sd * 0.3;
+        head.add(h);
+      }
+    }
+    if (d.creature === 'kumiho') {
+      // nine tails fanned out behind
+      const fur = new THREE.MeshLambertMaterial({ color: 0xf4f0ff, emissive: 0x302060 });
+      for (let k = 0; k < 9; k++) {
+        const a = (k - 4) * 0.28;
+        const t = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.5, 6), fur);
+        t.position.set(Math.sin(a) * 0.4, 1.1 + Math.cos(a) * 0.3, -1.0);
+        t.rotation.set(-0.9, 0, -a * 1.4);
+        this.model.root.add(t);
+        C.extra.push(t);
+      }
+    }
+    if (d.creature === 'qilin') {
+      C.it = g.addInteractable({ id: `qilin_${Math.round(this.home.x)}`, kind: 'npc', pos: this.pos, radius: 3.4, verb: 'Bow to', name: 'Qilin', indoor: this.indoor, enabled: true, action: () => this.qilinBlessing() });
     }
     if (head && d.creature === 'werewolf') {
       const fur = new THREE.MeshLambertMaterial({ color: 0x3a2e24, flatShading: true });
@@ -1345,6 +1383,18 @@ export class Enemy extends Actor {
         }
         return false;
 
+      case 'kumiho':
+        C.extra.forEach((t, k) => { t.rotation.z = -(k - 4) * 0.28 * 1.4 + Math.sin(g.time * 3 + k) * 0.12; });
+        return false;
+
+      case 'qilin': {
+        // it shines, it watches, and it does not let you close unless you come gently
+        if (Math.random() < dt * 6) g.effects.burst(this.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.5, Math.random() * 2, (Math.random() - 0.5) * 1.5)), 1, 0xd8ffe0, 0.3, 1.2, -0.6, 'glows', 0.25);
+        if (C.it) C.it.enabled = g.flags.qilinDay !== g.day;
+        if (near && distP < 9 && pl.sprinting) { this.state = 'flee'; this.stateTimer = 3; }
+        return false;
+      }
+
       case 'dullahan':
         if (C.rider) {
           const a = defaultAnim();
@@ -1355,6 +1405,17 @@ export class Enemy extends Actor {
         return false;
     }
     return false;
+  }
+
+  private qilinBlessing() {
+    const g = this.game;
+    if (g.flags.qilinDay === g.day) return;
+    g.flags.qilinDay = g.day;
+    g.stats.addBuff({ id: 'qilin', name: 'Qilin\'s Blessing', time: 600, health: 1, magicka: 1, stamina: 1, damage: 0.1, crit: 0.05 });
+    g.notify('The Qilin bows its head in return. (Qilin\'s Blessing: +10% damage, +5% critical chance, slow healing for 10 minutes)', 'level');
+    g.effects.ring(this.pos, 0xc8ffd8, 50, 2);
+    g.audio.play('bell', 0.9);
+    g.questEvent({ type: 'location', id: 'qilin_bow' });
   }
 
   private leshyWake() {
@@ -1390,13 +1451,13 @@ export class Enemy extends Actor {
     // toward the deep water, with you tangled in its mane
     const dx = LAKE.x - this.pos.x, dz = LAKE.z - this.pos.z, l = Math.hypot(dx, dz) || 1;
     if (l > LAKE.r * 0.55) { this.pos.x += (dx / l) * 3.2 * dt; this.pos.z += (dz / l) * 3.2 * dt; }
-    this.pos.y = Math.max(g.terrain.heightAt(this.pos.x, this.pos.z), -0.6);
+    this.pos.y = Math.max(this.gy(this.pos.x, this.pos.z), -0.6);
     this.yaw = Math.atan2(dx, dz);
     this.speed = 3.2;
     pl.pos.x = this.pos.x - Math.sin(this.yaw) * 1.4 + Math.cos(this.yaw) * 0.6;
     pl.pos.z = this.pos.z - Math.cos(this.yaw) * 1.4 - Math.sin(this.yaw) * 0.6;
     pl.vel.set(0, pl.vel.y, 0);
-    if (g.terrain.heightAt(pl.pos.x, pl.pos.z) < 0) { g.stats.health -= 7 * dt; if (Math.random() < dt * 6) g.effects.splash(pl.pos.clone()); if (g.stats.health <= 0) pl.die(); }
+    if (this.gy(pl.pos.x, pl.pos.z) < 0) { g.stats.health -= 7 * dt; if (Math.random() < dt * 6) g.effects.splash(pl.pos.clone()); if (g.stats.health <= 0) pl.die(); }
     if (C.grab <= 0 || pl.dead) this.kelpieRelease(false);
     this.syncModel(dt);
   }
@@ -1432,11 +1493,11 @@ export class Enemy extends Actor {
         if (close) this.stomp(0.7, 0xc0a070, 9, id === 'giant' ? 18 : 15);
         else {
           const to = pl.pos.clone().add(new THREE.Vector3(pl.vel.x * 0.9, 0, pl.vel.z * 0.9));
-          to.y = g.terrain.heightAt(to.x, to.z);
+          to.y = this.gy(to.x, to.z);
           const from = this.pos.clone().add(new THREE.Vector3(0, this.height * 0.9, 0));
           this.attackT = 0; this.attackHit = true; this.anim.attackKind = 1;
           g.hazards.lob(this, from, to, this.damage * 0.8, 3.2, 1.25);
-          if (p2) for (const s of [-1, 1]) { const t2 = to.clone(); t2.x += s * 4; t2.z += s * 2; t2.y = g.terrain.heightAt(t2.x, t2.z); g.hazards.lob(this, from, t2, this.damage * 0.6, 2.6, 1.4); }
+          if (p2) for (const s of [-1, 1]) { const t2 = to.clone(); t2.x += s * 4; t2.z += s * 2; t2.y = this.gy(t2.x, t2.z); g.hazards.lob(this, from, t2, this.damage * 0.6, 2.6, 1.4); }
         }
         this.specialCd = 6 + Math.random() * 2;
         return true;
@@ -1444,7 +1505,7 @@ export class Enemy extends Actor {
       case 'moonhound': {
         // pounce: mark where you stand, leap there
         const to = pl.pos.clone();
-        to.y = pl.indoor ? pl.pos.y : g.terrain.heightAt(to.x, to.z);
+        to.y = pl.indoor ? pl.pos.y : this.gy(to.x, to.z);
         g.hazards.strike(this, to.x, to.z, 3, 1.0, this.damage * 1.1, 'shadow');
         this.beginLeap(to, 1.0);
         if (p2) { g.hazards.pool(this, to.x, to.z, 3, 4, this.damage * 0.4, 'shadow'); }
@@ -1478,7 +1539,7 @@ export class Enemy extends Actor {
         this.specialCd = 7;
         return true;
       case 'greymaw': {
-        const to = pl.pos.clone(); to.y = g.terrain.heightAt(to.x, to.z);
+        const to = pl.pos.clone(); to.y = this.gy(to.x, to.z);
         g.hazards.strike(this, to.x, to.z, 2.6, 0.9, this.damage, 'frost');
         this.beginLeap(to, 0.9);
         this.specialCd = 6;
@@ -1495,7 +1556,7 @@ export class Enemy extends Actor {
       case 'smuggler_captain': {
         if (Math.random() < 0.5) this.smokeVanish();
         else {
-          const to = pl.pos.clone(); to.y = g.terrain.heightAt(to.x, to.z);
+          const to = pl.pos.clone(); to.y = this.gy(to.x, to.z);
           g.hazards.lob(this, this.pos.clone().add(new THREE.Vector3(0, 1.6, 0)), to, this.damage * 0.9, 2.6, 0.9);
         }
         this.specialCd = 6;

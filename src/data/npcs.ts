@@ -961,6 +961,137 @@ export const NPCS: NPCDef[] = [
     id, name, spot: 'fhfolk', wander: 28, rig, look: { cloth, skin: [0xf1c9a5, 0xf1d0b5][i], hair: [0xd8c890, 0xa05a2a][i], hairStyle: i + 1, beard: i === 0, pants: 0x3a3a2a },
     barks: ['The salmon run is late this year.', 'Eirik\'s songs get longer every winter.', 'My father saw Hrodmar\'s ghost once. Or a very tall snowdrift.', 'Ulf can forge anything, if you bring him the salt.'],
   })),
+  // ---- the voyage east
+  {
+    id: 'captain_ysra', rig: 'townswoman', name: 'Captain Ysra', title: 'of the Swallow', spot: 'captain', wander: 2,
+    look: { skin: 0xb88a60, hair: 0x2a1a10, hairStyle: 3, beard: false, cloth: 0x2a3a5a, pants: 0x3a2a1a },
+    barks: ['Fair wind for the east today.', 'The Swallow sails when you\'re ready.', 'Ever seen a lantern harbour at dusk? You should.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('voyage') === 0 ? 'Ysra, captain of the Swallow. I run spice and silk to the Jade Isles, ten days east over open water. I could use a sword aboard.' : 'Ready to cross?',
+        options: [
+          { text: 'Tell me about the Jade Isles.', next: 'isles' },
+          { text: (g) => g.quests.stage('voyage') === 0 ? 'I\'ll sail with you. (Free passage)' : 'Sail to the Jade Isles. (50 gold)', end: true,
+            do: (g) => {
+              if (g.quests.stage('voyage') === 0) g.quests.start('voyage');
+              else { if (g.inv.gold < 50) { g.notify('You need 50 gold for passage.', 'warn'); return; } g.inv.gold -= 50; }
+              g.sail('isles');
+            } },
+          bye,
+        ],
+      },
+      isles: {
+        text: 'Green islands, red gates and paper lanterns. Good people, good tea. Lately, bad nights: oni burning the farms, a fox spirit at the old shrine, and something huge and burning that circles the peak. The harbourmaster will pay for help.',
+        options: [{ text: 'Sounds like work.', next: 'start' }],
+      },
+    },
+  },
+  {
+    id: 'mate_kell', rig: 'townsman', name: 'Kell', title: 'First Mate', spot: 'mate_kell', wander: 1,
+    look: { skin: 0xd8a080, hair: 0x8a5a30, hairStyle: 2, beard: true, cloth: 0x3a4a6a, pants: 0x3a3028 },
+    barks: ['The Swallow\'s ready when you are.', 'Captain\'s gone ashore for tea. Again.'],
+    dialogue: {
+      start: {
+        text: 'Heading home? The Swallow can have you in Saltmere by the morning after next.',
+        options: [{ text: 'Take me back to Saltmere.', end: true, do: (g) => g.sail('home') }, bye],
+      },
+    },
+  },
+  {
+    id: 'shen', rig: 'elder', name: 'Shen', title: 'Harbourmaster', spot: 'shen', wander: 3,
+    look: { skin: 0xe0b890, hair: 0xd8d8d8, hairStyle: 2, beard: true, cloth: 0x3a5a4a, pants: 0x2a2a2a },
+    barks: ['Every lantern lit, every ship home.', 'Mind the nets on the pier.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.stage('voyage') === 20 ? 'A traveller from the west, on Ysra\'s ship! Welcome to Lantern Harbour. You picked a hard season to visit.'
+          : g.quests.done('fenghuang') ? 'The sky is quiet again. The harbour will not forget you.' : 'Welcome back to Lantern Harbour.',
+        options: [
+          { text: 'A hard season?', next: 'welcome', if: (g) => g.quests.stage('voyage') === 20 },
+          { text: 'What burns above the peak?', next: 'bird', if: (g) => g.quests.done('voyage') && g.quests.stage('fenghuang') === 0 },
+          { text: 'The Fenghuang is at rest.', next: 'birdDone', if: (g) => g.quests.stage('fenghuang') === 20 },
+          bye,
+        ],
+      },
+      welcome: {
+        text: 'Oni from the hills burn Hiro\'s rice. A fox with many tails haunts the old shrine at night. And the Fenghuang, the fire-bird that has guarded the peak since my grandmother\'s time, has gone mad and burns everything that flies or walks. Talk to Hiro at the fields and old Tama on Shrine Hill. Come back to me when you are ready for the bird.',
+        options: [{ text: 'I\'ll see what I can do.', end: true, do: (g) => g.quests.complete('voyage', { gold: 100, xp: 200, items: [['green_tea', 3], ['rice_ball', 4]] }) }],
+      },
+      bird: {
+        text: 'Tama says the fox\'s curse reached the Fenghuang, filled it with ash. It will not stop until it burns out, or someone ends it. It rests on Ember Peak, north-east. Fight it when it lands. Bring water skins. And courage.',
+        options: [{ text: 'I\'ll climb Ember Peak.', end: true, do: (g) => g.quests.start('fenghuang') }, bye],
+      },
+      birdDone: {
+        text: 'We saw the fire go out on the peak, and a single plume drift down into the sea. Tama is lighting incense for it. Take this armour: it was made for a hero, and none has worn it in sixty years.',
+        options: [{ text: 'Thank you, Shen.', end: true, do: (g) => g.quests.complete('fenghuang', { gold: 500, xp: 900, items: [['lacquered_armor', 1], ['kabuto_helm', 1]] }) }],
+      },
+    },
+  },
+  {
+    id: 'tama', rig: 'townswoman', name: 'Tama', title: 'Shrine Keeper', spot: 'tama', wander: 3,
+    look: { skin: 0xe0b890, hair: 0xe0e0e0, hairStyle: 3, beard: false, cloth: 0xe8e0d0, pants: 0xa83a2a },
+    barks: ['The bell rings at dusk. Listen for it.', 'Bow at the gate. The spirits notice manners.'],
+    dialogue: {
+      start: {
+        text: 'Tama. I sweep the steps and ring the bell, and lately I pray more than I used to.',
+        options: [
+          { text: 'What haunts the fox shrine?', next: 'fox', if: (g) => g.quests.stage('kumiho') === 0 },
+          { text: 'The nine-tailed fox is gone.', next: 'foxDone', if: (g) => g.quests.stage('kumiho') === 20 },
+          { text: 'Is anything still good on these islands?', next: 'qilin', if: (g) => g.quests.stage('qilin') === 0 },
+          bye,
+        ],
+      },
+      fox: {
+        text: 'A kumiho: a fox that lived a thousand years and grew nine tails. It feeds on fear and it cursed the fire-bird. It appears only at night, at the old fox shrine through the red gates in the bamboo. Cut it down, and the curse weakens.',
+        options: [{ text: 'I\'ll go after dark.', end: true, do: (g) => g.quests.start('kumiho') }, bye],
+      },
+      foxDone: {
+        text: 'I felt it go. The bamboo stopped whispering for the first time in a year. Wear its pearl: what was its strength can be yours.',
+        options: [{ text: 'Rest easy, Tama.', end: true, do: (g) => g.quests.complete('kumiho', { gold: 300, xp: 700, items: [['green_tea', 4]] }) }],
+      },
+      qilin: {
+        text: 'Oh yes. A qilin walks Shrine Hill, by the pagoda. It only blesses those who come quietly and bow. Do not run at it, it will bolt. Go and pay your respects.',
+        options: [{ text: 'I\'ll go quietly.', end: true, do: (g) => g.quests.start('qilin') }, bye],
+      },
+    },
+  },
+  {
+    id: 'hiro', rig: 'villager', name: 'Hiro', title: 'Rice Farmer', spot: 'hiro', wander: 4,
+    look: { skin: 0xd8a878, hair: 0x1a1a1a, hairStyle: 1, beard: false, cloth: 0x5a6a4a, pants: 0x3a3a2a },
+    barks: ['Three seasons of rice, and they burned it in a night.', 'Oni do not plant. They only take.'],
+    dialogue: {
+      start: {
+        text: (g) => g.quests.done('oniraid') ? 'The fields are green again. Come back at harvest, I\'ll feed you till you burst.' : 'My farm. What\'s left of it.',
+        options: [
+          { text: 'Who burned it?', next: 'oni', if: (g) => g.quests.stage('oniraid') === 0 },
+          { text: 'Akaoni is dead.', next: 'oniDone', if: (g) => g.quests.stage('oniraid') === 20 },
+          bye,
+        ],
+      },
+      oni: {
+        text: 'Oni, from the camp on the eastern hill. Their chief is Akaoni, the red one, with an iron club bigger than me. Kill him and the rest will scatter. Please.',
+        options: [{ text: 'I\'ll deal with Akaoni.', end: true, do: (g) => g.quests.start('oniraid') }, bye],
+      },
+      oniDone: {
+        text: 'Truly? Then we plant again tomorrow. I have little gold, but take this: my grandfather\'s blade. It never killed an oni. Maybe it will now.',
+        options: [{ text: 'Plant well, Hiro.', end: true, do: (g) => g.quests.complete('oniraid', { gold: 150, xp: 520, items: [['jade_sabre', 1], ['rice_ball', 6]] }) }],
+      },
+    },
+  },
+  {
+    id: 'ren', rig: 'townsman', name: 'Ren', title: 'Smith', spot: 'ren', wander: 1,
+    look: { skin: 0xd8a878, hair: 0x1a1a1a, hairStyle: 4, beard: true, cloth: 0x3a3a3a, pants: 0x2a2a2a },
+    merchant: { stock: [{ id: 'jade_sabre', qty: 1 }, { id: 'kabuto_helm', qty: 1 }, { id: 'steel_arrow', qty: 30 }, { id: 'steel_ingot', qty: 4 }, { id: 'jade', qty: 2 }], gold: 900, buys: ['weapon', 'armor', 'misc'] },
+    barks: ['Fold the steel, fold it again.', 'Oni horn makes good handles.'],
+    dialogue: { start: { text: 'Ren. I make blades. Want one?', options: [trade('ren', 'Show me your work.'), bye] } },
+  },
+  {
+    id: 'mei', rig: 'townswoman', name: 'Mei', title: 'Tea House Keeper', spot: 'mei', wander: 2,
+    look: { skin: 0xe8c0a0, hair: 0x1a1010, hairStyle: 3, beard: false, cloth: 0x8a3a5a, pants: 0x3a2a3a },
+    merchant: { stock: [{ id: 'green_tea', qty: 8 }, { id: 'rice_ball', qty: 10 }, { id: 'grilled_fish', qty: 4 }, { id: 'potion_health', qty: 3 }, { id: 'potion_magicka', qty: 3 }], gold: 400, buys: ['food', 'potion', 'misc'] },
+    barks: ['Tea is ready.', 'Sit, rest. The oni will still be there in an hour.'],
+    dialogue: { start: { text: 'Welcome. Tea? Something to eat? You look like you have walked a long way.', options: [trade('mei', 'What do you have?'), { text: 'Any news?', next: 'rumour' }, bye] },
+      rumour: { text: (g) => g.pickRumour(), options: [{ text: 'Anything else?', next: 'start' }] } },
+  },
   // ---- the Highcrest Pit
   {
     id: 'orsolya', rig: 'guard', name: 'Orsolya', title: 'Pit Master', spot: 'pitmaster', wander: 1,

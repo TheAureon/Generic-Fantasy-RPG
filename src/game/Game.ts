@@ -8,6 +8,7 @@ import { Vegetation } from '../world/Vegetation';
 import { Structures, type LightSpec, type SpawnSpec } from '../world/Structures';
 import { WINDOW_MAT } from '../world/Builder';
 import { Dungeon, BARROW, CRYPT, THORNWALL, RIMEHOLD, IRONHOLD, dungeonAt } from '../world/Dungeon';
+import { Isles } from '../world/Isles';
 import { Bounties } from './Bounties';
 import { Hazards } from './Hazards';
 import { addVariety } from './Variety';
@@ -99,7 +100,10 @@ export class Game implements Notifier {
   thornwall!: Dungeon;
   rimehold!: Dungeon;
   ironhold!: Dungeon;
-  get dungeons() { return [this.dungeon, this.crypt, this.thornwall, this.rimehold, this.ironhold]; }
+  isles!: Isles;
+  get dungeons(): Dungeon[] { return [this.dungeon, this.crypt, this.thornwall, this.rimehold, this.ironhold, this.isles]; }
+  /** in the open-air Jade Isles: indoor for collision, outdoor for sky and light */
+  get inIsles() { return !!this.player?.indoor && this.player.pos.x > 3200; }
   dungeonById(id: string | null) { return this.dungeons.find((d) => d.def.id === id) ?? this.dungeon; }
   dungeonGroup(x: number) { return this.dungeonById(dungeonAt(x)).group; }
   effects!: Effects;
@@ -239,6 +243,10 @@ export class Game implements Notifier {
     this.ironhold = new Dungeon(this.col, IRONHOLD);
     this.ironhold.build();
     this.scene.add(this.ironhold.group);
+    this.isles = new Isles(this.col);
+    this.isles.build();
+    this.scene.add(this.isles.group);
+    for (const [k, v] of Object.entries(this.isles.spots)) this.structures.spots[k] = v;
     for (const d of this.dungeons) for (const v of d.veins) this.structures.addIndoorVein(v.x, v.y, v.z, v.ore, d.group);
     this.ui.loading('Growing forests...');
     await frame();
@@ -404,7 +412,7 @@ export class Game implements Notifier {
       this.npcs.push(npc);
       if (def.merchant) this.merchants[def.id] = { stock: this.rollStock(def.merchant.stock), gold: def.merchant.gold, restockDay: 1 };
       this.addInteractable({
-        id: `npc_${def.id}`, kind: 'npc', pos: npc.pos, radius: 3, verb: 'Talk', name: def.title ? `${def.name}, ${def.title}` : def.name, indoor: false, enabled: true,
+        id: `npc_${def.id}`, kind: 'npc', pos: npc.pos, radius: 3, verb: 'Talk', name: def.title ? `${def.name}, ${def.title}` : def.name, indoor: npc.indoor, enabled: true,
         action: () => this.talkTo(npc),
       });
     }
@@ -1066,6 +1074,12 @@ export class Game implements Notifier {
       case 'rimehold_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('rimehold')); break;
       case 'ironhold_enter': this.audio.play('door'); this.fadeOut(() => this.enterDungeon('ironhold')); break;
       case 'ironhold_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('ironhold')); break;
+      case 'isles_enter': {
+        if (this.quests.stage('voyage') === 0) { this.notify('Talk to Captain Ysra about passage.', 'info'); break; }
+        if (this.inv.gold < 50) { this.notify('Passage to the Jade Isles costs 50 gold.', 'warn'); break; }
+        this.inv.gold -= 50; this.sail('isles'); break;
+      }
+      case 'isles_exit': this.sail('home'); break;
       case 'claw_door':
         if (this.flags.clawOpen) return;
         if (this.inv.count('barrow_key') > 0) {
@@ -1080,6 +1094,35 @@ export class Game implements Notifier {
         break;
       case 'inn_bed': this.rentRoom(); break;
     }
+  }
+
+  /** cross the sea: to the Jade Isles from Saltmere, or home again */
+  sail(to: 'isles' | 'home') {
+    const p = this.player;
+    if (p.combatTimer > 0) { this.notify('Not with enemies about.', 'warn'); return; }
+    this.ui.close();
+    this.fadeOut(() => {
+      if (to === 'isles') {
+        p.indoor = true;
+        p.pos.copy(this.isles.entry);
+        p.camYaw = 0; p.yaw = Math.PI;
+        this.advanceHours(8);
+        this.setIndoor(true);
+        this.notify('The Jade Isles', 'discover');
+        this.questEvent({ type: 'location', id: 'isles_arrive' });
+      } else {
+        const sm = POIS.find((x) => x.id === 'saltmere')!;
+        p.indoor = false;
+        p.pos.set(sm.x - 30, 0, sm.z + 8);
+        p.pos.y = this.terrain.heightAt(p.pos.x, p.pos.z) + 0.3;
+        p.camYaw = -Math.PI / 2; p.yaw = Math.PI / 2;
+        this.advanceHours(8);
+        this.setIndoor(false);
+        this.notify('Saltmere', 'discover');
+      }
+      p.vel.set(0, 0, 0);
+      this.saveGame(true);
+    });
   }
 
   enterDungeon(which: 'barrow' | 'crypt' | 'thornwall' | 'rimehold' | 'ironhold' = 'barrow') {
@@ -1108,7 +1151,7 @@ export class Game implements Notifier {
 
   private setIndoor(v: boolean) {
     this.indoor = v;
-    this.audio.indoor = v;
+    this.audio.indoor = v && !(this.player?.pos.x > 3200);
     for (const d of this.dungeons) d.group.visible = v;
     for (const g of this.outdoorGroups) g.visible = !v;
     this.projectiles.clear();
@@ -1301,11 +1344,12 @@ export class Game implements Notifier {
     }
 
     // npcs
-    if (!p.indoor) for (const n of this.npcs) {
+    for (const n of this.npcs) {
+      if (n.indoor !== p.indoor) { n.model.root.visible = false; continue; }
       const d = n.distTo(p);
       n.model.root.visible = d < 200 && !n.inside;
       if (d < 200) n.update(dt);
-    } else for (const n of this.npcs) n.model.root.visible = false;
+    }
 
     this.projectiles.update(dt);
     this.hazards.update(dt);
@@ -1330,7 +1374,13 @@ export class Game implements Notifier {
       this.regionName = this.computeRegion();
       questTick(this);
     }
-    if (p.indoor) this.regionName = 'Hollowpeak Barrow';
+    if (p.indoor) {
+      if (this.inIsles) {
+        const m = this.isles.marks, near = (k: string, r: number) => m[k] && Math.hypot(m[k].x - p.pos.x, m[k].z - p.pos.z) < r;
+        this.regionName = near('harbour', 45) ? 'Lantern Harbour' : near('grove', 36) ? 'The Whispering Bamboo' : near('foxshrine', 24) ? 'The Fox Shrine'
+          : near('shrine', 30) ? 'Shrine Hill' : near('oni', 26) ? 'The Oni Camp' : near('peak', 26) ? 'Ember Peak' : near('farm', 30) ? 'The Terraced Fields' : 'The Jade Isles';
+      } else this.regionName = this.dungeonById(dungeonAt(p.pos.x)).def.name;
+    }
 
     this.updateEvents(dt);
     this.breakables.update(dt);
@@ -1378,7 +1428,7 @@ export class Game implements Notifier {
     this.audio.update(dt, {
       height: p.pos.y, weather: this.weather.intensity, snow: this.weather.snow, combat: this.snd.combat, boss: this.snd.boss,
       menu: this.ui.paused, title: false, hours: this.hours, north: !p.indoor && p.pos.z < -470, town: this.snd.town, water: this.snd.water,
-      fire: this.snd.fire, dungeon: p.indoor, swimming: p.swimming,
+      fire: this.snd.fire, dungeon: p.indoor && !this.inIsles, isles: this.inIsles, swimming: p.swimming,
     });
   }
 
@@ -1421,16 +1471,17 @@ export class Game implements Notifier {
 
   /** world visuals that tick in menus too */
   private updateWorld(dt: number, center: THREE.Vector3) {
-    const indoor = this.player.indoor && this.started;
-    const snow = indoor ? 0 : this.terrain.biomeAt(center.x, center.z).snow;
+    const isles = this.started && this.inIsles;
+    const indoor = this.player.indoor && this.started && !isles;
+    const snow = indoor || isles ? 0 : this.terrain.biomeAt(center.x, center.z).snow;
     this.weather.update(dt, dt * TIME_SCALE, this.camera.position, snow, indoor || !this.started);
     this.sky.update(this.hours, this.camera.position, dt, this.started ? this.weather.intensity : 0, indoor);
     this.water.update(this.time, center, this.sky.daylight);
     // window panes: dark glass reflecting the sky by day, warm lamplight after dusk
     { const lit = 1 - smoothstep01(0.25, 0.7, this.sky.daylight); WINDOW_MAT.color.setRGB(0.16 + lit * 0.84, 0.2 + lit * 0.8, 0.27 + lit * 0.73, THREE.SRGBColorSpace); }
-    if (!indoor) this.groundCover.update(center.x, center.z);
-    this.groundCover.group.visible = !indoor;
-    this.wildlife.update(dt, center, indoor);
+    if (!indoor && !isles) this.groundCover.update(center.x, center.z);
+    this.groundCover.group.visible = !indoor && !isles;
+    this.wildlife.update(dt, center, indoor || isles);
     // fog
     const fog = this.scene.fog as THREE.Fog;
     if (indoor) {
@@ -1443,13 +1494,13 @@ export class Game implements Notifier {
       // denser haze at dawn/dusk and in the snowy north
       const h = this.hours;
       const mist = Math.max(0, 1 - Math.abs(h - 6.5) / 2.5) + Math.max(0, 1 - Math.abs(h - 19) / 2) * 0.5;
-      const north = this.player ? Math.max(0, Math.min(1, (-this.player.pos.z - 200) / 250)) : 0;
+      const north = this.player && !isles ? Math.max(0, Math.min(1, (-this.player.pos.z - 200) / 250)) : 0;
       const dense = Math.min(1, wf + mist * 0.5 + north * 0.35);
       fog.near = 45 * (1 - dense * 0.6);
       fog.far = this.settings.viewDistance * 0.62 * (1 - dense * 0.45) * (this.weather.snow ? 1 - wf * 0.3 : 1);
       this.scene.background = this.sky.horizon;
     }
-    if (!indoor) this.vegetation.update(this.camera.position, fog.far);
+    if (!indoor && !isles) this.vegetation.update(this.camera.position, fog.far);
     // flames
     const t = this.time;
     for (const f of [...this.structures.flames, ...this.dungeons.flatMap((d) => d.flames)]) {
@@ -1462,11 +1513,11 @@ export class Game implements Notifier {
       const sp = pk.mesh.getObjectByName('spin');
       if (sp) { sp.rotation.y += dt * 1.5; sp.position.y = 0.45 + Math.sin(t * 2) * 0.1; }
     }
-    this.updateLights(center, indoor);
+    this.updateLights(center, indoor || isles, isles);
     this.effects.update(dt);
   }
 
-  private updateLights(center: THREE.Vector3, indoor: boolean) {
+  private updateLights(center: THREE.Vector3, indoor: boolean, open = false) {
     const night = this.sky.daylight < 0.5;
     const cand = this.allLights.filter((l) => !l.off && !!l.indoor === indoor && (!l.night || night));
     cand.sort((a, b) => (a.x - center.x) ** 2 + (a.z - center.z) ** 2 - ((b.x - center.x) ** 2 + (b.z - center.z) ** 2));
@@ -1477,8 +1528,8 @@ export class Game implements Notifier {
       L.position.set(s.x, s.y, s.z);
       L.color.setHex(s.color);
       L.distance = s.dist;
-      const dayDim = indoor ? 1 : 0.35 + (1 - this.sky.daylight) * 0.9;
-      L.intensity = s.intensity * dayDim * (s.flicker ? 0.85 + Math.sin(t * 17 + i) * 0.08 + Math.sin(t * 29 + i * 3) * 0.07 : 1) * (indoor ? 12 : 9);
+      const dayDim = indoor && !open ? 1 : 0.35 + (1 - this.sky.daylight) * 0.9;
+      L.intensity = s.intensity * dayDim * (s.flicker ? 0.85 + Math.sin(t * 17 + i) * 0.08 + Math.sin(t * 29 + i * 3) * 0.07 : 1) * (indoor && !open ? 12 : 9);
     });
   }
 
@@ -1488,7 +1539,7 @@ export class Game implements Notifier {
     const fp = this.started && this.player?.view === 'first' && !this.player.dead && !this.ui.paused;
     if (this.post && this.settings.quality !== 'low') {
       const night = 1 - (this.sky?.daylight ?? 1);
-      this.post.setBloom(this.indoor ? 0.45 : 0.2 + night * 0.3);
+      this.post.setBloom(this.indoor && !this.inIsles ? 0.45 : 0.2 + night * 0.3);
       this.post.render(fp);
       return;
     }

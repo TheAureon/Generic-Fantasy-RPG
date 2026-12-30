@@ -9,7 +9,7 @@
  */
 import { INSTRUMENT_SAMPLES } from '../data/instrumentSamples';
 
-export type ThemeId = 'title' | 'day' | 'night' | 'north' | 'town' | 'dungeon' | 'combat' | 'boss';
+export type ThemeId = 'title' | 'day' | 'night' | 'north' | 'town' | 'dungeon' | 'combat' | 'boss' | 'isles';
 type Inst = 'strings' | 'horn' | 'flute' | 'cello' | 'harp' | 'guitar' | 'choir' | 'timpani' | 'taiko' | 'pizz' | 'bells' | 'contrabass' | 'brass';
 
 interface Theme {
@@ -30,6 +30,8 @@ const AEOLIAN = [0, 2, 3, 5, 7, 8, 10];
 const MIXO = [0, 2, 4, 5, 7, 9, 10];
 const PHRYGIAN = [0, 1, 3, 5, 7, 8, 10];
 const HARMONIC = [0, 2, 3, 5, 7, 8, 11];
+/** five notes, stretched over seven degrees so the chord maths still works */
+const PENTA = [0, 2, 4, 7, 9, 12, 14];
 
 const THEMES: Record<ThemeId, Theme> = {
   title: { bpm: 64, root: 50, mode: AEOLIAN, progressions: [[0, 5, 2, 6], [0, 3, 5, 4], [5, 3, 0, 6]], barsPerChord: 1, lead: 'horn', leadChance: 1, pieceBars: [0, 0], rest: [0, 0], level: 1 },
@@ -39,6 +41,7 @@ const THEMES: Record<ThemeId, Theme> = {
   town: { bpm: 96, root: 55, mode: MIXO, progressions: [[0, 6, 3, 0], [0, 3, 4, 0], [3, 0, 6, 4]], barsPerChord: 1, lead: 'flute', leadChance: 0.85, pieceBars: [24, 40], rest: [15, 30], level: 1.15 },
   dungeon: { bpm: 50, root: 38, mode: PHRYGIAN, progressions: [[0, 1, 0, 6], [0, 5, 1, 0]], barsPerChord: 2, lead: null, leadChance: 0, pieceBars: [0, 0], rest: [0, 0], level: 1.3 },
   combat: { bpm: 120, root: 52, mode: AEOLIAN, progressions: [[0, 5, 6, 4], [0, 0, 5, 6], [0, 3, 5, 4]], barsPerChord: 1, lead: 'horn', leadChance: 0.6, pieceBars: [0, 0], rest: [0, 0], level: 0.9 },
+  isles: { bpm: 66, root: 50, mode: PENTA, progressions: [[0, 3, 4, 0], [0, 2, 3, 1], [4, 3, 0, 0]], barsPerChord: 2, lead: 'flute', leadChance: 0.8, pieceBars: [20, 32], rest: [25, 45], level: 1.3 },
   boss: { bpm: 128, root: 48, mode: HARMONIC, progressions: [[0, 5, 1, 4], [0, 0, 5, 4], [0, 3, 1, 4]], barsPerChord: 1, lead: 'brass', leadChance: 0.75, pieceBars: [0, 0], rest: [0, 0], level: 1 },
 };
 
@@ -319,6 +322,16 @@ export class Music {
         if (pb >= 4) this.note('cello', bass + 12, t, bar * 0.95, 0.55, undefined, 0.3, 0.8);
         // a light guitar figure that comes and goes
         if (pb >= 2 && Math.random() < 0.8) { const pat = [0, 2, 1, 2, 0, 2, 1, 2]; pat.forEach((p, i) => { if (i % 2 === 0 || Math.random() < 0.6) this.note('guitar', chord[p] + 12, t + i * beat / 2 + h(), beat * 1.5, 0.55 * v() * (i % 4 === 0 ? 1.1 : 0.9)); }); }
+        break;
+      }
+      case 'isles': {
+        // plucked harp like a zither over a soft drone, bells now and then, the odd low drum
+        if (firstOfChord) this.chordOn('strings', [chord[0] - 12, chord[0]], t, len, 0.35, 1.6, 2);
+        const pat = [0, 1, 2, 1, 3, 2, 1, 2];
+        const tones = [chord[0], chord[1], chord[2], chord[0] + 12];
+        pat.forEach((k, i) => { if (i % 2 === 0 || Math.random() < 0.5) this.note('harp', tones[k] + 12, t + i * beat / 2 + h(), beat * 1.5, 0.5 * v() * (i === 0 ? 1.15 : 0.9)); });
+        if (pb >= 4 && Math.random() < 0.3) this.note('bells', tones[Math.floor(Math.random() * 3)] + 24, t + beat * (Math.random() < 0.5 ? 1 : 3), 3, 0.3);
+        if (pb >= 6 && inPhrase % 4 === 0) this.note('taiko', 45, t, 0.6, 0.25);
         break;
       }
       case 'night': {

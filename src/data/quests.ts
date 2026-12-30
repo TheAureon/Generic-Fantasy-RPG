@@ -432,6 +432,50 @@ export const QUESTS: Record<string, QuestDef> = {
       100: { text: 'Ironhold has struck gold.' },
     },
   },
+  voyage: {
+    id: 'voyage', name: 'Across the Jade Sea', giver: 'captain_ysra', kind: 'side',
+    summary: 'Captain Ysra of the Swallow sails from Saltmere to the Jade Isles, far to the east, and offered you passage.',
+    stages: {
+      10: { text: 'Sail with Captain Ysra to the Jade Isles.', marker: npc('captain_ysra') },
+      20: { text: 'Find Shen, the harbourmaster of Lantern Harbour.', marker: npc('shen') },
+      100: { text: 'You have reached the Jade Isles.' },
+    },
+  },
+  oniraid: {
+    id: 'oniraid', name: 'Red Horns at Harvest', giver: 'hiro', kind: 'side',
+    summary: 'Oni from the camp on the eastern hill burned Hiro\'s rice fields. Their chief, Akaoni the Red, carries an iron club bigger than a man.',
+    stages: {
+      10: { text: 'Kill Akaoni the Red at the oni camp.', marker: (g) => g.enemyPos('akaoni') ?? g.isles.marks.oni },
+      20: { text: 'Tell Hiro that Akaoni is dead.', marker: npc('hiro') },
+      100: { text: 'The fields will be planted again.' },
+    },
+  },
+  kumiho: {
+    id: 'kumiho', name: 'Nine Tails', giver: 'tama', kind: 'side',
+    summary: 'A thousand-year-old fox with nine tails haunts the old fox shrine at night. Tama believes it cursed the Fenghuang.',
+    stages: {
+      10: { text: 'Slay the Kumiho at the fox shrine. It only appears at night.', marker: (g) => g.isles.marks.foxshrine },
+      20: { text: 'Return to Tama on Shrine Hill.', marker: npc('tama') },
+      100: { text: 'The fox shrine is quiet.' },
+    },
+  },
+  fenghuang: {
+    id: 'fenghuang', name: 'Wings of Ash', giver: 'shen', kind: 'side',
+    summary: 'The Fenghuang, guardian fire-bird of Ember Peak, has been filled with ash by the fox\'s curse and burns everything near it.',
+    stages: {
+      10: { text: 'Bring the Ashen Fenghuang down on Ember Peak.', marker: (g) => g.enemyPos('fenghuang') ?? g.isles.marks.peak },
+      20: { text: 'Return to Shen in Lantern Harbour.', marker: npc('shen') },
+      100: { text: 'The fire on Ember Peak has gone out.' },
+    },
+  },
+  qilin: {
+    id: 'qilin', name: 'Hoofprints of Light', giver: 'tama', kind: 'misc',
+    summary: 'A qilin walks Shrine Hill by the pagoda. It blesses those who come quietly and bow.',
+    stages: {
+      10: { text: 'Find the qilin by the pagoda on Shrine Hill and bow to it. Do not run.', marker: (g) => g.isles.marks.shrine },
+      100: { text: 'The qilin blessed you.' },
+    },
+  },
   hydra: {
     id: 'hydra', name: 'Heads You Lose', giver: 'ilsa', kind: 'side',
     summary: 'Ilsa\'s herb-gatherers have stopped going to Mirefen Bog. Something with many heads lives in the drowned hollow past Morwen\'s hut, and it grows two back for every one you cut.',
@@ -498,6 +542,9 @@ export function questEvent(g: Game, ev: QuestEvent) {
       }
       if (ev.unique === 'varek' && q.stage('bandits') === 10) q.set('bandits', 20);
       if (ev.unique === 'varek' && q.stage('bandits') === 0) { q.start('bandits'); q.set('bandits', 20); }
+      if (ev.unique === 'akaoni') { if (q.stage('oniraid') === 0) q.start('oniraid'); if (q.stage('oniraid') === 10) q.set('oniraid', 20); }
+      if (ev.unique === 'kumiho') { if (q.stage('kumiho') === 0) q.start('kumiho'); if (q.stage('kumiho') === 10) q.set('kumiho', 20); }
+      if (ev.unique === 'fenghuang') { if (q.stage('fenghuang') === 0) q.start('fenghuang'); if (q.stage('fenghuang') === 10) q.set('fenghuang', 20); }
       if (ev.unique === 'hydra') { if (q.stage('hydra') === 0) q.start('hydra'); if (q.stage('hydra') === 10) q.set('hydra', 20); }
       if (ev.unique === 'frostjaw') {
         if (q.stage('troll') === 0) q.start('troll');
@@ -601,6 +648,8 @@ export function questEvent(g: Game, ev: QuestEvent) {
       break;
     }
     case 'location': {
+      if (ev.id === 'isles_arrive' && q.stage('voyage') === 10) q.set('voyage', 20);
+      if (ev.id === 'qilin_bow') { if (q.stage('qilin') === 0) q.start('qilin'); q.complete('qilin', { xp: 250, items: [['jade', 2]] }); }
       if (ev.id.startsWith('arena_win_')) {
         const n = Number(ev.id.slice(10));
         if (q.stage('pit') === 0) q.start('pit');

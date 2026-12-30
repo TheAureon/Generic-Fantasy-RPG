@@ -430,6 +430,7 @@ export const IRONHOLD: DungeonDef = {
 
 /** Which dungeon a world x-coordinate belongs to (dungeons sit east of the map). */
 export function dungeonAt(x: number): string | null {
+  if (x > 3200) return 'isles';
   if (x > 2750) return 'ironhold';
   if (x > 2500) return 'rimehold';
   if (x > 2300) return 'thornwall';
