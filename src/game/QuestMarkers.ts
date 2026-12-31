@@ -3,7 +3,7 @@ import type { Game } from './Game';
 import type { NPC } from '../entities/NPC';
 import type { DOption, DTree } from '../data/npcs';
 import { QUESTS } from '../data/quests';
-import { interiorAt } from '../world/Dungeon';
+import { interiorAt, dungeonAt } from '../world/Dungeon';
 
 /**
  * Floating marks over people who matter to a quest:
@@ -146,6 +146,28 @@ export class QuestMarkers {
     for (const [n, m] of this.marks) if (m === '!') out.push({ x: n.pos.x, z: n.pos.z });
     for (const [id, m] of this.doorMarks) if (m === '!') { const d = this.g.structures.doors.find((x) => x.id === id); if (d) out.push({ x: d.x, z: d.z }); }
     return out;
+  }
+
+  /**
+   * Everyone in the world with a quest for you, for the world map: one entry per place, so
+   * the people inside one building (or over the sea) share the door they are reached by.
+   */
+  allGivers(): { x: number; z: number; names: string[] }[] {
+    const g = this.g, by = new Map<string, { x: number; z: number; names: string[] }>();
+    for (const n of g.npcs) {
+      if (this.markFor(n) !== '!') continue;
+      let x = n.pos.x, z = n.pos.z, key = n.def.id;
+      const dz = dungeonAt(n.pos.x);
+      if (dz) {
+        const door = g.structures.doors.find((d) => d.id === `${dz}_enter`);
+        if (!door) continue;
+        x = door.x; z = door.z; key = door.id;
+      }
+      const e = by.get(key) ?? { x, z, names: [] };
+      e.names.push(n.def.name);
+      by.set(key, e);
+    }
+    return [...by.values()];
   }
 
   /** for the HUD and the map: who shows what */

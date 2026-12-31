@@ -738,7 +738,7 @@ export class UI {
     const size = 512;
     if (!this.mapBase) this.buildMapBase(size);
     tb.innerHTML = `<div class="mapwrap"><canvas width="${size}" height="${size}" style="width:min(64vh,100%);height:auto"></canvas>
-      <div class="maplegend"><span style="color:#ff6050">▲</span> you <span style="color:#ffd860">▼</span> quest <span style="color:#c8a050">●</span> discovered place · click one to fast travel</div></div>`;
+      <div class="maplegend"><span style="color:#ff6050">▲</span> you <span style="color:#ffd860">▼</span> quest <b style="color:#ffd24a;font-family:Georgia,serif">!</b> quest to take <span style="color:#c8a050">●</span> discovered place · click one to fast travel</div></div>`;
     const cv = tb.querySelector('canvas')!;
     this.mapCanvas = cv;
     const ctx = cv.getContext('2d')!;
@@ -771,6 +771,32 @@ export class UI {
       ctx.beginPath(); ctx.moveTo(mx - 7, my - 12); ctx.lineTo(mx + 7, my - 12); ctx.lineTo(mx, my); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.stroke();
     }
+    // people with a quest for you; hover one to see who
+    // a town's worth of people share one mark, with a count
+    const givers: { mx: number; my: number; names: string[]; n: number }[] = [];
+    for (const q of g.questMarks.allGivers()) {
+      const [mx, my] = toMap(q.x, q.z);
+      const c = givers.find((o) => Math.hypot(o.mx / o.n - mx, o.my / o.n - my) < 22);
+      if (c) { c.mx += mx; c.my += my; c.n++; c.names.push(...q.names); } else givers.push({ mx, my, n: 1, names: [...q.names] });
+    }
+    for (const q of givers) { q.mx = q.mx / q.n + 10; q.my = q.my / q.n + 4; } // below and right of the place's dot, clear of its name
+    ctx.textAlign = 'center';
+    for (const q of givers) {
+      ctx.font = 'bold 22px Georgia, serif';
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(30,18,6,0.95)'; ctx.strokeText('!', q.mx, q.my + 8);
+      ctx.fillStyle = '#ffd24a'; ctx.fillText('!', q.mx, q.my + 8);
+      if (q.names.length > 1) {
+        ctx.font = 'bold 11px Georgia, serif';
+        ctx.lineWidth = 3; ctx.strokeText(`${q.names.length}`, q.mx + 9, q.my + 10);
+        ctx.fillStyle = '#fff2c0'; ctx.fillText(`${q.names.length}`, q.mx + 9, q.my + 10);
+      }
+    }
+    ctx.font = '13px Cinzel, serif';
+    cv.addEventListener('mousemove', (e) => {
+      const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * (cv.width / r.width), y = (e.clientY - r.top) * (cv.height / r.height);
+      const near = givers.filter((q) => Math.hypot(q.mx - x, q.my - y) < 14);
+      cv.title = near.length ? `Quest to take: ${near.flatMap((q) => q.names).join(', ')}` : '';
+    });
     if (g.treasureSite) {
       const [tx, ty] = toMap(g.treasureSite.x, g.treasureSite.z);
       ctx.strokeStyle = '#000'; ctx.lineWidth = 6;
