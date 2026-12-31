@@ -477,6 +477,23 @@ export class Dungeon {
             b.add(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 10), 0x8a8a90, 0, 3.0, 0.27, Math.PI / 2, 0, 0);
             b.add(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 8), 0xd0b050, 0, 3.0, 0.3, Math.PI / 2, 0, 0);
           }
+        } else if (d.id === 'duskspire') {
+          if (fh < 0.3 && c !== 'T') {
+            // a black banner with the lich's green sigil
+            b.box(0, 4.7, 0.2, 1.5, 0.08, 0.08, 0x1a1a1a);
+            b.box(0, 3.4, 0.18, 1.2, 2.5, 0.04, 0x1a1422);
+            b.add(new THREE.ConeGeometry(0.6, 0.5, 3), 0x1a1422, 0, 1.97, 0.18, Math.PI, 0, 0, false, [1, 1, 0.06]);
+            b.add(new THREE.TorusGeometry(0.34, 0.05, 4, 12), 0x60ff80, 0, 3.6, 0.21, 0, 0, 0, true);
+            b.add(new THREE.BoxGeometry(0.06, 0.6, 0.02), 0x60ff80, 0, 3.6, 0.21, 0, 0, 0, true);
+          } else if (fh > 0.75) {
+            // chains hanging from the cornice, with a cage of bones
+            for (const s2 of [-0.5, 0.5]) b.add(new THREE.CylinderGeometry(0.03, 0.03, 2.2, 4), 0x2a2826, s2, WALL_H - 2.2, 0.35);
+            b.add(new THREE.CylinderGeometry(0.35, 0.35, 0.9, 6, 1, true), 0x2a2826, 0, WALL_H - 3.6, 0.45);
+            b.add(new THREE.SphereGeometry(0.16, 6, 5), 0xd8d0b8, 0, WALL_H - 3.8, 0.45);
+          } else if (fh > 0.55) {
+            // a green rune burned into the stone
+            b.add(new THREE.CircleGeometry(0.4, 6), 0x60ff80, 0, 2.2, 0.06, 0, 0, fh * 4, true);
+          }
         } else if (d.id === 'rimehold') {
           // icicles off the cornice and frost creeping up from the floor
           for (let k = 0; k < 4; k++) { const h2 = hash2(i + k * 3, j + di * 5 + dj * 9, 43); b.add(new THREE.ConeGeometry(0.07 + h2 * 0.08, 0.4 + h2 * 0.9, 4), 0xc8e4f4, -1.5 + k + h2 * 0.4, WALL_H - 1.1 - h2 * 0.4, 0.3, Math.PI, 0, 0); }
@@ -539,6 +556,46 @@ export const RIMEHOLD: DungeonDef = {
   pickups: { a: { id: 'heart_of_winter', item: 'heart_of_winter', altar: true, light: 0x60d0ff }, H: { id: 'crystal_rimehold', item: 'heart_crystal' } },
 };
 
+/** The lich's black tower, south of Oakvale: the end of Act III */
+export const DUSKSPIRE: DungeonDef = {
+  id: 'duskspire', name: 'Duskspire', origin: new THREE.Vector3(3050, 0, 0),
+  wall: [0.3, 0.92, 1.18], floor: [0.22, 0.95, 1.12], torch: 0x70ff90,
+  map: [
+    '##########################',
+    '########T....O..X..T######',
+    '########.P.......P..######',
+    '########.....L......######',
+    '########.PN.....NP..######',
+    '########T..........T######',
+    '############T.T###########',
+    '############.K.###########',
+    '############...###########',
+    '###T...................T##',
+    '###...K..P...A...P..K...##',
+    '###........N............##',
+    '###.....####...####.....##',
+    '###.c.c.#T.......T#..Nc.##',
+    '###.....#....N....#.....##',
+    '###..WA.#.S.....S.#.S...##',
+    '###.C...#....K....#...H.##',
+    '#########.P.c.c.P.########',
+    '#########.........########',
+    '###########.....##########',
+    '###########.S.S.##########',
+    '###########T...T##########',
+    '###########.....##########',
+    '###########..E..##########',
+    '##########################',
+    '##########################',
+  ],
+  enemies: { S: { type: 'skeleton' }, A: { type: 'skeleton_archer' }, N: { type: 'necro_acolyte' }, K: { type: 'death_knight' }, W: { type: 'wight' }, L: { type: 'malthas', unique: 'malthas' } },
+  chests: {
+    C: { id: 'duskspire_chest', name: 'Acolyte\'s Coffer', items: [{ id: 'potion_health', qty: 2 }, { id: 'potion_magicka', qty: 2 }, { id: 'bone_dust', qty: 4 }], gold: 160 },
+    X: { id: 'duskspire_bosschest', name: 'The Lich\'s Reliquary', items: [{ id: 'gold_ingot', qty: 4 }, { id: 'amethyst', qty: 3 }, { id: 'potion_regen', qty: 2 }, { id: 'blackoath_plate', qty: 1 }], gold: 600 },
+  },
+  pickups: { H: { id: 'crystal_duskspire', item: 'heart_crystal' } },
+};
+
 export const IRONHOLD: DungeonDef = {
   id: 'ironhold', name: 'The Deep Halls of Ironhold', origin: new THREE.Vector3(2850, 0, 0),
   wall: [0.42, 0.86, 0.72], floor: [0.24, 0.88, 0.74], torch: 0xffa040, rough: true,
@@ -595,6 +652,7 @@ export function dungeonAt(x: number): string | null {
   if (ins) return ins;
   if (x > 3200) return 'isles';
   if (x < -3200) return 'coast';
+  if (x > 3000) return 'duskspire';
   if (x > 2750) return 'ironhold';
   if (x > 2500) return 'rimehold';
   if (x > 2300) return 'thornwall';

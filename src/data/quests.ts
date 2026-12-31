@@ -154,6 +154,37 @@ export const QUESTS: Record<string, QuestDef> = {
       100: { text: 'Aurelian rests. A new name has been written into the Golden Legend: yours.' },
     },
   },
+  undying: {
+    id: 'undying', name: 'The Undying', giver: 'edda', kind: 'main',
+    summary: 'Aurelian is at rest, but the oath that raised him is older than Vessa. In the Pale King\'s crown Archivist Edda found the name of the one who taught her: Malthas the Undying, a lich who has waited four hundred years in his black tower of Duskspire, south of Oakvale.',
+    stages: {
+      10: { text: 'Hear Archivist Edda out.', marker: npc('edda') },
+      20: { text: 'Destroy the three Oathbound Wardens at their black obelisks', marker: (g) => wardenMarker(g) },
+      30: { text: 'Bring the broken oath-sigils to Archivist Edda in Highcrest.', marker: npc('edda') },
+      40: { text: 'Carry the Dawn Lantern to Duskspire, south of Oakvale, and enter the tower.', marker: poi('duskspire') },
+      50: { text: 'Climb Duskspire and destroy Malthas the Undying.', marker: (g) => g.enemyPos('malthas') },
+      60: { text: 'Return to Lady Ysolde in Highcrest.', marker: npc('ysolde') },
+      100: { text: 'The Undying is ended. Dawn comes to Duskspire for the first time in four hundred years.' },
+    },
+  },
+  acolytes: {
+    id: 'acolytes', name: 'Ashes to Ashes', giver: 'caddoc', kind: 'side',
+    summary: 'Brother Caddoc has seen hooded figures digging in the graves around Ashvale: grave acolytes of the lich, raising the dead to serve him. He asks you to put an end to six of them.',
+    stages: {
+      10: { text: 'Destroy grave acolytes. They gather at the black obelisks and around Duskspire', marker: poi('duskspire') },
+      20: { text: 'Return to Brother Caddoc at Ashvale.', marker: npc('caddoc') },
+      100: { text: 'The graves of the south are quiet again.' },
+    },
+  },
+  blackoath: {
+    id: 'blackoath', name: 'Knights of the Black Oath', giver: 'corvin', kind: 'side',
+    summary: 'Captain Corvin has lost two patrols to dead knights in black plate: Oath-Knights, sworn to the lich. He wants four of them put down.',
+    stages: {
+      10: { text: 'Destroy Oath-Knights. They guard Duskspire and walk its halls', marker: poi('duskspire') },
+      20: { text: 'Report to Captain Corvin in Highcrest.', marker: npc('corvin') },
+      100: { text: 'The Oath-Knights have learned that Highcrest bites back.' },
+    },
+  },
   orcs: {
     id: 'orcs', name: 'Smoke on the Border', giver: 'ysolde', kind: 'side',
     summary: 'Orc raiders of the Gorebrand clan have been burning Highcrest\'s outlying farms. Lady Ysolde wants their warlord, Ugrak, dead.',
@@ -566,6 +597,22 @@ export const QUESTS: Record<string, QuestDef> = {
   },
 };
 
+/** the lich's three wardens: unique spawn id and their obelisk */
+export const WARDENS: [string, string][] = [['warden_ash', 'obelisk_ash'], ['warden_grief', 'obelisk_grief'], ['warden_bone', 'obelisk_bone']];
+export const wardenCount = (g: Game) => WARDENS.filter(([u]) => g.flags[u]).length;
+/** the nearest warden still standing */
+function wardenMarker(g: Game) {
+  let best: THREE.Vector3 | null = null, bd = Infinity;
+  for (const [u, site] of WARDENS) {
+    if (g.flags[u]) continue;
+    const p = g.enemyPos(u) ?? g.poiPos(site);
+    if (!p) continue;
+    const d = Math.hypot(p.x - g.player.pos.x, p.z - g.player.pos.z);
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+
 /** the five legends: the boss's unique spawn id and its lair */
 export const LEGENDS: [string, string][] = [['vharzul', 'eyrie'], ['colossus', 'ossuary'], ['gorm', 'ironbellypit'], ['moonhound', 'moonfang'], ['ysmeine', 'weepingchapel']];
 export const legendCount = (g: Game) => LEGENDS.filter(([u]) => g.flags[`legend_${u}`]).length;
@@ -581,9 +628,11 @@ const KILL_COUNTS: [string, EnemyType[], number, string][] = [
   ['heretics', ['hedge_priest'], 3, 'Hedge-priests slain'],
   ['starfall', ['star_demon'], 5, 'Star demons destroyed'],
   ['cacao', ['jaguar', 'shadow_jaguar'], 4, 'Jaguars slain'],
+  ['acolytes', ['necro_acolyte'], 6, 'Grave acolytes destroyed'],
+  ['blackoath', ['death_knight'], 4, 'Oath-Knights destroyed'],
 ];
 
-export const TOTAL_CRYSTALS = 15;
+export const TOTAL_CRYSTALS = 16;
 export const TOTAL_PAGES = 6;
 
 /** Central quest logic, reacting to game events. */
@@ -656,6 +705,15 @@ export function questEvent(g: Game, ev: QuestEvent) {
         if (n >= need) q.set(qid, 20);
         else g.notify(`${label}: ${n}/${need}`, 'quest');
       }
+      if (ev.unique && WARDENS.some(([u]) => u === ev.unique) && !g.flags[ev.unique]) {
+        g.flags[ev.unique] = true;
+        const n = wardenCount(g);
+        if (q.stage('undying') === 20) {
+          if (n >= WARDENS.length) q.set('undying', 30);
+          else g.notify(`Oathbound Wardens destroyed: ${n}/${WARDENS.length}`, 'quest');
+        }
+      }
+      if (ev.unique === 'malthas') { if (q.stage('undying') === 0) q.start('undying'); if (q.stage('undying') < 60) q.set('undying', 60); }
       if (ev.unique === 'maw') { if (q.stage('deephalls') === 0) q.start('deephalls'); if (q.stage('deephalls') < 30) q.set('deephalls', 30); }
       if (ev.unique === 'nibs') {
         if (q.stage('hammer') === 0) q.start('hammer');
@@ -725,6 +783,7 @@ export function questEvent(g: Game, ev: QuestEvent) {
       if (ev.id === 'barrow_inside' && q.stage('ember') === 0) { q.start('ember'); q.set('ember', 30); }
       if (ev.id === 'stones' && q.stage('stones') === 0) q.start('stones');
       if (ev.id === 'thornwall_inside' && q.stage('legend') > 0 && q.stage('legend') <= 40) q.set('legend', 50);
+      if (ev.id === 'duskspire_inside' && q.stage('undying') === 40) q.set('undying', 50);
       if (ev.id === 'rimehold_inside') { if (q.stage('rimebound') === 0) q.start('rimebound'); if (q.stage('rimebound') < 20) q.set('rimebound', 20); }
       if (ev.id === 'ironhold_inside' && q.stage('deephalls') === 10) q.set('deephalls', 20);
       if (ev.id === 'crypt_inside') { if (q.stage('vessa') === 0) q.start('vessa'); if (q.stage('vessa') < 20) q.set('vessa', 20); }

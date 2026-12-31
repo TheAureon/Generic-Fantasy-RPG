@@ -9,7 +9,7 @@ import { Shore } from '../world/Shore';
 import { Vegetation } from '../world/Vegetation';
 import { Structures, type LightSpec, type SpawnSpec } from '../world/Structures';
 import { WINDOW_MAT } from '../world/Builder';
-import { Dungeon, BARROW, CRYPT, THORNWALL, RIMEHOLD, IRONHOLD, dungeonAt } from '../world/Dungeon';
+import { Dungeon, BARROW, CRYPT, THORNWALL, RIMEHOLD, IRONHOLD, DUSKSPIRE, dungeonAt } from '../world/Dungeon';
 import { Isles } from '../world/Isles';
 import { Coast } from '../world/Coast';
 import { QuestMarkers } from './QuestMarkers';
@@ -108,6 +108,7 @@ export class Game implements Notifier {
   breakables: Breakables;
   thornwall!: Dungeon;
   rimehold!: Dungeon;
+  duskspire!: Dungeon;
   ironhold!: Dungeon;
   isles!: Isles;
   coast!: Coast;
@@ -115,7 +116,7 @@ export class Game implements Notifier {
   questMarks!: QuestMarkers;
   /** the door you came in by, for the shared house interiors */
   interiorDoor: string | null = null;
-  get dungeons(): Dungeon[] { return [this.dungeon, this.crypt, this.thornwall, this.rimehold, this.ironhold, this.isles, this.coast, ...this.interiors]; }
+  get dungeons(): Dungeon[] { return [this.dungeon, this.crypt, this.thornwall, this.rimehold, this.ironhold, this.duskspire, this.isles, this.coast, ...this.interiors]; }
   /** inside one of the towns' buildings */
   get inInterior() { return !!this.player?.indoor && interiorAt(this.player.pos.x) !== null; }
   /** in an open-air land over the sea (the Jade Isles or the Sunscale Coast): indoor for collision, outdoor for sky and light */
@@ -259,6 +260,9 @@ export class Game implements Notifier {
     this.rimehold = new Dungeon(this.col, RIMEHOLD);
     this.rimehold.build();
     this.scene.add(this.rimehold.group);
+    this.duskspire = new Dungeon(this.col, DUSKSPIRE);
+    this.duskspire.build();
+    this.scene.add(this.duskspire.group);
     this.ironhold = new Dungeon(this.col, IRONHOLD);
     this.ironhold.build();
     this.scene.add(this.ironhold.group);
@@ -604,6 +608,7 @@ export class Game implements Notifier {
     this.spawnSpecs.forEach((spec, i) => {
       const e = new Enemy(this, spec, Math.max(1, this.stats.level));
       if (spec.elite) e.makeElite(spec.elite);
+      if (spec.name) e.ownName = spec.name;
       this.enemies.push(e);
       this.spawnEnemies[i] = e;
       this.respawnDay[i] = 0;
@@ -1116,6 +1121,11 @@ export class Game implements Notifier {
       case 'rimehold_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('rimehold')); break;
       case 'ironhold_enter': this.audio.play('door'); this.fadeOut(() => this.enterDungeon('ironhold')); break;
       case 'ironhold_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('ironhold')); break;
+      case 'duskspire_enter':
+        if (!this.quests.done('undying') && this.quests.stage('undying') < 40) { this.notify('Black fire seals the door. Something must part it.', 'warn'); this.audio.play('fire'); break; }
+        if (this.quests.stage('undying') === 40) this.notify('The Dawn Lantern flares, and the black fire parts.', 'quest');
+        this.audio.play('door'); this.fadeOut(() => this.enterDungeon('duskspire')); break;
+      case 'duskspire_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('duskspire')); break;
       case 'isles_enter': {
         if (this.quests.stage('voyage') === 0) { this.notify('Talk to Captain Ysra about passage.', 'info'); break; }
         if (this.inv.gold < 50) { this.notify('Passage to the Jade Isles costs 50 gold.', 'warn'); break; }
@@ -1181,7 +1191,7 @@ export class Game implements Notifier {
     });
   }
 
-  enterDungeon(which: 'barrow' | 'crypt' | 'thornwall' | 'rimehold' | 'ironhold' = 'barrow') {
+  enterDungeon(which: 'barrow' | 'crypt' | 'thornwall' | 'rimehold' | 'ironhold' | 'duskspire' = 'barrow') {
     const d = this.dungeonById(which);
     this.player.indoor = true;
     this.player.pos.copy(d.entry);
@@ -1229,7 +1239,7 @@ export class Game implements Notifier {
     this.setIndoor(false);
   }
 
-  exitDungeon(which: 'barrow' | 'crypt' | 'thornwall' | 'rimehold' | 'ironhold' = 'barrow') {
+  exitDungeon(which: 'barrow' | 'crypt' | 'thornwall' | 'rimehold' | 'ironhold' | 'duskspire' = 'barrow') {
     const door = this.structures.doors.find((d) => d.id === `${which}_enter`)!;
     const off = which !== 'barrow' ? new THREE.Vector3(0, 0, 4.5) : new THREE.Vector3(0, 0, 6);
     this.player.indoor = false;

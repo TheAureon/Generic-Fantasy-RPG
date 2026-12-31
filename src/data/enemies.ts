@@ -14,7 +14,8 @@ export type EnemyType =
   | 'storm_drake' | 'bone_colossus' | 'ogre_chief' | 'moonhound' | 'weeping_bride' | 'deep_maw'
   | 'werewolf' | 'hydra' | 'basilisk' | 'griffin' | 'kelpie' | 'rusalka' | 'leshy' | 'dullahan'
   | 'oni' | 'akaoni' | 'kitsune' | 'kumiho' | 'lantern_yokai' | 'fenghuang' | 'qilin'
-  | 'jaguar' | 'shadow_jaguar' | 'jaguar_warrior' | 'eagle_warrior' | 'balam' | 'ahuizotl' | 'old_ahuizotl' | 'star_demon' | 'plumed_serpent';
+  | 'jaguar' | 'shadow_jaguar' | 'jaguar_warrior' | 'eagle_warrior' | 'balam' | 'ahuizotl' | 'old_ahuizotl' | 'star_demon' | 'plumed_serpent'
+  | 'death_knight' | 'necro_acolyte' | 'oathwarden' | 'malthas';
 
 export interface LootEntry { id: string; chance: number; min?: number; max?: number }
 
@@ -71,7 +72,7 @@ export interface EnemyDef {
    * blink - vanishes and reappears behind its target
    * healer - mends wounded allies; kill it first
    */
-  trait?: 'shield' | 'charger' | 'berserk' | 'bomber' | 'blink' | 'healer';
+  trait?: 'shield' | 'charger' | 'berserk' | 'bomber' | 'blink' | 'healer' | 'raiser';
   /** creatures of legend with their own tricks (see Enemy.updateCreature) */
   creature?: 'werewolf' | 'hydra' | 'basilisk' | 'kelpie' | 'rusalka' | 'leshy' | 'dullahan' | 'oni' | 'kumiho' | 'qilin' | 'jaguar';
   /** one line in the Codex on how to beat it */
@@ -316,6 +317,18 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   balam: { id: 'balam', name: 'Balam, the Jaguar Lord', model: 'humanoid', trait: 'berserk', boss: true, health: 560, damage: 26, speed: 5.4, attackRange: 2.9, attackTime: 0.95, cooldown: 1.1,
     sight: 32, xp: 640, armor: 22, loot: [{ id: 'jaguar_lord_pelt', chance: 1 }, { id: 'obsidian', chance: 1, min: 3, max: 4 }, { id: 'potion_health', chance: 1 }], gold: [160, 260], color: 0xe8b040, radius: 0.7, poise: 0.8,
     tip: 'Leaps onto the spot you stand on, then calls jaguars from the trees. Keep moving and fight his cats away from him.' },
+  death_knight: { id: 'death_knight', name: 'Oath-Knight', model: 'humanoid', undead: true, health: 175, damage: 20, speed: 4.2, attackRange: 2.8, attackTime: 1.15, cooldown: 1.4,
+    sight: 28, xp: 170, armor: 30, loot: [{ id: 'bone_dust', chance: 0.6, min: 1, max: 2 }, { id: 'steel_ingot', chance: 0.3 }, { id: 'gravebrand', chance: 0.06 }], gold: [15, 45], color: 0x2e2e38, radius: 0.5, poise: 0.7,
+    tip: 'Dead knights who swore their oath to Malthas. Slow, heavy swings: dodge one, then strike. Fire and holy blades bite deep.' },
+  necro_acolyte: { id: 'necro_acolyte', name: 'Grave Acolyte', model: 'humanoid', trait: 'raiser', ranged: true, caster: 'frostspike', health: 60, damage: 13, speed: 4.4, attackRange: 18, attackTime: 1.0, cooldown: 1.9,
+    sight: 26, xp: 95, armor: 6, loot: [{ id: 'bone_dust', chance: 0.7 }, { id: 'potion_magicka', chance: 0.25 }, { id: 'amethyst', chance: 0.08 }], gold: [8, 30], color: 0x2a3a2a, radius: 0.4, poise: 0.3,
+    tip: 'Living servants of the lich. They drag skeletons up out of the ground while they live: kill them first.' },
+  oathwarden: { id: 'oathwarden', name: 'Oathbound Warden', model: 'humanoid', boss: true, undead: true, health: 540, damage: 28, speed: 4.4, attackRange: 3.1, attackTime: 1.1, cooldown: 1.3,
+    sight: 30, xp: 560, armor: 32, loot: [{ id: 'oath_sigil', chance: 1 }, { id: 'gold_ingot', chance: 1, min: 1, max: 2 }, { id: 'potion_health', chance: 1 }], gold: [90, 170], color: 0x3a3442, radius: 0.65, poise: 0.85,
+    tip: 'One of three wardens bound to the lich\'s obelisks. Its sword leaves a trail of grave-fire in the ground: step aside from the line.' },
+  malthas: { id: 'malthas', name: 'Malthas the Undying', model: 'humanoid', boss: true, undead: true, ranged: true, caster: 'frostspike', health: 980, damage: 34, speed: 4.2, attackRange: 20, attackTime: 1.0, cooldown: 1.2,
+    sight: 34, xp: 1700, armor: 22, loot: [{ id: 'staff_undying', chance: 1 }, { id: 'crown_undying', chance: 1 }, { id: 'amethyst', chance: 1, min: 2, max: 3 }, { id: 'potion_regen', chance: 1, min: 2, max: 2 }], gold: [450, 650], color: 0x2a1a3a, radius: 0.6, poise: 0.9,
+    tip: 'A lich: his heart is kept in a phylactery, so his first death does not hold. Rings of grave-light spread from him; step through the gaps, and kill his acolytes before they raise an army.' },
   ahuizotl: { beast: 'ahuizotl', id: 'ahuizotl', name: 'Ahuizotl', model: 'wolf', health: 70, damage: 12, speed: 7, attackRange: 1.9, attackTime: 0.65, cooldown: 1.0,
     sight: 22, xp: 55, armor: 4, loot: [{ id: 'ahuizotl_hand', chance: 0.8 }], gold: [0, 0], poison: 3, color: 0x22303a, radius: 0.55, poise: 0.1,
     tip: 'A sleek water-dog with a hand on its tail, which it uses to drag swimmers under. Fight it on dry ground.' },
@@ -341,6 +354,6 @@ export const BOSS_LEVELS: Partial<Record<EnemyType, [number, number]>> = {
   wyvern: [7, 14], ashen_reeve: [7, 14],
   malgrath: [8, 16], orc_warlord: [8, 16], giant: [9, 17], pale_king: [9, 18], rime_king: [10, 19],
   deep_maw: [5, 12], hydra: [6, 14], griffin: [6, 15], akaoni: [7, 15], kumiho: [9, 18], fenghuang: [10, 20],
-  balam: [8, 16], old_ahuizotl: [7, 15], plumed_serpent: [11, 22],
+  balam: [8, 16], old_ahuizotl: [7, 15], plumed_serpent: [11, 22], oathwarden: [10, 20], malthas: [13, 25],
   storm_drake: [11, 22], ogre_chief: [11, 22], moonhound: [11, 22], weeping_bride: [11, 22], bone_colossus: [12, 23],
 };

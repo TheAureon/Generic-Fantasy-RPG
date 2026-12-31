@@ -55,6 +55,10 @@ export const POIS: POI[] = [
   { id: 'ironbellypit', name: "Ironbelly's Pit", kind: 'lair', x: 700, z: -260, flatten: 32, discover: 55 },
   { id: 'moonfang', name: 'Moonfang Glade', kind: 'lair', x: -620, z: -40, flatten: 28, discover: 50 },
   { id: 'weepingchapel', name: 'The Weeping Chapel', kind: 'ruin', x: -60, z: 660, flatten: 26, discover: 50 },
+  { id: 'duskspire', name: 'Duskspire', kind: 'dungeon', x: 150, z: 500, flatten: 34, discover: 70 },
+  { id: 'obelisk_ash', name: 'The Obelisk of Ash', kind: 'ruin', x: 150, z: -120, flatten: 18, discover: 45 },
+  { id: 'obelisk_grief', name: 'The Obelisk of Grief', kind: 'ruin', x: -250, z: 300, flatten: 18, discover: 45 },
+  { id: 'obelisk_bone', name: 'The Obelisk of Bone', kind: 'ruin', x: 520, z: 330, flatten: 18, discover: 45 },
 ];
 
 /** Mountain roads cut as graded passes: the terrain is levelled along them from one end's height to the other's. */
@@ -67,6 +71,8 @@ export const LAKE = { x: 250, z: 230, r: 105 };
 
 /** Road polylines (x,z pairs). */
 export const ROADS: [number, number][][] = [
+  // the south road -> the black tower of Duskspire
+  [[10, 400], [70, 440], [130, 480], [150, 490]],
   // south road into the village (player start)
   [[0, 520], [10, 400], [0, 300], [0, 150]],
   // village -> north -> hunter lodge -> barrow

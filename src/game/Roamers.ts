@@ -26,6 +26,9 @@ const ROAMS: Roam[] = [
   // predators
   { types: ['wolf', 'wolf'], w: 4, biome: 'forest' },
   { types: ['wolf', 'wolf', 'wolf'], w: 2, biome: 'meadow', when: 'night' },
+  // the lich's servants walk the dark once you are strong enough to matter to him
+  { types: ['necro_acolyte', 'skeleton', 'skeleton'], w: 1.2, biome: 'any', when: 'night', level: 8 },
+  { types: ['death_knight', 'death_knight'], w: 0.7, biome: 'any', when: 'night', level: 11 },
   { types: ['spider', 'spider'], w: 2.5, biome: 'forest' },
   { types: ['ice_wolf', 'ice_wolf'], w: 4, biome: 'snow' },
   { types: ['frost_troll'], w: 1.5, biome: 'snow', level: 5 },

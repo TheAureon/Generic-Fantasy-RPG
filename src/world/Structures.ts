@@ -11,7 +11,7 @@ import { coneGeo, mat, mesh, boxGeo, sphereGeo } from '../render/Materials';
 
 export interface ChestSpec { id: string; name: string; x: number; y: number; z: number; rot: number; items: ItemStack[]; gold: number; indoor?: boolean }
 import type { BreakKind, BreakSpec } from '../game/Breakables';
-export interface SpawnSpec { type: EnemyType; x: number; z: number; y?: number; unique?: string; indoor?: boolean; leash?: number; night?: boolean; group?: string; elite?: string }
+export interface SpawnSpec { type: EnemyType; x: number; z: number; y?: number; unique?: string; name?: string; indoor?: boolean; leash?: number; night?: boolean; group?: string; elite?: string }
 export interface PickupSpec { id: string; item: string; qty: number; x: number; y: number; z: number; indoor?: boolean }
 export interface DoorSpec { id: string; name: string; verb: string; x: number; y: number; z: number; indoor?: boolean; /** the way out of a building's door, as a yaw */ out?: number }
 export interface LightSpec { x: number; y: number; z: number; color: number; intensity: number; dist: number; flicker: boolean; night: boolean; indoor?: boolean }
@@ -80,6 +80,8 @@ export class Structures {
     this.ashvale();
     this.giantsRest();
     this.legendLairs();
+    this.duskspire();
+    this.obelisks();
     this.scatterPots();
     this.wilds();
     this.signposts();
@@ -1780,6 +1782,117 @@ export class Structures {
     for (const [x, z] of [[520, -560], [650, -540], [430, -600], [560, -700]] as [number, number][]) this.spawns.push({ type: 'frost_wight', x, z, night: true, group: `rimenight_${x}`, leash: 50 });
     this.spawns.push({ type: 'greymaw', x: 470, z: -720, unique: 'greymaw', group: 'greymawpack', leash: 60 });
     for (const [dx, dz] of [[8, 5], [-7, 6], [5, -8]]) this.spawns.push({ type: 'ice_wolf', x: 470 + dx, z: -720 + dz, group: 'greymawpack', leash: 60 });
+  }
+
+  /** Duskspire: the lich's black tower in a ring of dead trees, its door sealed by black fire */
+  private duskspire() {
+    const X = 150, Z = 500, y = this.h(X, Z), b = this.b;
+    const BLACK = 0x2a2630, DARK = 0x3a3442, TRIM = 0x4a4452, GREEN = 0x60ff80;
+    b.footprint(X, Z, 34);
+    b.push(X, y, Z, 0);
+    b.cyl(0, 0.3, 0, 11, 11.5, 0.6, 0x4a4650, 16, false); // the plinth
+    b.cyl(0, 0.62, 0, 9.5, 9.5, 0.06, 0x3a3640, 16);
+    // the tower in five tiers, each a little narrower
+    const tiers: [number, number, number][] = [[7.2, 0, 11], [6.2, 11, 10], [5.2, 21, 9], [4.2, 30, 8], [3.2, 38, 6]];
+    tiers.forEach(([r, y0, hh], k) => {
+      b.cyl(0, y0 + hh / 2, 0, r, r + 0.35, hh, k % 2 ? DARK : BLACK, 14);
+      b.cyl(0, y0 + hh, 0, r + 0.55, r + 0.55, 0.6, TRIM, 14); // a band of trim at each tier
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        b.box(Math.sin(a) * (r + 0.4), y0 + hh + 0.75, Math.cos(a) * (r + 0.4), 0.7, 0.8, 0.5, TRIM, false, a); // crenels
+      }
+      // slit windows glowing green, round the tier
+      const n = Math.max(4, Math.round(r * 1.1));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + k * 0.4;
+        if (k === 0 && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.5) continue; // not over the door
+        b.box(Math.sin(a) * (r + 0.02), y0 + hh * 0.55, Math.cos(a) * (r + 0.02), 0.45, 1.6, 0.2, GREEN, false, a, true);
+      }
+    });
+    // flying buttresses round the base
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      b.push(Math.sin(a) * 8.6, 0, Math.cos(a) * 8.6, a);
+      b.box(0, 3, 0, 1.2, 6, 2.6, DARK, 'solid');
+      b.add(new THREE.BoxGeometry(1.1, 1.2, 4.2), DARK, 0, 6.6, -1.3, 0.75, 0, 0);
+      b.pop();
+    }
+    // the spire and its green crystal
+    b.cone(0, 50, 0, 3.6, 12, BLACK, 10);
+    b.add(new THREE.OctahedronGeometry(1.1, 0), GREEN, 0, 57.5, 0, 0, 0, 0, true, [1, 1.8, 1]);
+    // the door: a pointed arch filled with black fire
+    b.box(0, 2.8, 7.1, 4.4, 5.6, 0.7, TRIM);
+    b.add(new THREE.CylinderGeometry(2.2, 2.2, 0.72, 3), TRIM, 0, 5.4, 7.1, Math.PI / 2, 0, 0);
+    b.box(0, 2.4, 7.5, 3, 4.8, 0.1, 0x0a120c);
+    b.box(0, 2.4, 7.56, 2.6, 4.4, 0.04, 0x30a050, false, 0, true);
+    for (let i = 0; i < 5; i++) b.add(new THREE.ConeGeometry(0.35, 1.4 + (i % 2) * 0.8, 4), 0x40d060, -1 + i * 0.5, 0.9 + (i % 2) * 0.3, 7.62, 0, 0, 0, true);
+    // steps up to it
+    for (let i = 0; i < 3; i++) b.box(0, 0.2 + i * 0.2 - 0.6, 8.6 + (2 - i) * 0.8, 6, 0.4, 0.8, 0x4a4650, 'walk');
+    // braziers of green fire either side
+    for (const sx of [-1, 1]) {
+      b.cyl(sx * 3.6, 0.9, 9.2, 0.25, 0.35, 1.8, TRIM, 6);
+      b.cyl(sx * 3.6, 1.95, 9.2, 0.7, 0.35, 0.4, TRIM, 8);
+      b.add(new THREE.ConeGeometry(0.45, 1.1, 5), GREEN, sx * 3.6, 2.6, 9.2, 0, 0, 0, true);
+    }
+    b.pop();
+    this.b.col.addCircle(X, Z, 7.5, y - 2, y + 60);
+    for (const sx of [-1, 1]) this.lights.push({ x: X + sx * 3.6, y: y + 3, z: Z + 9.2, color: 0x60ff80, intensity: 2.4, dist: 16, flicker: true, night: false });
+    this.lights.push({ x: X, y: y + 58, z: Z, color: 0x60ff80, intensity: 3, dist: 40, flicker: false, night: true });
+    this.doors.push({ id: 'duskspire_enter', name: 'Duskspire', verb: 'Enter', x: X, y, z: Z + 8.2, out: 0 });
+    // a ring of dead trees and leaning graves
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + this.rng.range(-0.15, 0.15), r = this.rng.range(17, 27);
+      const x = X + Math.sin(a) * r, z = Z + Math.cos(a) * r;
+      if (Math.abs(x - X) < 6 && z > Z) continue; // keep the approach clear
+      const ty = this.h(x, z), th = this.rng.range(4, 7);
+      b.push(x, ty, z, this.rng.range(0, 6));
+      b.add(new THREE.CylinderGeometry(0.18, 0.38, th, 5), 0x2a2420, 0, th / 2, 0, this.rng.range(-0.12, 0.12), 0, this.rng.range(-0.12, 0.12));
+      for (let k = 0; k < 3; k++) b.add(new THREE.CylinderGeometry(0.05, 0.12, 2.2, 4), 0x2a2420, 0.6, th * (0.55 + k * 0.15), 0, 0, k * 2.1, 0.9 + k * 0.1);
+      b.pop();
+      this.b.col.addCircle(x, z, 0.45, ty - 1, ty + th);
+    }
+    for (let i = 0; i < 10; i++) {
+      const x = X + this.rng.range(-20, 20), z = Z + this.rng.range(10, 24);
+      if (Math.abs(x - X) < 4) continue;
+      const gy = this.h(x, z);
+      b.push(x, gy, z, this.rng.range(-0.3, 0.3));
+      b.box(0, 0.55, 0, 0.7, 1.1, 0.18, 0x6a6670, 'solid', 0);
+      b.pop();
+    }
+    const S = (type: EnemyType, dx: number, dz: number) => this.spawns.push({ type, x: X + dx, z: Z + dz, group: 'duskspire', leash: 40 });
+    S('death_knight', -4, 14); S('death_knight', 4, 14); S('necro_acolyte', 0, 20); S('skeleton', -9, 18); S('skeleton', 9, 18); S('skeleton_archer', -12, 4);
+  }
+
+  /** the three black obelisks that bind the lich's wardens, each with its warden and a little court */
+  private obelisks() {
+    const sites: [string, string, number, number, number][] = [['warden_ash', 'Sir Corvane, Warden of Ash', 150, -120, 0xff7040], ['warden_grief', 'Dame Ysolt, Warden of Grief', -250, 300, 0x80a0ff], ['warden_bone', 'Sir Haldor, Warden of Bone', 520, 330, 0xe8dcc0]];
+    for (const [id, name, X, Z, tint] of sites) {
+      const y = this.h(X, Z), b = this.b;
+      b.footprint(X, Z, 18);
+      b.push(X, y, Z, 0);
+      b.cyl(0, 0.15, 0, 7, 7.4, 0.3, 0x4a4650, 12);
+      // a ring of broken pillars
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2, hh = 2 + ((i * 5) % 4) * 0.8;
+        b.cyl(Math.sin(a) * 6.2, hh / 2, Math.cos(a) * 6.2, 0.45, 0.55, hh, 0x6a6670, 7);
+        this.b.col.addCircle(X + Math.sin(a) * 6.2, Z + Math.cos(a) * 6.2, 0.6, y - 1, y + hh);
+      }
+      // the obelisk: black stone, green runes, a crown of the warden's colour
+      b.box(0, 0.6, 0, 2.6, 1.2, 2.6, 0x3a3442, 'solid');
+      b.add(new THREE.CylinderGeometry(0.55, 1.0, 8, 4), 0x2a2630, 0, 5.2, 0, 0, Math.PI / 4, 0);
+      b.add(new THREE.ConeGeometry(0.6, 1.4, 4), 0x2a2630, 0, 9.9, 0, 0, Math.PI / 4, 0);
+      for (let k = 0; k < 4; k++) {
+        const a = k * Math.PI / 2;
+        b.add(new THREE.BoxGeometry(0.18, 4.5, 0.04), 0x60ff80, Math.sin(a) * 0.72, 5, Math.cos(a) * 0.72, 0, a, 0, true);
+      }
+      b.add(new THREE.OctahedronGeometry(0.5, 0), tint, 0, 11.2, 0, 0, 0, 0, true);
+      b.pop();
+      this.b.col.addCircle(X, Z, 1.6, y - 1, y + 10);
+      this.lights.push({ x: X, y: y + 3, z: Z, color: 0x60ff80, intensity: 2.2, dist: 18, flicker: true, night: false });
+      this.spawns.push({ type: 'oathwarden', x: X, z: Z + 4, unique: id, name, group: id, leash: 35 });
+      this.spawns.push({ type: 'necro_acolyte', x: X - 4, z: Z - 3, group: id, leash: 35 });
+      this.spawns.push({ type: 'skeleton', x: X + 4, z: Z - 3, group: id, leash: 35 });
+    }
   }
 
   private rimeholdEntrance() {

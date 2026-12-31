@@ -593,6 +593,10 @@ export const NPCS: NPCDef[] = [
     look: { skin: 0xf1c9a5, hair: 0x8a6a30, hairStyle: 2, beard: false, cloth: 0x6a1a2a, pants: 0x3a1a20 },
     barks: ['Highcrest has never fallen. It will not fall now.', 'Speak plainly. I have little time.', 'The Sun Knights built these walls.'],
     dialogue: {
+      undyingDone: {
+        text: 'The lich of Duskspire... the one our grandmothers frightened us with. And you climbed his tower and threw him down. Twice, Edda tells me. Kneel. This is the Amulet of the Dawn. It has been given four times in Highcrest\'s history. You are the fifth.',
+        options: [{ text: 'I am honoured, my lady.', end: true, do: (g) => { g.inv.remove('dawn_lantern', g.inv.count('dawn_lantern')); g.quests.complete('undying', { gold: 900, xp: 2000, items: [['amulet_dawn', 1], ['potion_regen', 3]] }); g.flags.undyingEnded = true; } }],
+      },
       heretics: {
         text: 'Too much. False priests walk with the bandit gangs, healing their wounds and blessing their raids in the Sun\'s name. While they live, the gangs fight twice as hard. Find three and end them.',
         options: [{ text: 'It will be done.', end: true, do: (g) => g.quests.start('heretics') }, bye],
@@ -606,6 +610,7 @@ export const NPCS: NPCDef[] = [
           : g.quests.done('legend') ? 'Welcome back, champion of Highcrest.' : 'You stand before the Lady of Highcrest. State your business.',
         options: [
           { text: 'Aurelian is at rest. The Pale King is no more.', next: 'legendDone', if: (g) => g.quests.stage('legend') === 60 },
+          { text: 'Malthas the Undying is destroyed.', next: 'undyingDone', if: (g) => g.quests.stage('undying') === 60 },
           { text: 'Is Highcrest in danger?', next: 'orcs', if: (g) => g.quests.stage('orcs') === 0 },
           { text: 'Ugrak Gorebrand is dead.', next: 'orcsDone', if: (g) => g.quests.stage('orcs') === 20 },
           { text: 'Tell me about Highcrest.', next: 'town' },
@@ -642,11 +647,29 @@ export const NPCS: NPCDef[] = [
         options: [
           { text: 'Tell me about Aurelian and the Pale King.', next: 'legend1', if: (g) => g.quests.stage('legend') === 10 },
           { text: 'I have the Sunstone.', next: 'stone', if: (g) => g.quests.stage('legend') === 30 && g.inv.count('sunstone') > 0 },
+          { text: 'You look troubled, Edda.', next: 'undying1', if: (g) => g.quests.done('legend') && g.quests.stage('undying') === 0 },
+          { text: 'The three wardens are destroyed. Here are their sigils.', next: 'undyingSigils', if: (g) => g.quests.stage('undying') === 30 },
           { text: 'What is the Golden Legend?', next: 'pages', if: (g) => g.quests.stage('pages') === 0 },
           { text: 'I found some pages of the Legend.', next: 'pagesSome', if: (g) => g.quests.stage('pages') === 10 && g.inv.count('legend_page') > 0 },
           { text: 'I have the last pages of the Legend.', next: 'pagesDone', if: (g) => g.quests.stage('pages') === 20 },
           bye,
         ],
+      },
+      undying1: {
+        text: 'I have been reading the Pale King\'s crown. There are words cut inside the band, in a hand four hundred years old: an oath, and the name of the one it was sworn to. Malthas. Vessa did not invent the necromancy that raised Aurelian. She was taught it.',
+        options: [{ text: 'Who is Malthas?', next: 'undying2' }],
+      },
+      undying2: {
+        text: 'A court mage of the first Sun Knights who would not die. He made himself a lich, hid his heart in a phylactery, and bound three of Aurelian\'s own knights to guard it, each chained to a black obelisk. His tower is Duskspire, south of Oakvale. Its door burns with black fire that no hand can pass.',
+        options: [{ text: 'Then how do I reach him?', next: 'undying3' }],
+      },
+      undying3: {
+        text: 'Break the oath. Destroy the three Oathbound Wardens at their obelisks, and bring me the sigils they carry. The Sunstone left an ember in my lamp when Garrick took it. With the sigils, I can turn that ember into a light the black fire cannot stand.',
+        options: [{ text: 'I will find the wardens.', end: true, do: (g) => { g.quests.start('undying'); g.quests.set('undying', 20); } }, bye],
+      },
+      undyingSigils: {
+        text: 'Three oaths, broken. Feel how cold they are... Give them here. There: the Dawn Lantern. Carry it to Duskspire and the fire will part. Malthas will not die easily. His heart is kept apart from him, so the first time he falls, he will rise. Strike him down twice.',
+        options: [{ text: 'Twice, then.', end: true, do: (g) => { g.inv.remove('oath_sigil', g.inv.count('oath_sigil')); g.inv.add('dawn_lantern', 1); g.notify('Received the Dawn Lantern', 'quest'); g.quests.set('undying', 40); } }],
       },
       legend1: {
         text: 'Aurelian was the first Sun Knight. He drove back the darkness of the north and built Thornwall Keep. When he died, his knights buried him beneath it with his sword, and they swore to guard him even in death. That oath is what Vessa twisted. The knights rise, and their king with them.',
@@ -684,6 +707,14 @@ export const NPCS: NPCDef[] = [
         text: 'Worse. Shades. Shadows with knives. They come out of the ruins and the old stones after dark, and my watchmen won\'t go near them. Destroy four and I\'ll believe they can die.',
         options: [{ text: 'Leave them to me.', end: true, do: (g) => g.quests.start('nightwatch') }, bye],
       },
+      oath: {
+        text: 'Two patrols on the south road. We found them in a ditch, cut clean through mail. The one boy who lived said the knights were dead men in black plate with green fire in their helms. Oath-Knights, Edda calls them. The lich\'s. Put four of them down and I\'ll have something worth your while.',
+        options: [{ text: 'Four Oath-Knights. Done.', end: true, do: (g) => g.quests.start('blackoath') }, bye],
+      },
+      oathDone: {
+        text: 'Four. My men will drink to that tonight. Take this: we pulled it off one of the first ones, and the priests have scoured it clean. Better on you than in our armoury.',
+        options: [{ text: 'My thanks, Captain.', end: true, do: (g) => g.quests.complete('blackoath', { gold: 400, xp: 700, items: [['blackoath_plate', 1], ['potion_health', 2]] }) }],
+      },
       nightDone: {
         text: 'Four? Then they can die. I\'ll have the men double the night patrols. Take this, and these arrows. Shades hate silver.',
         options: [{ text: 'Glad to help.', end: true, do: (g) => g.quests.complete('nightwatch', { gold: 260, xp: 400, items: [['steel_arrow', 30], [randomGear(g.stats.level + 1, 1.5, 'rare'), 1]] }) }],
@@ -696,6 +727,8 @@ export const NPCS: NPCDef[] = [
           { text: 'Any advice?', next: 'advice' },
           { text: 'What about the nights?', next: 'night', if: (g) => g.quests.stage('nightwatch') === 0 },
           { text: 'The shades are destroyed.', next: 'nightDone', if: (g) => g.quests.stage('nightwatch') === 20 },
+          { text: 'You look like a man who has lost men.', next: 'oath', if: (g) => g.quests.stage('undying') >= 20 && g.quests.stage('blackoath') === 0 },
+          { text: 'Four Oath-Knights are dust.', next: 'oathDone', if: (g) => g.quests.stage('blackoath') === 20 },
           bye,
         ],
       },
@@ -1379,8 +1412,18 @@ export const NPCS: NPCDef[] = [
           { text: 'The Reeve is gone, and I have the keepsakes.', next: 'done', if: (g) => g.quests.stage('ashvale') === 30 },
           { text: 'What happened here?', next: 'story' },
           { text: 'How can I help?', next: 'quest', if: (g) => g.quests.stage('ashvale') === 0 },
+          { text: 'You seem uneasy, Brother.', next: 'acolytes', if: (g) => g.quests.done('ashvale') && g.quests.stage('undying') >= 20 && g.quests.stage('acolytes') === 0 },
+          { text: 'Six grave acolytes will dig no more graves.', next: 'acolytesDone', if: (g) => g.quests.stage('acolytes') === 20 },
           bye,
         ],
+      },
+      acolytes: {
+        text: 'Figures in hoods, at night, in the graves south of here. They dig, and they chant, and what they dig up walks. Grave acolytes, servants of the thing in the black tower. I am too old to fight them. You are not. Six of them, and the dead of the south can sleep.',
+        options: [{ text: 'I will see to it.', end: true, do: (g) => g.quests.start('acolytes') }, bye],
+      },
+      acolytesDone: {
+        text: 'I felt it, each time. Like a held breath let go. Take these: the last of Ashvale\'s chapel silver, and my blessing, for what it is worth.',
+        options: [{ text: 'It is worth a great deal.', end: true, do: (g) => g.quests.complete('acolytes', { gold: 320, xp: 600, items: [['silver_band', 1], ['potion_regen', 1], [randomGear(g.stats.level + 1, 1.5, 'rare'), 1]] }) }],
       },
       story: {
         text: 'A fever came to Ashvale. The Reeve, the man meant to protect them, barred the doors of the sick houses and set them alight, to save the rest. The fire took the rest too. He burned with them, in the chapel, and he has never stopped guarding his doors.',

@@ -78,6 +78,8 @@ export class Enemy extends Actor {
   enraged = false;
   private guardBrokenT = 0;
   private healCd = 3;
+  /** grave acolytes: how many skeletons this one has raised */
+  private raised = 0;
 
   level = 1;
   /** random champion variant (stronger, glowing, better loot) */
@@ -176,7 +178,9 @@ export class Enemy extends Actor {
   }
 
   eliteName: string | null = null;
-  get name() { if (this.def.creature === 'kelpie' && this.cr.dormant) return 'Black Horse'; return this.eliteName ?? (this.champ ? `${this.champ} ${this.def.name}` : this.def.name); }
+  /** a name of its own (the lich's wardens), without the elite's extra strength */
+  ownName: string | null = null;
+  get name() { if (this.def.creature === 'kelpie' && this.cr.dormant) return 'Black Horse'; return this.eliteName ?? this.ownName ?? (this.champ ? `${this.champ} ${this.def.name}` : this.def.name); }
 
   /** Turn this enemy into a named elite (bounty target). */
   makeElite(name: string) {
@@ -319,6 +323,7 @@ export class Enemy extends Actor {
     this.summoned = false;
     this.summoned2 = false;
     this.reformed = false;
+    this.raised = 0;
     this.phase2 = false;
     this.leap.t = -1;
     if (this.enraged) { this.enraged = false; this.speedMul /= 1.3; }
@@ -427,6 +432,21 @@ export class Enemy extends Actor {
 
   die() {
     const g = this.game;
+    if (this.def.id === 'malthas' && !this.reformed) {
+      // his heart is kept elsewhere: the first death does not hold
+      this.reformed = true;
+      this.health = this.maxHealth * 0.6;
+      this.burnT = 0;
+      this.staggerFor(2.6);
+      const p = this.pos.clone().add(new THREE.Vector3(0, 1.6, 0));
+      g.effects.burst(p, 70, 0x80ff9a, 8, 1.1, 10, 'glows', 2.5);
+      g.effects.burst(p, 24, 0x2a1a3a, 3, 1.5, -1, 'puffs', 2);
+      g.audio.play('explode', this.volume());
+      g.notify('Malthas\' phylactery flares far away... and the lich rises again!', 'warn');
+      g.juice.addShake(0.45);
+      this.summon(['death_knight', 'necro_acolyte'], 6);
+      return;
+    }
     if (this.def.id === 'bone_colossus' && !this.reformed) {
       // the first fall is not the last: the bones drag themselves back together
       this.reformed = true;
@@ -505,6 +525,15 @@ export class Enemy extends Actor {
       g.effects.burst(new THREE.Vector3(this.pos.x + Math.cos(a) * r, this.pos.y + Math.random() * this.height, this.pos.z + Math.sin(a) * r), 1, 0xff2010, 0.5, 0.7, -2, 'glows', 0.3);
     }
     if (d.trait === 'healer' && this.alerted && this.healCd <= 0) this.tryHeal();
+    if (d.trait === 'raiser' && this.alerted && this.healCd <= 0 && distP < 24) {
+      // a grave acolyte drags a skeleton up out of the ground, twice at most
+      this.healCd = 9;
+      if (this.raised < 2) {
+        this.raised++;
+        g.effects.burst(this.pos.clone().add(new THREE.Vector3(0, this.height * 0.9, 0)), 16, 0x80ff9a, 2, 0.7, -2, 'glows');
+        this.summon(['skeleton'], 2.6);
+      }
+    }
     if (this.burnT > 0) {
       this.burnT -= dt;
       this.health -= this.burnDps * dt;
@@ -1088,6 +1117,8 @@ export class Enemy extends Actor {
       ogre_chief: 'Gorm bellows for his thralls!',
       moonhound: 'The Moonhound howls, and the pack answers!',
       weeping_bride: 'Ysmeine\'s wail splits the air!',
+      oathwarden: 'The Warden\'s oath burns green. The dead answer!',
+      malthas: 'Malthas raises his staff, and the tower\'s dead rise with him!',
       pale_king: 'Aurelian raises his blade to the sun!',
       rime_king: 'Hrodmar calls his oath-sworn from the ice!',
       orc_warlord: 'Ugrak roars a war cry!',
@@ -1113,6 +1144,8 @@ export class Enemy extends Actor {
     if (id === 'rime_king') this.summon(['frost_wight', 'rime_archer'], 5);
     if (id === 'orc_warlord') { this.summon(['orc_berserker', 'orc'], 5); this.enrage(); }
     if (id === 'weeping_bride') this.summon(['shade', 'shade'], 4);
+    if (id === 'oathwarden') this.summon(['skeleton', 'skeleton'], 4);
+    if (id === 'malthas') this.summon(['skeleton', 'skeleton_archer', 'necro_acolyte'], 6);
     if (id === 'smuggler_captain') this.smokeVanish();
     if (id === 'kumiho') this.summon(['kitsune', 'kitsune', 'kitsune'], 4);
     if (id === 'akaoni') { this.summon(['oni'], 5); this.enrage(); }
@@ -1549,6 +1582,20 @@ export class Enemy extends Actor {
         this.specialCd = p2 ? 3.5 : 5;
         return true;
       }
+      case 'oathwarden':
+        // a sweep of grave-fire down the line it faces, or a ring around it when you are close
+        if (close && Math.random() < 0.5) { this.strikeRing(8, 3.5, 1.7, 1.0, 0.65, 'shadow'); this.stomp(0.45, 0x80ff9a, 9, 11); }
+        else { this.strikeLine(7, 2.3, 1.5, 0.7, 'shadow'); if (p2) { this.strikeLine(6, 2.3, 1.4, 0.6, 'shadow', 0.5); this.strikeLine(6, 2.3, 1.4, 0.6, 'shadow', -0.5); } }
+        this.specialCd = p2 ? 5 : 7;
+        return true;
+      case 'malthas': {
+        const r = Math.random();
+        if (r < 0.4) { this.strikeRing(10, 4.5, 1.8, 1.1, 0.6, 'shadow'); this.strikeRing(14, 9, 1.8, 1.6, 0.6, 'shadow'); if (p2) this.strikeRing(18, 13, 1.8, 2.1, 0.6, 'shadow'); }
+        else if (r < 0.75) { this.strikesAround(p2 ? 5 : 3, 2.4, 1.15, 0.7, 'frost', 5); if (close) this.blink(); }
+        else { this.strikeLine(8, 2.4, 1.6, 0.7, 'bone'); this.blink(); }
+        this.specialCd = p2 ? 4 : 5.5;
+        return true;
+      }
       case 'weeping_bride':
         if (Math.random() < 0.5) { this.strikeRing(8, 4, 1.8, 1.0, 0.6, 'shadow'); this.strikeRing(12, 8, 1.8, 1.5, 0.6, 'shadow'); if (p2) this.strikeRing(16, 12, 1.8, 2.0, 0.6, 'shadow'); }
         else { this.strikesAround(p2 ? 4 : 3, 2.2, 1.1, 0.6, 'frost', 4); this.blink(); }
@@ -1634,7 +1681,7 @@ export class Enemy extends Actor {
 }
 
 const LEGEND_IDS = new Set(['storm_drake', 'bone_colossus', 'ogre_chief', 'moonhound', 'weeping_bride']);
-const RANGED_SPECIALS = new Set(['balam', 'old_ahuizotl', 'plumed_serpent', 'storm_drake', 'bone_colossus', 'ogre_chief', 'giant', 'moonhound', 'weeping_bride', 'pale_king', 'rime_king', 'greymaw', 'mire_hag', 'smuggler_captain', 'ashen_reeve', 'sun_warden', 'broodmother']);
+const RANGED_SPECIALS = new Set(['malthas', 'oathwarden', 'balam', 'old_ahuizotl', 'plumed_serpent', 'storm_drake', 'bone_colossus', 'ogre_chief', 'giant', 'moonhound', 'weeping_bride', 'pale_king', 'rime_king', 'greymaw', 'mire_hag', 'smuggler_captain', 'ashen_reeve', 'sun_warden', 'broodmother']);
 
 export function enemyType(id: string): id is EnemyType {
   return id in ENEMIES;
