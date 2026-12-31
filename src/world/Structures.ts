@@ -778,7 +778,8 @@ export class Structures {
     const fx = x + (-2.6 * Math.cos(rot) + -2.4 * Math.sin(rot)), fz = z - (-2.6 * Math.sin(rot)) + -2.4 * Math.cos(rot);
     this.flame(fx, y + 1.7, fz, 0.6);
     this.lights.push({ x: fx, y: y + 2.4, z: fz, color: 0xff7030, intensity: 3, dist: 14, flicker: true, night: false });
-    this.spots.greta = { x: x + Math.sin(rot) * 1 + Math.cos(rot) * 1, z: z + Math.cos(rot) * 1 - Math.sin(rot) * 1, rot: rot };
+    // the first forge built is Oakvale's, and Greta's; Frostholm and Highcrest have their own smiths
+    if (!this.spots.greta) this.spots.greta = { x: x + Math.sin(rot) * 1 + Math.cos(rot) * 1, z: z + Math.cos(rot) * 1 - Math.sin(rot) * 1, rot: rot };
     b.footprint(x, z, 8);
   }
 

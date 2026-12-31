@@ -12,6 +12,7 @@ import { WINDOW_MAT } from '../world/Builder';
 import { Dungeon, BARROW, CRYPT, THORNWALL, RIMEHOLD, IRONHOLD, dungeonAt } from '../world/Dungeon';
 import { Isles } from '../world/Isles';
 import { Coast } from '../world/Coast';
+import { QuestMarkers } from './QuestMarkers';
 import { Interior } from '../world/Interiors';
 import { INTERIOR_IDS, interiorAt, type InteriorId } from '../world/Dungeon';
 import { Bounties } from './Bounties';
@@ -112,6 +113,7 @@ export class Game implements Notifier {
   isles!: Isles;
   coast!: Coast;
   interiors: Interior[] = [];
+  questMarks!: QuestMarkers;
   /** the door you came in by, for the shared house interiors */
   interiorDoor: string | null = null;
   get dungeons(): Dungeon[] { return [this.dungeon, this.crypt, this.thornwall, this.rimehold, this.ironhold, this.isles, this.coast, ...this.interiors]; }
@@ -304,6 +306,7 @@ export class Game implements Notifier {
     this.fishing.build();
     this.arena = new Arena(this);
     this.roamers = new Roamers(this);
+    this.questMarks = new QuestMarkers(this);
     { const c = this.structures.spots.arenaCentre; this.arena.centre.set(c.x, this.terrain.heightAt(c.x, c.z), c.z); }
     for (let i = 0; i < 8; i++) {
       const l = new THREE.PointLight(0xffaa66, 0, 15, 1.6);
@@ -1451,6 +1454,7 @@ export class Game implements Notifier {
       if (d < 200) n.update(dt);
     }
 
+    this.questMarks.update(dt);
     this.projectiles.update(dt);
     this.hazards.update(dt);
     this.fishing.update(dt);
