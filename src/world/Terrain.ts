@@ -186,6 +186,27 @@ export class Terrain {
     return { snow, forest, meadow };
   }
 
+  private lows: Float32Array | null = null;
+  /** Whether any ground in this rectangle is lower than `y` (to the nearest 16 m; true outside the map). */
+  anyBelow(x0: number, z0: number, x1: number, z1: number, y: number): boolean {
+    if (x0 < -WORLD_HALF || z0 < -WORLD_HALF || x1 > WORLD_HALF || z1 > WORLD_HALF) return true;
+    const B = 4, M = Math.ceil((N - 1) / B); // blocks of 4 x 4 grid cells
+    if (!this.lows) {
+      this.lows = new Float32Array(M * M).fill(Infinity);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const h = this.heights[j * N + i];
+        // a grid point on a block's edge belongs to the blocks on both sides
+        for (const bj of [Math.floor(j / B), Math.ceil(j / B) - 1]) for (const bi of [Math.floor(i / B), Math.ceil(i / B) - 1]) {
+          if (bi < 0 || bj < 0 || bi >= M || bj >= M) continue;
+          if (h < this.lows[bj * M + bi]) this.lows[bj * M + bi] = h;
+        }
+      }
+    }
+    const S = B * CELL, at = (v: number) => clamp(Math.floor((v + WORLD_HALF) / S), 0, M - 1);
+    for (let j = at(z0); j <= at(z1); j++) for (let i = at(x0); i <= at(x1); i++) if (this.lows[j * M + i] < y) return true;
+    return false;
+  }
+
   /** Height grid as a half-float texture (for the water shader). */
   heightTexture(): THREE.DataTexture {
     const data = new Uint16Array(N * N);
@@ -212,6 +233,9 @@ export class Terrain {
         const geo = this.buildChunk(ci * CHUNK, cj * CHUNK, Math.min(CHUNK, N - 1 - ci * CHUNK), Math.min(CHUNK, N - 1 - cj * CHUNK));
         const mesh = new THREE.Mesh(geo, mat);
         mesh.receiveShadow = true;
+        // the ground is the dearest surface to shade: draw it after what stands on it,
+        // so ground hidden behind trees, walls and grass is never shaded at all
+        mesh.renderOrder = 5;
         mesh.matrixAutoUpdate = false;
         mesh.updateMatrix();
         this.group.add(mesh);
@@ -331,6 +355,8 @@ float tvn(vec2 p) {
 }
 varying float vRoad;
 vec3 applyRoad(vec3 c) {
+  // off the road the blend below is always zero: skip its noise
+  if (vRoad <= 0.0) return c;
   vec2 p = vWPos.xz;
   // ragged, worn edges: noise pushes the boundary in and out
   float edge = vRoad + (tvn(p * 0.7) - 0.5) * 0.35 + (tvn(p * 3.1) - 0.5) * 0.12;
@@ -341,7 +367,7 @@ vec3 applyRoad(vec3 c) {
 vec3 terrainDetail(vec3 base) {
   vec3 N = normalize(cross(dFdx(vWPos), dFdy(vWPos)));
   vec2 p = vWPos.xz;
-  float n1 = tvn(p * 0.045), n2 = tvn(p * 0.31), n3 = tvn(p * 1.7), n4 = tvn(p * 6.0);
+  float n1 = tvn(p * 0.045), n2 = tvn(p * 0.31), n3 = tvn(p * 1.7);
   float lum = dot(base, vec3(0.299, 0.587, 0.114));
   float snowy = smoothstep(0.62, 0.8, lum) * (1.0 - smoothstep(0.08, 0.2, abs(base.r - base.b)));
   float sat = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
@@ -351,12 +377,14 @@ vec3 terrainDetail(vec3 base) {
   // dry / lush tint shifts on grass
   m *= mix(vec3(1.0), vec3(1.07, 1.04, 0.86), smoothstep(0.55, 0.85, n1) * (1.0 - dirt) * (1.0 - snowy));
   // pebbles and ruts on bare ground and roads
-  m *= mix(1.0, 0.82 + 0.3 * step(0.5, n4) * n4, dirt * 0.6);
+  if (dirt > 0.0) { float n4 = tvn(p * 6.0); m *= mix(1.0, 0.82 + 0.3 * step(0.5, n4) * n4, dirt * 0.6); }
   // layered rock on steep faces
   float steep = 1.0 - smoothstep(0.5, 0.78, N.y);
+  if (steep > 0.0) {
   float layer = tvn(vec2(vWPos.y * 1.3 + tvn(p * 0.04) * 5.0, (vWPos.x + vWPos.z) * 0.035));
   float crack = smoothstep(0.03, 0.0, abs(fract(vWPos.y * 0.55 + n2 * 0.6) - 0.5) - 0.44);
   m *= mix(vec3(1.0), vec3(0.8 + 0.32 * layer) * (1.0 - 0.25 * crack), steep);
+  }
   // snow: soft drifts, slightly blue in the hollows
   m = mix(m, vec3(0.96 + 0.06 * n2) * mix(vec3(0.92, 0.95, 1.04), vec3(1.0), n3), snowy * (1.0 - steep));
   return m;
