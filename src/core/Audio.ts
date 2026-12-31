@@ -9,7 +9,7 @@ export type Sfx =
 
 export interface AudioOpts {
   height: number; weather: number; snow: boolean; storm?: boolean; wind?: number; combat: boolean; boss: boolean; menu: boolean; title: boolean;
-  hours: number; north: boolean; town: number; water: number; fire: number; dungeon: boolean; isles?: boolean; jungle?: boolean; swimming: boolean;
+  hours: number; north: boolean; town: number; water: number; fire: number; dungeon: boolean; tavern?: boolean; isles?: boolean; jungle?: boolean; swimming: boolean;
 }
 
 export class AudioSys {
@@ -254,7 +254,7 @@ export class AudioSys {
     this.rain.gain.gain.setTargetAtTime(outdoor && !o.snow ? o.weather * 0.25 : 0, now, 0.5);
     this.water.gain.gain.setTargetAtTime(outdoor ? o.water * (0.07 + Math.sin(now * 0.8) * 0.03) : 0, now, 0.3);
     this.water.filter.frequency.setTargetAtTime(380 + Math.sin(now * 1.3) * 160, now, 0.2);
-    this.murmur.gain.gain.setTargetAtTime(outdoor && o.hours > 7 && o.hours < 21 ? o.town * 0.035 : 0, now, 0.8);
+    this.murmur.gain.gain.setTargetAtTime(o.tavern ? 0.045 : outdoor && o.hours > 7 && o.hours < 21 ? o.town * 0.035 : 0, now, 0.8);
     this.murmur.filter.frequency.setTargetAtTime(600 + Math.sin(now * 2.3) * 140 + Math.sin(now * 3.7) * 90, now, 0.1);
     this.verbSend.gain.setTargetAtTime(o.dungeon ? 0.45 : this.indoor ? 0.3 : 0.1, now, 0.4);
 

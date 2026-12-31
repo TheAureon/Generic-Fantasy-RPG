@@ -1,3 +1,4 @@
+import { dungeonAt } from '../world/Dungeon';
 import * as THREE from 'three';
 import { Actor } from './Actor';
 import type { Game } from '../game/Game';
@@ -36,7 +37,7 @@ export class NPC extends Actor {
     this.height = this.human.height;
     game.scene.add(this.human.root);
     const sy = (spot as { y?: number }).y;
-    if (Math.abs(spot.x) > 3200) this.indoor = true;
+    if (dungeonAt(spot.x)) this.indoor = true;
     this.home.set(spot.x, sy ?? game.terrain.heightAt(spot.x, spot.z), spot.z);
     this.homeYaw = spot.rot;
     this.pos.copy(this.home);

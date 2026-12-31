@@ -12,6 +12,8 @@ import { WINDOW_MAT } from '../world/Builder';
 import { Dungeon, BARROW, CRYPT, THORNWALL, RIMEHOLD, IRONHOLD, dungeonAt } from '../world/Dungeon';
 import { Isles } from '../world/Isles';
 import { Coast } from '../world/Coast';
+import { Interior } from '../world/Interiors';
+import { INTERIOR_IDS, interiorAt, type InteriorId } from '../world/Dungeon';
 import { Bounties } from './Bounties';
 import { Hazards } from './Hazards';
 import { addVariety } from './Variety';
@@ -108,7 +110,12 @@ export class Game implements Notifier {
   ironhold!: Dungeon;
   isles!: Isles;
   coast!: Coast;
-  get dungeons(): Dungeon[] { return [this.dungeon, this.crypt, this.thornwall, this.rimehold, this.ironhold, this.isles, this.coast]; }
+  interiors: Interior[] = [];
+  /** the door you came in by, for the shared house interiors */
+  interiorDoor: string | null = null;
+  get dungeons(): Dungeon[] { return [this.dungeon, this.crypt, this.thornwall, this.rimehold, this.ironhold, this.isles, this.coast, ...this.interiors]; }
+  /** inside one of the towns' buildings */
+  get inInterior() { return !!this.player?.indoor && interiorAt(this.player.pos.x) !== null; }
   /** in an open-air land over the sea (the Jade Isles or the Sunscale Coast): indoor for collision, outdoor for sky and light */
   get inIsles() { return !!this.player?.indoor && Math.abs(this.player.pos.x) > 3200; }
   get inCoast() { return !!this.player?.indoor && this.player.pos.x < -3200; }
@@ -257,6 +264,13 @@ export class Game implements Notifier {
     this.isles.build();
     this.scene.add(this.isles.group);
     for (const [k, v] of Object.entries(this.isles.spots)) this.structures.spots[k] = v;
+    for (const id of INTERIOR_IDS) {
+      const it = new Interior(this.col, id);
+      it.build();
+      this.scene.add(it.group);
+      this.interiors.push(it);
+      for (const [k, v] of Object.entries(it.spots)) this.structures.spots[k] = v;
+    }
     this.coast = new Coast(this.col);
     this.coast.build();
     this.scene.add(this.coast.group);
@@ -369,10 +383,10 @@ export class Game implements Notifier {
       });
     }
     // crafting stations and the notice board
-    for (const st of this.structures.stations) {
+    for (const st of [...this.structures.stations, ...this.interiors.flatMap((i) => i.stations)]) {
       const names = { forge: 'Forge', alchemy: 'Alchemy Table', cooking: 'Cooking Pot' } as const;
       this.addInteractable({
-        id: st.id, kind: 'lever', pos: new THREE.Vector3(st.x, st.y + 0.8, st.z), radius: 2.6, verb: 'Use', name: names[st.kind], indoor: false, enabled: true,
+        id: st.id, kind: 'lever', pos: new THREE.Vector3(st.x, st.y + 0.8, st.z), radius: 2.6, verb: 'Use', name: names[st.kind], indoor: 'indoor' in st && !!st.indoor, enabled: true,
         action: () => this.ui.openCrafting(st.kind),
       });
     }
@@ -1080,6 +1094,14 @@ export class Game implements Notifier {
 
   // ----------------------------------------------------------------- doors
   private useDoor(id: string) {
+    const m = /^([a-z]+)_(enter|exit)(?:_\d+)?$/.exec(id);
+    if (m && (INTERIOR_IDS as readonly string[]).includes(m[1])) {
+      this.audio.play('door');
+      const which = m[1] as InteriorId;
+      if (m[2] === 'enter') this.fadeOut(() => this.enterInterior(which, id));
+      else this.fadeOut(() => this.exitInterior(which));
+      return;
+    }
     switch (id) {
       case 'barrow_enter': this.audio.play('door'); this.fadeOut(() => this.enterDungeon('barrow')); break;
       case 'barrow_exit': this.audio.play('door'); this.fadeOut(() => this.exitDungeon('barrow')); break;
@@ -1167,6 +1189,41 @@ export class Game implements Notifier {
     this.questEvent({ type: 'location', id: `${which}_inside` });
     this.notify(d.def.name, 'discover');
     this.saveGame(true);
+  }
+
+  /** step inside a building; door is the door you came in by */
+  enterInterior(which: InteriorId, door: string) {
+    const d = this.interiors.find((x) => x.id === which)!;
+    this.interiorDoor = door;
+    // the shared houses need to know which door leads back out: mirror it as the interior's entrance
+    const src = this.structures.doors.find((x) => x.id === door);
+    if (src && door !== `${which}_enter`) {
+      const virt = this.structures.doors.find((x) => x.id === `${which}_enter`);
+      if (virt) Object.assign(virt, { x: src.x, y: src.y, z: src.z, out: src.out }); else this.structures.doors.push({ ...src, id: `${which}_enter` });
+    }
+    this.player.indoor = true;
+    this.player.pos.copy(d.entry);
+    this.player.vel.set(0, 0, 0);
+    this.player.camYaw = 0;
+    this.player.yaw = Math.PI;
+    this.setIndoor(true);
+    this.questEvent({ type: 'location', id: `${which}_inside` });
+    this.notify(d.def.name, 'info');
+  }
+
+  exitInterior(which: InteriorId) {
+    const door = this.structures.doors.find((d) => d.id === (this.interiorDoor ?? `${which}_enter`)) ?? this.structures.doors.find((d) => d.id === `${which}_enter`);
+    const p = this.player;
+    p.indoor = false;
+    if (door) {
+      const o = door.out ?? 0;
+      p.pos.set(door.x + Math.sin(o) * 1.6, 0, door.z + Math.cos(o) * 1.6);
+      p.camYaw = o + Math.PI; p.yaw = o;
+    } else p.pos.set(0, 0, 150);
+    p.pos.y = this.terrain.heightAt(p.pos.x, p.pos.z) + 0.05;
+    p.vel.set(0, 0, 0);
+    this.interiorDoor = null;
+    this.setIndoor(false);
   }
 
   exitDungeon(which: 'barrow' | 'crypt' | 'thornwall' | 'rimehold' | 'ironhold' = 'barrow') {
@@ -1462,8 +1519,8 @@ export class Game implements Notifier {
     }
     this.audio.update(dt, {
       height: p.pos.y, weather: this.weather.intensity, snow: this.weather.snow, storm: this.weather.kind === 'storm' && this.weather.intensity > 0.6, wind: this.weather.wind, combat: this.snd.combat, boss: this.snd.boss,
-      menu: this.ui.paused, title: false, hours: this.hours, north: !p.indoor && p.pos.z < -470, town: this.snd.town, water: this.snd.water,
-      fire: this.snd.fire, dungeon: p.indoor && !this.inIsles, isles: this.inIsles && !this.inCoast, jungle: this.inCoast, swimming: p.swimming,
+      menu: this.ui.paused, title: false, hours: this.hours, north: !p.indoor && p.pos.z < -470, town: this.inInterior ? 0.8 : this.snd.town, tavern: this.inInterior && ['boar', 'longhouse'].includes(interiorAt(p.pos.x)!), water: this.snd.water,
+      fire: this.snd.fire, dungeon: p.indoor && !this.inIsles && !this.inInterior, isles: this.inIsles && !this.inCoast, jungle: this.inCoast, swimming: p.swimming,
     });
   }
 
@@ -1510,7 +1567,7 @@ export class Game implements Notifier {
     const indoor = this.player.indoor && this.started && !isles;
     const snow = indoor || isles ? 0 : this.terrain.biomeAt(center.x, center.z).snow;
     this.weather.update(dt, dt * TIME_SCALE, this.camera.position, snow, indoor || !this.started || isles, this.hours, (x, z) => this.terrain.heightAt(x, z));
-    this.sky.update(this.hours, this.camera.position, dt, this.started ? this.weather.cloud : 0, indoor);
+    this.sky.update(this.hours, this.camera.position, dt, this.started ? this.weather.cloud : 0, indoor, this.inInterior);
     this.water.update(this.time, center, this.sky.daylight, this.sky, this.started && !indoor ? (this.weather.snow ? 0 : this.weather.intensity) : 0, this.weather.wind);
     // window panes: dark glass reflecting the sky by day, warm lamplight after dusk
     { const lit = 1 - smoothstep01(0.25, 0.7, this.sky.daylight); WINDOW_MAT.color.setRGB(0.16 + lit * 0.84, 0.2 + lit * 0.8, 0.27 + lit * 0.73, THREE.SRGBColorSpace); }
@@ -1520,8 +1577,8 @@ export class Game implements Notifier {
     // fog
     const fog = this.scene.fog as THREE.Fog;
     if (indoor) {
-      fog.color.setRGB(0.02, 0.02, 0.025);
-      fog.near = 4; fog.far = 45;
+      if (this.inInterior) { fog.color.setRGB(0.06, 0.045, 0.03); fog.near = 14; fog.far = 70; }
+      else { fog.color.setRGB(0.02, 0.02, 0.025); fog.near = 4; fog.far = 45; }
       this.scene.background = fog.color;
     } else {
       fog.color.copy(this.sky.fogColor);
@@ -1663,7 +1720,7 @@ export class Game implements Notifier {
       inv: this.inv.serialize(),
       quests: this.quests.serialize(),
       player: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, camYaw: p.camYaw, indoor: p.indoor, view: p.view },
-      hours: this.hours, day: this.day, weather: this.weather.serialize(),
+      hours: this.hours, day: this.day, weather: this.weather.serialize(), interiorDoor: this.interiorDoor,
       discovered: [...this.discovered], collected: [...this.collected].filter((c) => !c.startsWith('drop_')), flags: this.flags,
       chests: Object.fromEntries(this.chests.map((c) => [c.id, { items: c.container.items, gold: c.container.gold, rolled: c.container.rolled, opened: c.container.opened }])),
       merchants: this.merchants,
@@ -1693,6 +1750,14 @@ export class Game implements Notifier {
     this.quests.load(data.quests);
     this.hours = data.hours; this.day = data.day;
     this.weather.load(data.weather);
+    this.interiorDoor = data.interiorDoor ?? null;
+    { // bring back the way out of a shared house
+      const src = this.interiorDoor && this.structures.doors.find((x) => x.id === this.interiorDoor), which = interiorAt(data.player?.x ?? 0);
+      if (src && which && this.interiorDoor !== `${which}_enter`) {
+        const virt = this.structures.doors.find((x) => x.id === `${which}_enter`);
+        if (virt) Object.assign(virt, { x: src.x, y: src.y, z: src.z, out: src.out }); else this.structures.doors.push({ ...src, id: `${which}_enter` });
+      }
+    }
     this.discovered = new Set(data.discovered);
     this.flags = data.flags ?? {};
     // pickups: remove collected

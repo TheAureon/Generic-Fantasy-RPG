@@ -579,8 +579,20 @@ export const IRONHOLD: DungeonDef = {
   veins: { i: 'iron_ore', s: 'silver_ore', g: 'gold_ore' },
 };
 
+/** the walk-in building interiors, on a 60 m grid from x = 1000 (see Interiors.ts) */
+export const INTERIOR_IDS = ['boar', 'elder', 'apothecary', 'keep', 'temple', 'archive', 'longhouse', 'cottage', 'townhouse'] as const;
+export type InteriorId = (typeof INTERIOR_IDS)[number];
+const IX0 = 1000, ISTEP = 60;
+export const interiorX = (id: InteriorId) => IX0 + INTERIOR_IDS.indexOf(id) * ISTEP;
+export function interiorAt(x: number): InteriorId | null {
+  if (x < IX0 - 30 || x > IX0 + ISTEP * INTERIOR_IDS.length - 30) return null;
+  return INTERIOR_IDS[Math.max(0, Math.min(INTERIOR_IDS.length - 1, Math.round((x - IX0) / ISTEP)))];
+}
+
 /** Which dungeon a world x-coordinate belongs to (dungeons sit east of the map). */
 export function dungeonAt(x: number): string | null {
+  const ins = interiorAt(x);
+  if (ins) return ins;
   if (x > 3200) return 'isles';
   if (x < -3200) return 'coast';
   if (x > 2750) return 'ironhold';

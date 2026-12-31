@@ -136,7 +136,7 @@ export class Sky {
   /** how much cloud covers the sky, 0..1 */
   cover = 0;
 
-  update(hours: number, center: THREE.Vector3, dt: number, weather: number, indoor: boolean) {
+  update(hours: number, center: THREE.Vector3, dt: number, weather: number, indoor: boolean, cosy = false) {
     this.cover = weather;
     // interpolate colours
     let i = 0;
@@ -187,7 +187,8 @@ export class Sky {
     this.hemi.intensity = indoor ? 0.45 : lerp(0.55, 0.95, this.daylight) * (1 - weather * 0.25);
     this.hemi.color.copy(this.zenith).lerp(_white, 0.55).lerp(this.horizon, this.warmth * 0.35);
     this.hemi.groundColor.setRGB(0.42, 0.38, 0.28).multiplyScalar(0.4 + this.daylight * 0.6);
-    if (indoor) { this.hemi.color.setRGB(0.35, 0.4, 0.55); this.hemi.groundColor.setRGB(0.25, 0.18, 0.12); this.ambient.color.setRGB(0.4, 0.45, 0.6); }
+    if (indoor && cosy) { this.hemi.color.setRGB(0.62, 0.52, 0.42); this.hemi.groundColor.setRGB(0.3, 0.22, 0.14); this.ambient.color.setRGB(0.6, 0.5, 0.4); }
+    else if (indoor) { this.hemi.color.setRGB(0.35, 0.4, 0.55); this.hemi.groundColor.setRGB(0.25, 0.18, 0.12); this.ambient.color.setRGB(0.4, 0.45, 0.6); }
     else this.ambient.color.setHex(0x3a4a78);
     this.ambient.intensity = indoor ? 0.3 : lerp(0.6, 0.12, this.daylight);
     this.group.visible = !indoor;

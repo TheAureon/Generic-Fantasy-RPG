@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { INTERIOR_NAMES } from './Interiors';
 import { Builder } from './Builder';
 import type { Terrain } from './Terrain';
 import type { Collision } from './Collision';
@@ -12,7 +13,7 @@ export interface ChestSpec { id: string; name: string; x: number; y: number; z: 
 import type { BreakKind, BreakSpec } from '../game/Breakables';
 export interface SpawnSpec { type: EnemyType; x: number; z: number; y?: number; unique?: string; indoor?: boolean; leash?: number; night?: boolean; group?: string; elite?: string }
 export interface PickupSpec { id: string; item: string; qty: number; x: number; y: number; z: number; indoor?: boolean }
-export interface DoorSpec { id: string; name: string; verb: string; x: number; y: number; z: number; indoor?: boolean }
+export interface DoorSpec { id: string; name: string; verb: string; x: number; y: number; z: number; indoor?: boolean; /** the way out of a building's door, as a yaw */ out?: number }
 export interface LightSpec { x: number; y: number; z: number; color: number; intensity: number; dist: number; flicker: boolean; night: boolean; indoor?: boolean }
 export interface Spot { x: number; z: number; rot: number }
 
@@ -106,7 +107,9 @@ export class Structures {
 
   // ------------------------------------------------------------- primitives
   /** Simple rotated-roof house (roof ridge along X/width). */
-  cottage(x: number, z: number, rot: number, w: number, d: number, roof = THATCH, wall = PLASTER, floors = 1) {
+  private homeN = 0;
+  /** door: an interior id for a building of its own, 'home' for an ordinary house, null for none */
+  cottage(x: number, z: number, rot: number, w: number, d: number, roof = THATCH, wall = PLASTER, floors = 1, door: string | null = 'home') {
     const b = this.b;
     const c = Math.cos(rot), s = Math.sin(rot);
     let lo = 1e9, hi = -1e9;
@@ -201,7 +204,13 @@ export class Structures {
     b.pop();
     this.yard(x, z, rot, w, d, base, hash);
     b.footprint(x, z, Math.max(w, d) * 0.75 + 2);
-    return { base, top: base + H, front: new THREE.Vector3(x + (d / 2 + 1.5) * s, base, z + (d / 2 + 1.5) * c) };
+    const front = new THREE.Vector3(x + (d / 2 + 1.5) * s, base, z + (d / 2 + 1.5) * c);
+    if (door) {
+      const home = door === 'home', kind = floors > 1 ? 'townhouse' : 'cottage';
+      const dx = x + (d / 2 + 0.9) * s, dz = z + (d / 2 + 0.9) * c;
+      this.doors.push({ id: home ? `${kind}_enter_${this.homeN++}` : `${door}_enter`, name: home ? (floors > 1 ? 'Townhouse' : 'House') : (INTERIOR_NAMES as Record<string, string>)[door], verb: 'Enter', x: dx, y: base, z: dz, out: rot });
+    }
+    return { base, top: base + H, front };
   }
 
   fence(x0: number, z0: number, x1: number, z1: number, color = WOOD) {
@@ -570,8 +579,7 @@ export class Structures {
     // buildings: [name, angleDeg, radius, w, d, roof, floors]
     const inn = polar(22 * deg, 30);
     const innR = face(inn.x, inn.z);
-    const innInfo = this.cottage(inn.x, inn.z, innR, 13, 9, ROOF_RED, PLASTER, 2);
-    this.doors.push({ id: 'inn_bed', name: 'The Sleeping Boar Inn', verb: 'Rent a Room', x: innInfo.front.x, y: innInfo.base, z: innInfo.front.z });
+    const innInfo = this.cottage(inn.x, inn.z, innR, 13, 9, ROOF_RED, PLASTER, 2, 'boar');
     this.sign(innInfo.front.x, innInfo.front.z, innR, 0xa03020);
     this.innDressing(inn.x, inn.z, innR, innInfo.base);
     this.spots.rolf = { x: innInfo.front.x + Math.cos(innR) * 3, z: innInfo.front.z - Math.sin(innR) * 3, rot: innR };
@@ -594,7 +602,7 @@ export class Structures {
 
     const alch = polar(165 * deg, 30);
     const alR = face(alch.x, alch.z);
-    const alInfo = this.cottage(alch.x, alch.z, alR, 7, 6, ROOF_GREEN, 0xd8d0b0);
+    const alInfo = this.cottage(alch.x, alch.z, alR, 7, 6, ROOF_GREEN, 0xd8d0b0, 1, 'apothecary');
     this.sign(alInfo.front.x, alInfo.front.z, alR, 0x3a8a4a);
     this.spots.ilsa = { x: alInfo.front.x + Math.sin(alR) * 1.5, z: alInfo.front.z + Math.cos(alR) * 1.5, rot: alR };
     // herb garden
@@ -606,7 +614,7 @@ export class Structures {
 
     const elder = polar(238 * deg, 33);
     const elR = face(elder.x, elder.z);
-    const elInfo = this.cottage(elder.x, elder.z, elR, 14, 8, ROOF_BLUE, PLASTER, 1);
+    const elInfo = this.cottage(elder.x, elder.z, elR, 14, 8, ROOF_BLUE, PLASTER, 1, 'elder');
     this.spots.maren = { x: elInfo.front.x + Math.sin(elR) * 1.5, z: elInfo.front.z + Math.cos(elR) * 1.5, rot: elR };
     {
       // the elder's hall gets a covered porch with turned posts and a bell on the gable
@@ -633,7 +641,7 @@ export class Structures {
 
     const barracks = polar(-51 * deg, 32);
     const baR = face(barracks.x, barracks.z);
-    const baInfo = this.cottage(barracks.x, barracks.z, baR, 10, 7, DSTONE, 0xb8b0a0);
+    const baInfo = this.cottage(barracks.x, barracks.z, baR, 10, 7, DSTONE, 0xb8b0a0, 1, null);
     this.spots.holt = { x: baInfo.front.x + Math.sin(baR) * 2, z: baInfo.front.z + Math.cos(baR) * 2, rot: baR };
     // training dummies
     for (let i = 0; i < 2; i++) {
@@ -1288,7 +1296,7 @@ export class Structures {
     });
     // chapel with bell tower (north side)
     const cp = polar(-80, 26);
-    const ch = this.cottage(cp.x, cp.z, face(cp.x, cp.z), 8, 12, 0x4a4a5a, 0xc8c8c0, 1);
+    const ch = this.cottage(cp.x, cp.z, face(cp.x, cp.z), 8, 12, 0x4a4a5a, 0xc8c8c0, 1, null);
     const cr = face(cp.x, cp.z);
     const tx = cp.x - Math.sin(cr) * 5.5, tz = cp.z - Math.cos(cr) * 5.5;
     b.push(tx, ch.base, tz, cr);
@@ -1703,6 +1711,7 @@ export class Structures {
     b.footprint(lp.x, lp.z, 15);
     const lf = { x: lp.x + Math.sin(lr) * 14, z: lp.z + Math.cos(lr) * 14 };
     this.spots.sigrun = { x: lf.x, z: lf.z, rot: lr };
+    { const dx = lp.x + Math.sin(lr) * 12.6, dz = lp.z + Math.cos(lr) * 12.6; this.doors.push({ id: 'longhouse_enter', name: INTERIOR_NAMES.longhouse, verb: 'Enter', x: dx, y: this.h(dx, dz), z: dz, out: lr }); }
     for (const s of [-1, 1]) {
       const bx = lf.x + Math.cos(lr) * s * 4, bz = lf.z - Math.sin(lr) * s * 4;
       b.push(bx, this.h(bx, bz), bz, 0);
@@ -2430,6 +2439,7 @@ export class Structures {
     b.footprint(KX, KZ, 16);
     const kf = { x: KX + Math.sin(kr) * 10, z: KZ + Math.cos(kr) * 10 };
     this.spots.ysolde = { x: kf.x, z: kf.z, rot: kr };
+    this.doors.push({ id: 'keep_enter', name: INTERIOR_NAMES.keep, verb: 'Enter', x: kf.x, y: this.h(kf.x, kf.z), z: kf.z, out: kr });
     this.lights.push({ x: kf.x, y: ky + 3, z: kf.z, color: 0xffc070, intensity: 2.5, dist: 16, flicker: true, night: true });
     // ---- temple of the Sun (east side)
     const tp = polar(10, 30);
@@ -2492,6 +2502,7 @@ export class Structures {
     for (const sx of [-1, 1]) this.flame(tp.x + Math.cos(tr) * sx * 5.6 + Math.sin(tr) * 7.2, ty + 1.95, tp.z - Math.sin(tr) * sx * 5.6 + Math.cos(tr) * 7.2, 0.45);
     b.footprint(tp.x, tp.z, 10);
     this.spots.mirelle = { x: tp.x + Math.sin(tr) * 9, z: tp.z + Math.cos(tr) * 9, rot: tr };
+    { const dx = tp.x + Math.sin(tr) * 5.2, dz = tp.z + Math.cos(tr) * 5.2; this.doors.push({ id: 'temple_enter', name: INTERIOR_NAMES.temple, verb: 'Enter', x: dx, y: ty + 1.2, z: dz, out: tr }); }
     this.lights.push({ x: tp.x + Math.sin(tr) * 6, y: ty + 3, z: tp.z + Math.cos(tr) * 6, color: 0xffe0a0, intensity: 2.5, dist: 14, flicker: false, night: true });
     // ---- archive tower (south-west)
     const ap = polar(200, 32);
@@ -2530,6 +2541,7 @@ export class Structures {
     b.footprint(ap.x, ap.z, 7);
     const ar = face(ap.x, ap.z);
     this.spots.edda = { x: ap.x + Math.sin(ar) * 6.5, z: ap.z + Math.cos(ar) * 6.5, rot: ar };
+    { const dx = ap.x + Math.sin(ar) * 5.2, dz = ap.z + Math.cos(ar) * 5.2; this.doors.push({ id: 'archive_enter', name: INTERIOR_NAMES.archive, verb: 'Enter', x: dx, y: ay, z: dz, out: ar }); }
     // ---- houses (two-storey townhouses)
     const roofs = [0x5a2a30, 0x3a4a6a, 0x6a5a40, 0x4a4a52, 0x5a2a30, 0x3a4a6a, 0x6a5a40, 0x4a4a52];
     const homes: [number, number][] = [[60, 38], [95, 36], [130, 40], [165, 38], [250, 40], [285, 38], [320, 42], [-25, 40]];

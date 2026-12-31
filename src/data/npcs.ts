@@ -1249,6 +1249,29 @@ export const NPCS: NPCDef[] = [
     id, name, spot: 'coastfolk', wander: 14, rig, look: { cloth, skin: [0x9a6440, 0xa06a48, 0x8a5a3a][i], hair: 0x1a1210, hairStyle: i + 1, beard: false, pants: 0x3a2a1a },
     barks: ['Have you tried the chocolate? With chilli. Trust me.', 'The ball game is on at the feast. You should watch.', 'My grandmother says the serpent used to bring the rain.', 'Don\'t go into the jungle at night.'],
   })),
+  // ---- folk inside the towns' buildings
+  ...([
+    ['patron_a', 'Wat', 'Drinker', 'patron_0', 'townsman', 0x6a5a3a, ['Another round!', 'Rolf\'s stew is the best in the valley. Don\'t tell him I said so.', 'I saw wolves on the north road. Big ones.']],
+    ['patron_b', 'Hild', 'Drover', 'patron_1', 'townswoman', 0x7a3a2a, ['Three days on the road. My feet are done.', 'Mind the barrow on the hill. Nobody comes back from there.']],
+    ['patron_c', 'Osric', 'Farmhand', 'patron_2', 'villager', 0x4a5a3a, ['One more and then home. Probably.', 'Have you tried the dice? Rolf cheats. I think.']],
+    ['patron_d', 'Brenna', 'Weaver', 'patron_3', 'townswoman', 0x3a4a6a, ['Warm in here, isn\'t it?', 'They say the Golden Legend is real. My grandmother swore it.']],
+    ['bard_lute', 'Finn', 'Bard', 'bard', 'townsman', 0x8a2a5a, ['A song? A coin first, friend.', '♪ Oh the gold-hilted blade of the king long asleep... ♪', 'Every inn needs a song. This one needs a better audience.']],
+    ['keep_guard_a', 'Sergeant Ada', 'Hall Guard', 'keep_guard_0', 'guard', 0x8a2a22, ['Mind your manners before the Lady.', 'Weapons stay sheathed in the hall.']],
+    ['keep_guard_b', 'Roderic', 'Hall Guard', 'keep_guard_1', 'guard', 0x8a2a22, ['The Lady is busy. Be brief.', 'Long live the House of Highcrest.']],
+    ['keep_guard_c', 'Tamsin', 'Door Warden', 'keep_guard_2', 'guard', 0x8a2a22, ['Welcome to the great hall.', 'Wipe your boots.']],
+    ['keep_guard_d', 'Bertram', 'Door Warden', 'keep_guard_3', 'guard', 0x8a2a22, ['Quiet shift. I like quiet shifts.']],
+    ['worshipper_a', 'Old Mabel', 'Worshipper', 'worshipper_0', 'elder', 0xd8d0b8, ['May the sun find you.', 'I come every morning. Fifty years now.']],
+    ['worshipper_b', 'Piers', 'Novice', 'worshipper_1', 'villager', 0xe8dcb0, ['Sister Mirelle says I have the voice for hymns. I have the voice for sweeping.']],
+    ['worshipper_c', 'Agnes', 'Pilgrim', 'worshipper_2', 'townswoman', 0x8a6a3a, ['I walked from Saltmere to pray here.', 'The light through those windows... worth every mile.']],
+    ['carl_a', 'Bjorn', 'Housecarl', 'carl_0', 'guard', 0x2a4a7a, ['Skål!', 'The Jarl\'s mead is strong. So is the Jarl.']],
+    ['carl_b', 'Gudrun', 'Shieldmaiden', 'carl_1', 'guard', 0x2a4a7a, ['I hear Rimehold stirs again.', 'Sit, eat. Winter is long.']],
+    ['carl_c', 'Leif', 'Housecarl', 'carl_2', 'townsman', 0x5a4a3a, ['Eirik\'s verses get worse with every cup.', 'Pass the salmon.']],
+  ] as [string, string, string, string, string, number, string[]][]).map(([id, name, title, spot, rig, cloth, barks], i): NPCDef => ({
+    id, name, title, spot, wander: 1, rig,
+    look: { cloth, skin: [0xe0ac80, 0xc89068, 0xf0c8a0, 0xa87050][i % 4], hair: [0x3a2a1a, 0x8a6a3a, 0x1a1a1a, 0xb8b0a0][i % 4], hairStyle: (i % 4) + 1, beard: rig !== 'townswoman' && i % 2 === 0, pants: 0x3a3028 },
+    barks,
+    dialogue: { start: { text: (g) => barks[Math.floor(g.time / 6) % barks.length], options: [{ text: 'Any news?', next: 'rumour' }, bye] }, rumour: { text: (g) => g.pickRumour(), options: [{ text: 'Anything else?', next: 'start' }, bye] } },
+  })),
   // ---- the Highcrest Pit
   {
     id: 'orsolya', rig: 'guard', name: 'Orsolya', title: 'Pit Master', spot: 'pitmaster', wander: 1,
