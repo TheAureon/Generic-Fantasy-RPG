@@ -41,6 +41,7 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; letter-spacing: 0.0
 .compass .mark.minor { font-size: 10px; color: var(--ink-dim); top: 8px; }
 .compass .mark.poi { font-size: 14px; top: 6px; color: #e8dcc0; }
 .compass .mark.poi.undiscovered { color: #8a8478; opacity: 0.6; }
+.compass .mark.giver { color: #ffd24a; font: bold 17px Georgia, serif; top: 2px; text-shadow: 0 0 3px #000, 0 0 6px rgba(255,200,70,0.6); }
 .compass .mark.quest { color: var(--gold-hi); font-size: 18px; top: 3px; filter: drop-shadow(0 0 4px rgba(214,182,106,0.7)); }
 .compass .mark.enemy { color: var(--red); font-size: 10px; top: 10px; }
 .compass .center { position: absolute; left: 50%; top: 0; width: 0; height: 0; margin-left: -5px; border: 5px solid transparent; border-top-color: var(--gold); }

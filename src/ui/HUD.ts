@@ -597,6 +597,11 @@ export class HUD {
       if (Math.hypot(m.x - p.pos.x, m.z - p.pos.z) < 3) continue;
       place(Math.atan2(m.x - p.pos.x, m.z - p.pos.z), '▼', id === g.quests.tracked ? 'quest' : 'quest minor');
     }
+    // people with a quest for you, close by
+    for (const q of g.questMarks?.givers ?? []) {
+      const d = Math.hypot(q.x - p.pos.x, q.z - p.pos.z);
+      if (d > 3 && d < 70) place(Math.atan2(q.x - p.pos.x, q.z - p.pos.z), '!', 'giver');
+    }
     // buried treasure
     const tr = g.treasureSite;
     if (tr && !p.indoor && Math.hypot(tr.x - p.pos.x, tr.z - p.pos.z) > 3) place(Math.atan2(tr.x - p.pos.x, tr.z - p.pos.z), '✕', 'quest treasure');
