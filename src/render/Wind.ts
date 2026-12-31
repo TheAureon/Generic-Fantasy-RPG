@@ -64,7 +64,8 @@ vec3 foliageDetail(vec3 c) {
   float clump = fvn(p * 2.4) * 0.6 + fvn(p * 6.5) * 0.4;
   vec3 leaf = vec3(0.78 + 0.36 * clump) * mix(vec3(1.0), vec3(1.05, 1.08, 0.86), smoothstep(0.62, 0.9, clump));
   leaf *= 0.92 + 0.1 * smoothstep(0.0, 4.0, vFolLocal.y);
-  float streak = fvn(vec3(vFolLocal.x * 14.0, vFolLocal.y * 1.6, vFolLocal.z * 14.0) + vFolSeed);
+  // bark detail only where there is bark (its weight is zero on leaves)
+  float streak = bark <= 0.0 ? 0.0 : fvn(vec3(vFolLocal.x * 14.0, vFolLocal.y * 1.6, vFolLocal.z * 14.0) + vFolSeed);
   vec3 trunk = vec3(0.8 + 0.3 * streak);
   return mix(mix(vec3(0.96 + 0.08 * clump), leaf, green), trunk, bark);
 }

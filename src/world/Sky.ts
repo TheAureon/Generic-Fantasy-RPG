@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, RNG } from '../core/math';
 import { mat, sphereGeo } from '../render/Materials';
+import { WATER_LEVEL } from '../data/world';
 import { windStrength } from '../render/Wind';
 
 const C = (h: number) => new THREE.Color(h);
@@ -52,7 +53,7 @@ export class Sky {
         sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(1, 0.9, 0.7) },
         sunVis: { value: 1 }, glowCol: { value: new THREE.Color(1, 0.6, 0.3) },
       },
-      vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);} `,
+      vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; } `,
       fragmentShader: `uniform vec3 top; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 glowCol; uniform float sunVis; varying vec3 vP;
         void main(){
           vec3 d = normalize(vP);
@@ -70,7 +71,8 @@ export class Sky {
         } `,
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(900, 24, 12), this.domeMat);
-    this.dome.renderOrder = -10;
+    // drawn last of the solid things, at the far plane, so sky hidden by land is not shaded
+    this.dome.renderOrder = 10;
     this.dome.frustumCulled = false;
     this.group.add(this.dome);
 
@@ -456,9 +458,14 @@ export function roundTexture(): THREE.Texture {
   return _round;
 }
 
+/** tiles along each side of the water sheet */
+const TILES = 10;
+
 /** Animated low-poly water with depth colour, shoreline foam and sparkles. */
 export class Water {
-  mesh: THREE.Mesh;
+  /** the sheet of water, cut into tiles so that tiles out of view or wholly under the land are not drawn */
+  mesh = new THREE.Group();
+  private tiles: THREE.Mesh[] = [];
   private uniforms = {
     uTime: { value: 0 },
     uHeight: { value: null as THREE.Texture | null },
@@ -474,11 +481,9 @@ export class Water {
     uRain: { value: 0 },
     uWind: { value: 0.3 },
   };
-  constructor(scene: THREE.Scene, size: number, heightTex: THREE.Texture, worldHalf: number) {
+  constructor(scene: THREE.Scene, private size: number, heightTex: THREE.Texture, worldHalf: number, private anyBelow: (x0: number, z0: number, x1: number, z1: number, y: number) => boolean) {
     this.uniforms.uHeight.value = heightTex;
     this.uniforms.uWorld.value = worldHalf;
-    const geo = new THREE.PlaneGeometry(size, size, 220, 220);
-    geo.rotateX(-Math.PI / 2);
     const m = new THREE.MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: 1, shininess: 60, specular: 0x404850 });
     const WAVES = `
       float wv(vec2 p, float t, float k) {
@@ -556,11 +561,31 @@ export class Water {
       );
     };
     m.customProgramCacheKey = () => 'water_v2';
-    this.mesh = new THREE.Mesh(geo, m);
-    this.mesh.receiveShadow = true;
-    this.mesh.renderOrder = 1;
+    const T = TILES, seg = 220 / T, step = size / 220;
+    for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) {
+      const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
+      for (let b = 0; b <= seg; b++) for (let a = 0; a <= seg; a++) {
+        // neighbours work out their shared edge from the same numbers, so no gaps can open between tiles
+        pos.push((i * seg + a) * step - size / 2, 0, (j * seg + b) * step - size / 2);
+        nor.push(0, 1, 0); uv.push(0, 0);
+        if (a < seg && b < seg) { const k = b * (seg + 1) + a; idx.push(k, k + seg + 1, k + 1, k + seg + 1, k + seg + 2, k + 1); }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeBoundingSphere();
+      geo.boundingSphere!.radius += 1; // waves
+      const tile = new THREE.Mesh(geo, m);
+      tile.receiveShadow = true;
+      tile.renderOrder = 1;
+      this.tiles.push(tile);
+      this.mesh.add(tile);
+    }
     scene.add(this.mesh);
   }
+  private placed = false;
   update(t: number, center: THREE.Vector3, day = 1, sky?: Sky, rain = 0, wind = 0.3) {
     const u = this.uniforms;
     u.uTime.value = t;
@@ -578,7 +603,16 @@ export class Water {
       u.uDeep.value.setHex(0x163a48).multiplyScalar(k);
       u.uShallow.value.setHex(0x4e8a86).multiplyScalar(k);
     }
-    this.mesh.position.x = Math.round(center.x / 8) * 8;
-    this.mesh.position.z = Math.round(center.z / 8) * 8;
+    const x = Math.round(center.x / 8) * 8, z = Math.round(center.z / 8) * 8;
+    if (this.placed && x === this.mesh.position.x && z === this.mesh.position.z) return;
+    this.placed = true;
+    this.mesh.position.x = x;
+    this.mesh.position.z = z;
+    const w = this.size / TILES;
+    this.tiles.forEach((tile, k) => {
+      const x0 = x - this.size / 2 + (k % TILES) * w, z0 = z - this.size / 2 + Math.floor(k / TILES) * w;
+      // the highest wave is about 0.45 m
+      tile.visible = this.anyBelow(x0, z0, x0 + w, z0 + w, WATER_LEVEL + 0.8);
+    });
   }
 }

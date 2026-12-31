@@ -45,6 +45,7 @@ import { makePlayerBody, type Outfit } from '../render/Outfit';
 import { boxGeo, mat, mesh } from '../render/Materials';
 import { clamp } from '../core/math';
 import { PostFX, type Quality } from '../render/PostFX';
+import { endCullView, installLightSkips, installPixelCull, setCullView, updateVisibleMatrices } from '../render/Perf';
 import { loadAssets, propObject } from '../render/Assets';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { setWorldTime } from '../render/Wind';
@@ -175,7 +176,14 @@ export class Game implements Notifier {
   constructor(canvas: HTMLCanvasElement) {
     if (this.touch) Object.assign(this.settings, { quality: 'low', viewDistance: 480, sensitivity: 1 });
     this.loadSettings();
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    // Medium and High smooth edges in their own image (see PostFX); asking the browser to
+    // smooth the canvas as well only cost memory and time. Low draws straight to it.
+    this.smoothCanvas = this.settings.quality === 'low';
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.smoothCanvas, powerPreference: 'high-performance' });
+    installLightSkips();
+    installPixelCull();
+    // render() works out the positions itself, for visible things only
+    this.scene.matrixWorldAutoUpdate = false;
     this.renderer.shadowMap.enabled = this.settings.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // The sun's shadow map is redrawn once per frame in render(). Left on automatic,
@@ -239,7 +247,7 @@ export class Game implements Notifier {
     this.scene.environmentIntensity = 0.55;
     pmrem.dispose();
     this.weather = new Weather(this.scene);
-    this.water = new Water(this.scene, 900, this.terrain.heightTexture(), WORLD_HALF);
+    this.water = new Water(this.scene, 900, this.terrain.heightTexture(), WORLD_HALF, (x0, z0, x1, z1, y) => this.terrain.anyBelow(x0, z0, x1, z1, y));
     this.ui.loading('Building Oakvale...');
     await frame();
     this.structures = new Structures(this.terrain, this.col);
@@ -288,7 +296,7 @@ export class Game implements Notifier {
     this.scene.add(this.groundCover.group);
     this.wildlife = new Wildlife(this);
     this.scene.add(this.wildlife.group);
-    this.outdoorGroups = [this.terrain.group, this.vegetation.group, this.groundCover.group, this.structures.group, this.water.mesh];
+    this.outdoorGroups = [this.terrain.group, this.vegetation.group, this.groundCover.group, this.structures.group, this.shore.group, this.water.mesh];
     this.effects = new Effects(this.scene);
     this.projectiles = new Projectiles(this);
     this.hazards = new Hazards(this);
@@ -1240,7 +1248,9 @@ export class Game implements Notifier {
   private setIndoor(v: boolean) {
     this.indoor = v;
     this.audio.indoor = v && !(Math.abs(this.player?.pos.x ?? 0) > 3200);
-    for (const d of this.dungeons) d.group.visible = v;
+    // only the place you are in: the others are hundreds of metres off, beyond any view
+    const here = v ? this.dungeonById(dungeonAt(this.player.pos.x)) : null;
+    for (const d of this.dungeons) d.group.visible = d === here;
     for (const g of this.outdoorGroups) g.visible = !v;
     this.projectiles.clear();
   }
@@ -1352,6 +1362,8 @@ export class Game implements Notifier {
     this.input.endFrame();
   };
   private thunderFlash = 0;
+  /** the canvas itself was created with smooth edges (only possible at start-up) */
+  private smoothCanvas = false;
 
   private idle(dt: number) {
     if (this.ui.mode === 'main' || this.ui.mode === 'loading') {
@@ -1608,7 +1620,7 @@ export class Game implements Notifier {
       ATMOS.params.y = indoor ? 0 : 1;
       this.motes.update(dt, this.time, this.camera.position, this.sky.daylight, indoor, wf, this.sky.sun.color);
     }
-    if (!indoor && !isles) this.vegetation.update(this.camera.position, fog.far);
+    if (!indoor && !isles) { this.vegetation.update(this.camera.position, fog.far); this.shore.update(this.camera.position, fog.far); }
     // flames
     const t = this.time;
     for (const f of [...this.structures.flames, ...this.dungeons.flatMap((d) => d.flames)]) {
@@ -1643,15 +1655,19 @@ export class Game implements Notifier {
 
   private render() {
     const r = this.renderer;
-    r.shadowMap.needsUpdate = true;
+    this.camera.updateMatrixWorld();
+    updateVisibleMatrices(this.scene);
+    setCullView(this.camera, r.domElement.height);
+    // indoors the sun is off, so its shadows are not drawn either
+    r.shadowMap.needsUpdate = this.sky ? this.sky.sun.intensity > 0 : true;
     const fp = this.started && this.player?.view === 'first' && !this.player.dead && !this.ui.paused;
-    if (this.post && this.settings.quality !== 'low') {
+    if (this.post && (this.settings.quality !== 'low' || !this.smoothCanvas)) {
       const night = 1 - (this.sky?.daylight ?? 1);
       this.post.setBloom(this.indoor && !this.inIsles ? 0.45 : 0.2 + night * 0.3);
       // grade follows the light: gold when the sun is low, cool and blue under the moon
       {
         const w = this.indoor ? 0 : (this.sky?.warmth ?? 0), nt = this.indoor ? 0 : night;
-        const gu = this.post.grade.uniforms;
+        const gu = this.post.uniforms;
         (gu.tint.value as THREE.Color).setRGB(1.0 + w * 0.04 - nt * 0.06, 0.98 - w * 0.03 - nt * 0.02, 0.93 - w * 0.12 + nt * 0.08);
         (gu.shadowTint.value as THREE.Color).setRGB(0.96 - nt * 0.06, 0.98 - nt * 0.02, 1.02 + w * 0.03 + nt * 0.1);
         gu.saturation.value = 0.9 + w * 0.12 - nt * 0.15;
@@ -1661,6 +1677,7 @@ export class Game implements Notifier {
     }
     r.clear();
     r.render(this.scene, this.camera);
+    endCullView();
     if (fp) {
       r.clearDepth();
       r.render(this.player.viewScene, this.camera);

@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import type { Terrain } from './Terrain';
 import { RNG } from '../core/math';
 import { WATER_LEVEL, WORLD_HALF } from '../data/world';
+
+/** side of one shoreline patch in metres */
+const PATCH = 40;
+
 import { addWind } from '../render/Wind';
 
 /**
@@ -11,6 +15,7 @@ import { addWind } from '../render/Wind';
  */
 export class Shore {
   group = new THREE.Group();
+  private patches: THREE.InstancedMesh[] = [];
 
   constructor(private terrain: Terrain) {}
 
@@ -57,7 +62,7 @@ export class Shore {
     const reedRng = new RNG(7);
     for (let k = 0; k < 9; k++) {
       const hgt = reedRng.range(1.2, 2.1);
-      const g = new THREE.ConeGeometry(0.035, hgt, 3);
+      const g = new THREE.ConeGeometry(0.035, hgt, 3, 1, true); // open underneath: that end is in the ground
       g.translate(0, hgt / 2, 0);
       g.rotateZ(reedRng.range(-0.18, 0.18)); g.rotateX(reedRng.range(-0.18, 0.18));
       g.translate(reedRng.range(-0.25, 0.25), 0, reedRng.range(-0.25, 0.25));
@@ -65,7 +70,7 @@ export class Shore {
       reedParts.push(g);
     }
     for (let k = 0; k < 2; k++) {
-      const stalk = new THREE.CylinderGeometry(0.015, 0.015, 1.6, 3); stalk.translate(0, 0.8, 0);
+      const stalk = new THREE.CylinderGeometry(0.015, 0.015, 1.6, 3, 1, true); stalk.translate(0, 0.8, 0);
       const head = new THREE.CylinderGeometry(0.05, 0.05, 0.28, 5); head.translate(0, 1.55, 0);
       colorize(stalk, 0x6a7a3a); colorize(head, 0x5a3a22);
       for (const g of [stalk, head]) { g.translate(k ? 0.12 : -0.1, 0, k ? -0.08 : 0.1); reedParts.push(g); }
@@ -90,17 +95,36 @@ export class Shore {
 
     const add = (geo: THREE.BufferGeometry, m: THREE.Material, list: THREE.Matrix4[], shadow: boolean) => {
       if (!list.length) return;
-      const im = new THREE.InstancedMesh(geo, m, list.length);
-      list.forEach((mx, i) => im.setMatrixAt(i, mx));
-      im.castShadow = shadow; im.receiveShadow = true;
-      im.computeBoundingSphere();
-      this.group.add(im);
+      // one mesh per stretch of shore, so only the stretches in view (and in the sun's
+      // shadow box) are drawn; as a single mesh every reed on the map was drawn, twice
+      const cells = new Map<string, THREE.Matrix4[]>();
+      for (const mx of list) {
+        const k = `${Math.floor(mx.elements[12] / PATCH)},${Math.floor(mx.elements[14] / PATCH)}`;
+        let c = cells.get(k);
+        if (!c) cells.set(k, (c = []));
+        c.push(mx);
+      }
+      for (const c of cells.values()) {
+        const im = new THREE.InstancedMesh(geo, m, c.length);
+        c.forEach((mx, i) => im.setMatrixAt(i, mx));
+        im.castShadow = shadow; im.receiveShadow = true;
+        im.matrixAutoUpdate = false;
+        im.computeBoundingSphere();
+        im.boundingSphere!.radius += 1; // room to sway in the wind
+        this.group.add(im);
+        this.patches.push(im);
+      }
     };
     add(reedGeo, reedMat, reeds, true);
     add(pad, padMat, pads, false);
     add(flowerGeo, padMat, flowers, false);
     add(stoneGeo, stoneMat, stones, true);
     return { reeds: reeds.length, pads: pads.length, flowers: flowers.length, stones: stones.length };
+  }
+
+  /** hide stretches wholly inside the fog, where they show as plain fog colour */
+  update(camera: THREE.Vector3, fogFar: number) {
+    for (const m of this.patches) m.visible = m.boundingSphere!.center.distanceTo(camera) - m.boundingSphere!.radius < fogFar;
   }
 }
 
